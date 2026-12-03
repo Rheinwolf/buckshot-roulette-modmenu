@@ -1,19 +1,18 @@
 <#
 .SYNOPSIS
-    Installiert (oder entfernt) das inoffizielle Buckshot-Roulette-Mod-Menue.
+    Installs (or removes) the unofficial Buckshot Roulette mod menu.
 
 .DESCRIPTION
-    Kopiert mods\buckshot_modmenu.gd in den Spielordner und legt dort eine override.cfg an,
-    die Godot beim Spielstart liest und die Mod zusaetzlich laedt. Spieldateien werden
-    weder veraendert noch kopiert.
+    Copies mods\buckshot_modmenu.gd into the game folder and writes an override.cfg there,
+    which Godot reads at startup to load the mod as well. No game files are changed or copied.
 
 .PARAMETER GamePath
-    Ordner, in dem "Buckshot Roulette.exe" liegt. Ohne Angabe wird die Steam-Installation
-    automatisch gesucht (Registry + alle Steam-Bibliotheken).
+    Folder that contains "Buckshot Roulette.exe". If omitted, the Steam installation is
+    found automatically (registry + all Steam libraries).
 
 .PARAMETER Uninstall
-    Entfernt die Mod wieder (override.cfg, Mod-Datei, Einstellungen) und stellt eine
-    vorher gesicherte override.cfg wieder her.
+    Removes the mod again (override.cfg, mod file, settings) and restores an
+    override.cfg that was backed up during installation.
 
 .EXAMPLE
     .\install.ps1
@@ -44,7 +43,7 @@ function Find-GamePath {
     if (-not $steam) { return $null }
     $steam = $steam -replace '/', '\'
 
-    # Alle Steam-Bibliotheken einsammeln
+    # Collect all Steam libraries
     $libs = @($steam)
     $vdf = Join-Path $steam 'steamapps\libraryfolders.vdf'
     if (Test-Path $vdf) {
@@ -71,7 +70,7 @@ function Find-GamePath {
     return $null
 }
 
-# Steam speichert seinen Pfad oft kleingeschrieben - hier die echte Schreibweise holen.
+# Steam often stores its path in lower case - get the real spelling here.
 function Get-RealPath([string]$Path) {
     $item = Get-Item -LiteralPath $Path
     $parts = @()
@@ -88,12 +87,12 @@ function Write-Utf8NoBom([string]$Path, [string]$Text) {
     [IO.File]::WriteAllText($Path, $Text, (New-Object Text.UTF8Encoding $false))
 }
 
-# ------------------------------------------------------------------ Spielordner finden
+# ------------------------------------------------------------------ find the game folder
 if (-not $GamePath) { $GamePath = Find-GamePath }
 if (-not $GamePath -or -not (Test-Path -LiteralPath (Join-Path $GamePath $ExeName))) {
     Write-Host ''
-    Write-Host 'Spielordner nicht gefunden.' -ForegroundColor Yellow
-    Write-Host 'Bitte den Ordner angeben, in dem "Buckshot Roulette.exe" liegt, z. B.:'
+    Write-Host 'Game folder not found.' -ForegroundColor Yellow
+    Write-Host 'Please pass the folder that contains "Buckshot Roulette.exe", for example:'
     Write-Host '  .\install.ps1 -GamePath "D:\SteamLibrary\steamapps\common\Buckshot Roulette\Buckshot Roulette_windows"'
     exit 1
 }
@@ -102,81 +101,81 @@ $modsDir  = Join-Path $GamePath 'mods'
 $modDest  = Join-Path $modsDir $ModFile
 $override = Join-Path $GamePath 'override.cfg'
 $backup   = "$override.bak"
-Write-Host "Spielordner: $GamePath"
+Write-Host "Game folder: $GamePath"
 
 if (Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path -like "$GamePath\*" }) {
-    Write-Host 'Hinweis: Das Spiel laeuft gerade. Die Aenderung wirkt erst nach einem Neustart.' -ForegroundColor Yellow
+    Write-Host 'Note: the game is running right now. The change takes effect after a restart.' -ForegroundColor Yellow
 }
 
 try {
-    # -------------------------------------------------------------- Deinstallieren
+    # -------------------------------------------------------------- uninstall
     if ($Uninstall) {
         if (Test-Path -LiteralPath $override) {
             if ((Get-Content -LiteralPath $override -Raw) -match [regex]::Escape($Marker)) {
                 Remove-Item -LiteralPath $override
-                Write-Host 'override.cfg entfernt.'
+                Write-Host 'Removed override.cfg.'
             } else {
-                Write-Host 'override.cfg stammt nicht von dieser Mod - bleibt unangetastet.' -ForegroundColor Yellow
+                Write-Host 'override.cfg was not written by this mod - leaving it untouched.' -ForegroundColor Yellow
             }
         }
         if ((Test-Path -LiteralPath $backup) -and -not (Test-Path -LiteralPath $override)) {
             Move-Item -LiteralPath $backup -Destination $override
-            Write-Host 'Gesicherte override.cfg wiederhergestellt.'
+            Write-Host 'Restored the backed-up override.cfg.'
         }
         if (Test-Path -LiteralPath $modDest) {
             Remove-Item -LiteralPath $modDest
-            Write-Host "mods\$ModFile entfernt."
+            Write-Host "Removed mods\$ModFile."
         }
         if ((Test-Path -LiteralPath $modsDir) -and -not (Get-ChildItem -LiteralPath $modsDir -Force)) {
             Remove-Item -LiteralPath $modsDir
         }
         if (Test-Path -LiteralPath $Settings) {
             Remove-Item -LiteralPath $Settings
-            Write-Host 'Mod-Einstellungen entfernt.'
+            Write-Host 'Removed the mod settings.'
         }
         Write-Host ''
-        Write-Host 'Fertig - die Mod ist deinstalliert.' -ForegroundColor Green
+        Write-Host 'Done - the mod is uninstalled.' -ForegroundColor Green
         exit 0
     }
 
-    # -------------------------------------------------------------- Installieren
+    # -------------------------------------------------------------- install
     $src = Join-Path $PSScriptRoot "mods\$ModFile"
-    if (-not (Test-Path -LiteralPath $src)) { throw "Mod-Datei fehlt: $src" }
+    if (-not (Test-Path -LiteralPath $src)) { throw "Mod file missing: $src" }
 
     New-Item -ItemType Directory -Force -Path $modsDir | Out-Null
     Copy-Item -LiteralPath $src -Destination $modDest -Force
-    Write-Host "mods\$ModFile kopiert."
+    Write-Host "Copied mods\$ModFile."
 
     if ((Test-Path -LiteralPath $override) -and -not ((Get-Content -LiteralPath $override -Raw) -match [regex]::Escape($Marker))) {
         Copy-Item -LiteralPath $override -Destination $backup -Force
-        Write-Host 'Vorhandene override.cfg gesichert als override.cfg.bak (wird beim Deinstallieren wiederhergestellt).' -ForegroundColor Yellow
+        Write-Host 'Backed up the existing override.cfg as override.cfg.bak (restored on uninstall).' -ForegroundColor Yellow
     }
 
-    # Godot braucht hier einen absoluten Pfad - relative Pfade wuerden im Spielarchiv gesucht.
+    # Godot needs an absolute path here - relative paths would be looked up inside the game archive.
     $modPath = $modDest -replace '\\', '/'
     $cfg = @"
 $Marker
-; Inoffizielles Buckshot-Roulette-Mod-Menue (Fan-Mod, nicht vom Entwickler des Spiels).
-; Godot liest diese Datei beim Spielstart und laedt die Mod zusaetzlich.
-; Deinstallieren: uninstall.bat ausfuehren oder diese Datei und mods\$ModFile loeschen.
+; Unofficial Buckshot Roulette mod menu (fan mod, not by the game's developer).
+; Godot reads this file at startup and loads the mod as well.
+; Uninstall: run uninstall.bat, or delete this file and mods\$ModFile.
 
 [autoload]
 
 BuckshotModMenu="$modPath"
 "@
     Write-Utf8NoBom $override (($cfg -replace "`r`n", "`n") + "`n")
-    Write-Host 'override.cfg geschrieben.'
+    Write-Host 'Wrote override.cfg.'
     Write-Host ''
-    Write-Host 'Fertig! Spiel starten und F1 druecken.' -ForegroundColor Green
+    Write-Host 'Done! Start the game and press F1.' -ForegroundColor Green
 }
 catch {
     $e = $_.Exception
     while ($e.InnerException -and -not ($e -is [UnauthorizedAccessException])) { $e = $e.InnerException }
     Write-Host ''
     if ($e -is [UnauthorizedAccessException]) {
-        Write-Host 'Keine Schreibrechte im Spielordner. Bitte die Datei als Administrator ausfuehren.' -ForegroundColor Red
+        Write-Host 'No write access to the game folder. Please run the installer as administrator.' -ForegroundColor Red
     } else {
-        Write-Host "Fehler: $($_.Exception.Message)" -ForegroundColor Red
+        Write-Host "Error: $($_.Exception.Message)" -ForegroundColor Red
     }
     exit 1
 }

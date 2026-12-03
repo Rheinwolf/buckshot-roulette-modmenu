@@ -1,60 +1,74 @@
-# Buckshot Roulette – Mod-Menü
+# Buckshot Roulette – Mod Menu
 
 > [!IMPORTANT]
-> **Inoffizielle Fan-Mod.** Ich bin **nicht** der Entwickler von Buckshot Roulette, sondern nur Hobby-Modder.
-> Buckshot Roulette ist ein Spiel von **Mike Klubnika** (Publisher: **CRITICAL REFLEX**). Dieses Projekt steht in
-> keiner Verbindung zu ihnen.
+> **Unofficial fan mod.** I am **not** the developer of Buckshot Roulette, just a hobby modder.
+> Buckshot Roulette is a game by **Mike Klubnika** (publisher: **CRITICAL REFLEX**). This project is not
+> affiliated with or endorsed by them.
 >
-> **Dieses Repository enthält keine Spieldaten:** keine Spieldateien, keine extrahierten Skripte, keine Modelle,
-> Texturen oder Sounds. Es besteht nur aus dem Mod-Skript und einem Installer. Du brauchst deine eigene,
-> legal gekaufte Kopie des Spiels.
+> **This repository contains no game data:** no game files, no extracted scripts, no models, textures or
+> sounds. It only consists of the mod script and an installer. You need your own, legally purchased copy
+> of the game.
 
-Ein kleines Mod-Menü für Buckshot Roulette (Steam-Version). Mit **F1** öffnest du es, und beim ersten Öffnen kommt
-ein kurzes Intro:
+A small mod menu for Buckshot Roulette (Steam version). Press **F1** to open it. The first time you open it,
+a short intro plays:
 
 ![Intro](docs/intro.png)
 
-![Mod-Menü](docs/menu.png)
+![Mod menu](docs/menu.png)
 
-## Funktionen
+## Features
 
-| Option | Standard | Was sie macht | Leaderboard |
+| Option | Default | What it does | Leaderboard |
 |---|---|---|---|
-| **Merkhilfe** | **an** | Zeigt, wie viele scharfe und leere Patronen noch übrig sind. Das sagt dir das Spiel beim Laden selbst an, du müsstest nur mitzählen. | bleibt offen |
-| **Cheat-Modus** | aus | Zeigt zusätzlich dauerhaft die genaue Reihenfolge der Patronen. Gelb markiert ist die Patrone im Lauf. | gesperrt |
-| **Duell-Modus** | aus | Auch der Dealer kennt jede Patrone. Offene Karten auf beiden Seiten. | gesperrt |
-| **Große Anzeige** | aus | Verdoppelt die Anzeige oben links. | egal |
-| **Scharfe Grafik** | aus | *Experimentell:* rendert das Spiel in voller Monitor-Auflösung statt 960×540. Ändert den Look. | egal |
+| **Memory aid** | **on** | Shows how many live and blank shells are left. The game announces these numbers itself when it loads the shotgun; you would just have to keep count. | stays open |
+| **Cheat mode** | off | Also shows the exact order of the shells, all the time. The shell in the chamber is marked yellow. | blocked |
+| **Duel mode** | off | The dealer knows every shell too. Cards on the table on both sides. | blocked |
+| **Large display** | off | Doubles the size of the display in the top left. | no effect |
+| **Sharp graphics** | off | *Experimental:* renders the game at your full monitor resolution instead of 960×540. Changes the look. | no effect |
 
-Oben links siehst du während des Spiels immer, ob dieser Lauf noch fürs Leaderboard zählen würde:
+While you play, the top left always shows whether the current run would still count for the leaderboard:
 
-![Anzeige oben links](docs/hud.png)
+![Display in the top left](docs/hud.png)
 
-*Links nur die Merkhilfe, rechts mit Cheat- und Duell-Modus.*
+*Left: memory aid only. Right: with cheat mode and duel mode.*
+
+## Languages
+
+The mod follows the **game's own language setting** automatically, including when you change it in the game's
+settings menu while the game is running. There is nothing to configure.
+
+It speaks all 16 languages the game supports: English, Estonian, Russian, Spanish (Latin America),
+Spanish (Spain), French, Italian, Japanese, Korean, Polish, Portuguese, German, Turkish, Ukrainian,
+Simplified Chinese and Traditional Chinese. Where possible, the translations use the game's own terms
+(for example the words for live and blank shells, the dealer and "Double or Nothing").
+
+Translations were written for this mod and are not official. If something reads wrong in your language,
+feel free to open an issue or a pull request.
 
 ## Installation
 
-1. Oben auf **Code → Download ZIP** klicken und das ZIP entpacken.
-2. **`install.bat`** doppelklicken. Der Installer findet die Steam-Installation automatisch,
-   auch in anderen Steam-Bibliotheken.
-3. Spiel starten und **F1** drücken.
+1. Download **`buckshot-roulette-modmenu-vX.Y.Z.zip`** from the
+   [latest release](https://github.com/Rheinwolf/buckshot-roulette-modmenu/releases/latest) and unzip it.
+2. Double-click **`install.bat`**. The installer finds the Steam installation automatically,
+   also in other Steam libraries.
+3. Start the game and press **F1**.
 
-Wenn das Spiel woanders liegt, gibst du den Ordner mit der `Buckshot Roulette.exe` von Hand an:
+If the game lives somewhere else, pass the folder that contains `Buckshot Roulette.exe` by hand:
 
 ```powershell
 .\install.ps1 -GamePath "D:\SteamLibrary\steamapps\common\Buckshot Roulette\Buckshot Roulette_windows"
 ```
 
-Meldet der Installer „Keine Schreibrechte“, die `install.bat` per Rechtsklick **als Administrator** ausführen
-(Steam liegt oft unter `C:\Program Files (x86)`).
+If the installer says "No write access", right-click `install.bat` and choose **Run as administrator**
+(Steam is often installed under `C:\Program Files (x86)`).
 
 <details>
-<summary>Manuelle Installation</summary>
+<summary>Manual installation</summary>
 
-1. Im Spielordner (dort, wo `Buckshot Roulette.exe` liegt) einen Ordner `mods` anlegen und
-   `mods/buckshot_modmenu.gd` hineinkopieren.
-2. Daneben eine Datei `override.cfg` anlegen (UTF-8 ohne BOM). Der Pfad muss **absolut** sein und
-   Schrägstriche `/` verwenden:
+1. In the game folder (where `Buckshot Roulette.exe` is), create a folder `mods` and copy
+   `mods/buckshot_modmenu.gd` into it.
+2. Next to the exe, create a file `override.cfg` (UTF-8 without BOM). The path must be **absolute** and
+   use forward slashes `/`:
 
    ```ini
    [autoload]
@@ -62,59 +76,58 @@ Meldet der Installer „Keine Schreibrechte“, die `install.bat` per Rechtsklic
    BuckshotModMenu="C:/Program Files (x86)/Steam/steamapps/common/Buckshot Roulette/Buckshot Roulette_windows/mods/buckshot_modmenu.gd"
    ```
 
-Gibt es schon eine `override.cfg`, den `[autoload]`-Eintrag dort ergänzen.
+If an `override.cfg` already exists, add the `[autoload]` entry to it.
 </details>
 
-## Bedienung
+## Usage
 
-- **F1** öffnet und schließt das Menü. Beim ersten Öffnen pro Spielstart kommt das Intro: ein Klick zeigt den
-  ganzen Text, der nächste öffnet das Menü.
-- Optionen schaltest du per Klick um. Willst du Cheat- oder Duell-Modus mitten in einem sauberen Lauf
-  einschalten, musst du innerhalb von 4 Sekunden ein zweites Mal klicken. So sperrst du dir das Leaderboard
-  nicht aus Versehen.
-- Solange das Menü offen ist, bekommt das Spiel keine Eingaben.
-- Die Einstellungen landen in `%APPDATA%\Godot\app_userdata\Buckshot Roulette\buckshot_modmenu.cfg`.
+- **F1** opens and closes the menu. The first time per game session, the intro plays: one click shows the
+  whole text, the next one opens the menu.
+- Click an option to toggle it. To turn on cheat mode or duel mode in the middle of a clean run, you have
+  to click a second time within 4 seconds, so you don't lock yourself out of the leaderboard by accident.
+- While the menu is open, the game receives no input.
+- Settings are saved to `%APPDATA%\Godot\app_userdata\Buckshot Roulette\buckshot_modmenu.cfg`.
 
-## Fairness und Leaderboard
+## Fairness and leaderboard
 
-- Das Spiel lädt **nur im Modus „Double or Nothing“** einen Score hoch, und zwar am Ende eines Laufs.
-- Die **Merkhilfe** zeigt nur, was du dir auch selbst merken könntest: die Zahl, die das Spiel beim Laden ansagt,
-  minus die Patronen, die vor deinen Augen verschossen oder ausgeworfen wurden. Deshalb bleibt das
-  Leaderboard damit offen. Dreht ein **Inverter** die Patrone im Lauf um, verrät die Merkhilfe das nicht.
-  Sie zeigt dann „IM LAUF: UMGEDREHT, UNBEKANNT“ und die Zahlen von vorher.
-- Sobald **Cheat- oder Duell-Modus** in einem Lauf auch nur kurz an war, ist dieser Lauf markiert. Die Mod
-  blockiert dann den Score-Upload für genau diesen Lauf. Wieder ausschalten hebt die Markierung nicht auf.
-  Ein neuer Lauf startet sauber.
-- Lässt sich der Upload nicht sicher blockieren (etwa nach einem Spiel-Update), bleiben Cheat- und Duell-Modus
-  im Double or Nothing wirkungslos. Die Mod lädt also nie einen geschummelten Score hoch.
-- Im **Multiplayer** ist die Mod komplett aus.
+- The game only uploads a score in **"Double or Nothing"** mode, at the end of a run.
+- The **memory aid** only shows what you could remember yourself: the numbers the game announces when it
+  loads the shotgun, minus the shells that were fired or ejected in front of you. That is why the
+  leaderboard stays open with it. If an **inverter** flips the shell in the chamber, the memory aid does
+  not give that away. It shows "CHAMBER: INVERTED, UNKNOWN" and the numbers from before.
+- As soon as **cheat mode or duel mode** was on during a run, even briefly, that run is marked. The mod then
+  blocks the score upload for exactly that run. Turning the mode off again does not remove the mark.
+  A new run starts clean.
+- If the upload cannot be blocked safely (for example after a game update), cheat mode and duel mode have
+  no effect in Double or Nothing. So the mod never uploads a cheated score.
+- In **multiplayer** the mod is completely off.
 
-Ob die Merkhilfe auf einer Bestenliste als fair gilt, entscheiden am Ende der Entwickler und die Community.
-Die Mod zeigt dabei nur Informationen, die das Spiel selbst ansagt.
+Whether the memory aid counts as fair on a leaderboard is ultimately up to the developer and the community.
+The mod only shows information the game announces itself.
 
-## Deinstallieren
+## Uninstall
 
-**`uninstall.bat`** doppelklicken. Das entfernt die `override.cfg` (nur wenn sie von dieser Mod stammt),
-stellt eine vorher gesicherte `override.cfg` wieder her und löscht Mod-Datei und Einstellungen.
-Von Hand: `override.cfg` und `mods\buckshot_modmenu.gd` im Spielordner löschen.
+Double-click **`uninstall.bat`**. It removes the `override.cfg` (only if it was written by this mod),
+restores an `override.cfg` that was backed up during installation, and deletes the mod file and settings.
+By hand: delete `override.cfg` and `mods\buckshot_modmenu.gd` in the game folder.
 
-## So funktioniert's
+## How it works
 
-Buckshot Roulette läuft auf der Godot Engine 4. Godot liest beim Start eine `override.cfg` neben der exe,
-und über deren `[autoload]`-Abschnitt lädt das Spiel das Mod-Skript zusätzlich. Dabei gilt:
+Buckshot Roulette runs on the Godot Engine 4. At startup, Godot reads an `override.cfg` next to the exe,
+and through its `[autoload]` section the game loads the mod script as well. This means:
 
-- **Keine Spieldatei wird verändert:** kein Patchen der exe, kein Entpacken des Spielarchivs, keine DLL,
-  kein Speicher-Hack.
-- Die Mod liest zur Laufzeit den Zustand der laufenden Partie, so wie die Skripte des Spiels selbst.
-- Für die Anzeige nutzt sie die Pixel-Schrift, die das installierte Spiel mitbringt. Die Schrift wird nicht mitgeliefert.
+- **No game file is changed:** no patching of the exe, no unpacking of the game archive, no DLL,
+  no memory hacking.
+- At runtime, the mod reads the state of the running match, just like the game's own scripts do.
+- For its display it uses the pixel font that comes with the installed game. The font is not included here.
 
-## Kompatibilität
+## Compatibility
 
-- Getestet mit **Buckshot Roulette V2.2.0 (Steam)** unter Windows.
-- Nur Einzelspieler.
-- Spiel-Updates können die Mod kaputt machen. Dann einfach `uninstall.bat` ausführen oder auf ein Update warten.
+- Tested with **Buckshot Roulette V2.2.0 (Steam)** on Windows.
+- Single-player only.
+- Game updates can break the mod. If that happens, just run `uninstall.bat` or wait for an update.
 
-## Lizenz
+## License
 
-Der Code dieser Mod steht unter der [MIT-Lizenz](LICENSE). Buckshot Roulette und alle Inhalte des Spiels
-gehören ihren Urhebern.
+The code of this mod is licensed under the [MIT License](LICENSE). Buckshot Roulette and all of the game's
+content belong to their respective owners.

@@ -1,11 +1,11 @@
-# Nur Mod-Dateien ins Repo - niemals Spieldaten.
+# Mod files only - never any game data.
 *.pck
 *.exe
 *.dll
 *.import
 .godot/
 
-# Lokales
+# Local files
 *.bak
 *.log
 Thumbs.db

@@ -24,7 +24,7 @@ a short intro plays:
 | **Cheat mode** | off | Colors every shell in the row, so you see the exact order all the time. The shell in the chamber is marked yellow. | blocked |
 | **Duel mode** | off | The dealer knows every shell too. Cards on the table on both sides. | blocked |
 | **Large display** | off | Doubles the size of the display in the top left. | no effect |
-| **Graphics** | original | Opens the graphics page: 3D resolution up to 8K, supersampling on top, a beta render limit up to 16x, MSAA, FXAA, TAA, texture filters up to 16x anisotropic, the retro filter and an FPS display. See [Graphics](#graphics). | no effect |
+| **Graphics** | original | Opens the graphics page with three tabs: 3D resolution up to 8K, supersampling, a beta render limit up to 16x, MSAA, FXAA, TAA, texture filters, shadow quality, bloom, the retro filter, brightness, sharpening, debanding, VSync, an FPS limit and an FPS display. See [Graphics](#graphics). | no effect |
 
 While you play, the top left always shows whether the current run would still count for the leaderboard.
 The numbers and the shell row stay on screen the whole match, also between two loads ("0 LIVE 0 BLANK"),
@@ -37,30 +37,61 @@ Right: with cheat mode and duel mode.*
 
 ## Graphics
 
-The **Graphics** row opens a page of its own. **Click** a setting to switch to the next value and
-**right-click** to go back to the previous one. Every setting starts at the game's original look, and
-**[ RESET ]** brings all of it back at any time.
+The **Graphics** row opens a page of its own with three tabs: **QUALITY**, **DETAILS** and **SCREEN**.
+Click a tab to switch to it. A star (\*) next to a tab name means that at least one setting on that tab
+differs from the original. **Click** a setting to switch to the next value and **right-click** to go back to
+the previous one. Every setting starts at the game's original look, and **[ RESET ]** brings all of it back
+at any time.
 
-![Graphics page](docs/graphics.png)
+![Graphics page, QUALITY tab](docs/graphics.png)
+
+<details>
+<summary>The DETAILS and SCREEN tabs</summary>
+
+![Graphics page, DETAILS tab](docs/graphics-details.png)
+
+![Graphics page, SCREEN tab](docs/graphics-screen.png)
+</details>
 
 *Example values.*
+
+**QUALITY**
 
 | Setting | Values | What it does |
 |---|---|---|
 | **3D resolution** | **Original**, 720p, 1080p, 1440p, 2160p (4K), 2880p (5K), 3240p (6K), 4320p (8K), Native | The resolution the 3D scene is rendered at. *Original* is the game's 960×540. *Native* is your screen. Values above your screen also work: the scene is rendered larger and scaled down. As soon as this is not *Original*, texts and menus are drawn sharp at window resolution too. |
 | **Supersampling** | **Off**, 125 %, 150 %, 200 % | Multiplies the 3D resolution you picked, renders that and scales it down, for the cleanest edges. Very demanding. Also works with *Original*: 200 % renders 1920×1080 and keeps the pixel look. |
-| **Render limit** | **2x**, 4x (beta), 8x (beta), 16x (beta) | How far the 3D resolution may go above your screen, per side. 2x is the engine's own limit. 4x, 8x and 16x are a beta that goes past it, see [Beta render limit](#beta-render-limit). **Turn off MSAA and TAA first**, or the game may freeze. Only has an effect when the 3D resolution is not *Original*. |
+| **Render limit** | **2x**, 4x (beta), 8x (beta), 16x (beta) | How far the 3D resolution may go above your screen, per side. 2x is the engine's own limit. 4x, 8x and 16x are a beta that goes past it, see [Render limit: 2x or 4x-16x?](#render-limit-2x-or-4x-16x). **Turn off MSAA and TAA first**, or the game may freeze. Only has an effect when the 3D resolution is not *Original*. |
 | **Upscaling** | **Bilinear**, FSR 1.0 | How the 3D picture is scaled up when it is smaller than the window (for example 720p on a 1440p monitor). FSR 1.0 is sharper. No effect at native resolution or above. |
 | **MSAA** | **Off**, 2x, 4x, 8x | Smooths the edges of 3D objects. Costs a lot of performance. |
 | **FXAA** | **Off**, On | Smooths edges as a post effect. Barely costs anything, the picture gets a little softer. |
 | **TAA** | **Off**, On | Smooths edges and flickering over several frames. Can smear in motion. |
+
+**DETAILS**
+
+| Setting | Values | What it does |
+|---|---|---|
 | **Texture filter** | **Original**, Bilinear, Trilinear, Anisotropic 2x, 4x, 8x, 16x | *Original* keeps the game's mix of pixel-sharp and smooth textures. The other values apply one filter to all 3D textures. Anisotropic filtering keeps textures sharp at flat angles, for example the table. Takes effect immediately, no restart. |
+| **Shadow resolution** | 2048, **4096**, 8192, 16384 px | The size of the shadow map of the lights. Higher values give sharper shadow edges, but need more graphics memory and cost frame rate. 16384 is very demanding. |
+| **Shadow filter** | Hard, Very low, **Low**, Medium, High, Ultra | How soft the shadow edges are. *Hard* has no softening at all. High and Ultra cost a lot of frame rate. |
+| **Bloom** | **Off**, Low, High | A soft glow around bright lights and surfaces. Not part of the original look. |
 | **Retro filter** | **On**, Off | The game's own color reduction. It is on by default, like in the original. Turn it off for smooth color gradients. |
+
+**SCREEN**
+
+| Setting | Values | What it does |
+|---|---|---|
+| **Brightness** | 50 %, 70 %, 85 %, **100 %**, 115 %, 130 %, 150 %, 175 %, 200 % | Makes the 3D scene lighter or darker. Menus, texts and the mod's display stay as they are. The game's own fades still work on top. |
+| **Sharpening** | **Off**, 25 %, 50 %, 75 %, 100 % | A sharpening filter on the 3D picture, for crisper edges and textures, also after FXAA or TAA. Menus and texts are not sharpened. Costs almost no frame rate. |
+| **Debanding** | **Off**, On | Smooths visible color steps in dark gradients. Best together with retro filter off, because the retro filter adds its own color steps on purpose. |
+| **VSync** | **On**, Off, Adaptive, Fast | *On* syncs to your monitor, no tearing. *Off* allows more FPS, but the picture can tear. *Adaptive* only tears when the frame rate drops below the monitor's rate. *Fast* (mailbox) has no tearing and less input delay; not every graphics driver supports it. |
+| **FPS limit** | **Off**, 30, 60, 90, 120, 144, 165, 240 | Caps the frame rate. Less heat and fan noise, especially with VSync off. |
 | **FPS display** | **Off**, On | Shows the frame rate and the current 3D resolution in the top right. |
 
 **Bold** = the game's original look and the default.
 
-- The settings are saved and applied again at the next start.
+- The settings are saved and applied again at the next start. Settings from older versions are kept; new
+  settings start at the original.
 - They only change how the game is drawn on your own screen. They never affect the leaderboard.
 - **Performance:** the game is already demanding in some rooms. On weak or integrated graphics, *Native*
   or more can cut the frame rate in half. If it stutters, try 720p or 1080p with FSR 1.0 and FXAA.
@@ -73,6 +104,33 @@ The **Graphics** row opens a page of its own. **Click** a setting to switch to t
   black bars. The resolution values refer to the height of that 16:9 picture, so they work on any screen.
 - Settings from v1.1.0 are taken over. The old resolution values 150 % and 200 % become *Native* with
   supersampling 150 % or 200 %.
+- **Not offered:** ambient occlusion (SSAO, SSIL), screen-space reflections and a glow without bloom were
+  tested on the game's scenes and change nothing visible there. The field of view cannot be changed,
+  because the game sets it itself every frame.
+
+### Render limit: 2x or 4x-16x?
+
+The render limit decides how much bigger than your screen the 3D picture may get, **per side**. It only
+matters when 3D resolution and supersampling together ask for more than twice your screen.
+
+- **2x** (default) is what the game's engine can do on its own: up to twice the width and twice the height
+  of your screen, so four times the pixels. Safe and stable on every PC.
+- **4x, 8x and 16x** are a **beta** of the mod: up to 4, 8 or 16 times per side. The mod renders the scene
+  into a hidden, much larger picture and scales it down into the window. Edges and fine details get even
+  cleaner, but it is **extremely demanding** and meant for strong graphics cards. Turn off MSAA and TAA
+  first.
+
+Example on a **1080p screen** (1920×1080):
+
+| Render limit | Largest 3D picture | Needed for |
+|---|---|---|
+| **2x** | 3840×2160 (4K) | up to 2160p, or 1080p with 200 % supersampling |
+| 4x (beta) | 7680×4320 (8K) | 4320p, or 2160p with 200 % supersampling |
+| 8x (beta) | 15360×8640 (16K) | 4320p with 200 % supersampling, the highest the mod offers |
+| 16x (beta) | same as 8x here | only on screens smaller than 1080p, for example 1366×768 |
+
+If you pick more than the render limit allows, the mod renders as much as it allows and the FPS display
+adds "(MAX)". So the render limit is a safety cap: leave it at 2x unless you really want to go higher.
 
 ### Beta render limit
 
@@ -148,7 +206,8 @@ If an `override.cfg` already exists, add the `[autoload]` entry to it.
   whole text, the next one opens the menu.
 - Click an option to toggle it. To turn on cheat mode or duel mode in the middle of a clean run, you have
   to click a second time within 4 seconds, so you don't lock yourself out of the leaderboard by accident.
-- On the graphics page, a click switches to the next value and a right-click to the previous one.
+- On the graphics page, the tabs **QUALITY**, **DETAILS** and **SCREEN** switch between the groups of
+  settings. A click switches a setting to the next value and a right-click to the previous one.
   **[ BACK ]** returns to the main page.
 - While the menu is open, the game receives no input.
 - Settings are saved to `%APPDATA%\Godot\app_userdata\Buckshot Roulette\buckshot_modmenu.cfg`.
@@ -188,9 +247,11 @@ and through its `[autoload]` section the game loads the mod script as well. This
 - **No game file is changed:** no patching of the exe, no unpacking of the game archive, no DLL,
   no memory hacking.
 - At runtime, the mod reads the state of the running match, just like the game's own scripts do.
-- The graphics page uses Godot's own render settings (render scale, anti-aliasing, texture filters) and
-  shows or hides the game's own color reduction filter. For the beta render limit it adds a hidden
-  viewport of its own that shows the same 3D scene. It does not touch the game's settings file.
+- The graphics page uses Godot's own render settings (render scale, anti-aliasing, texture filters,
+  shadow map size and filter, the scene's exposure and glow, debanding, VSync, frame rate cap) and shows
+  or hides the game's own color reduction filter. Sharpening is a small screen shader of the mod that lies
+  over the 3D picture only. For the beta render limit it adds a hidden viewport of its own that shows the
+  same 3D scene. It does not touch the game's settings file, and [ RESET ] restores the original values.
 - For its display it uses the pixel font that comes with the installed game. The font is not included here.
 
 ## Compatibility

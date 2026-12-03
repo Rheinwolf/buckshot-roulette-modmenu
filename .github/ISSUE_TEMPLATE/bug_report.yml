@@ -12,7 +12,7 @@ body:
     attributes:
       label: Mod version
       description: Shown in the top right of the mod menu.
-      placeholder: v1.3.0
+      placeholder: v1.4.0
     validations:
       required: true
   - type: input
@@ -57,12 +57,18 @@ body:
         3. ...
     validations:
       required: true
-  - type: input
+  - type: textarea
     id: graphics
     attributes:
       label: Graphics settings (optional)
-      description: If the problem is about graphics or performance, which values did you set on the graphics page, and which graphics card do you have?
-      placeholder: "3D resolution: 4320p, supersampling: off, render limit: 4x, MSAA: off, texture filter: anisotropic 16x, retro filter: off, GPU: ..."
+      description: |
+        If the problem is about graphics or performance: which values did you set on the graphics page, and which graphics card do you have?
+        A star (*) next to a tab name marks the tabs with changed settings. Settings at their original value can be left out.
+      placeholder: |
+        QUALITY: 3D resolution 4320p, supersampling off, render limit 4x, upscaling bilinear, MSAA off, FXAA on, TAA off
+        DETAILS: texture filter anisotropic 16x, shadow resolution 8192, shadow filter high, bloom off, retro filter off
+        SCREEN: brightness 100 %, sharpening 50 %, debanding on, VSync on, FPS limit off, FPS display on
+        GPU: ...
     validations:
       required: false
   - type: textarea

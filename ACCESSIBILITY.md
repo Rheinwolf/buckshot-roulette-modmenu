@@ -18,6 +18,14 @@ what its known limits are and how to report a barrier.
   gradients, and any 3D resolution other than *Original* also draws texts and menus at window
   resolution, so the pixel font gets sharper edges. Every value can be reached with the left mouse button
   alone, because the values repeat in a circle. Right-click (previous value) is only a shortcut.
+- **Brightness and sharpening:** on the SCREEN tab of the graphics page, the 3D scene can be made lighter
+  (up to 200 %) or darker (down to 50 %), for example if the game's dark rooms are hard to see or bright
+  scenes are uncomfortable. Sharpening makes edges and textures of the 3D scene crisper. Menus and texts
+  stay unchanged by both.
+- **Tabs without scrolling:** the graphics page is split into three tabs (QUALITY, DETAILS, SCREEN), so
+  every setting fits on screen without scrolling. Tabs are switched with a left click, and a star (\*) next
+  to a tab name shows that a setting on it was changed, as a sign and not only as a color.
+- **Less heat and fan noise:** the FPS limit caps the frame rate, which can make the PC quieter.
 - **Safe way back from the graphics beta:** the beta render limit warns on the page itself that MSAA and
   TAA should be off first. If the game still does not end cleanly while the beta is on, the next start
   goes back to the engine's 2x, so the game and the menu stay reachable.

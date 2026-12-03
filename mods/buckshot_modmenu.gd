@@ -14,11 +14,13 @@ extends CanvasLayer
 ##   CHEAT MODE      Default: off. Also shows the exact shell order, all the time.
 ##   DUEL MODE       Default: off. The dealer knows every shell too.
 ##   LARGE DISPLAY   Doubles the size of the display in the top left.
-##   GRAPHICS        Own page: 3D resolution (up to 8K, plus up to 200% supersampling), a beta
-##                   render limit of 4x, 8x or 16x instead of the engine's 2x (at most 16384
-##                   pixels per side), FSR 1.0 upscaling, MSAA, FXAA, TAA, texture filter (up to
-##                   16x anisotropic), the game's retro color filter, FPS display. Default:
-##                   everything like the original.
+##   GRAPHICS        Own page with three tabs. QUALITY: 3D resolution (up to 8K, plus up to 200%
+##                   supersampling), a beta render limit of 4x, 8x or 16x instead of the engine's
+##                   2x (at most 16384 pixels per side), FSR 1.0 upscaling, MSAA, FXAA, TAA.
+##                   DETAILS: texture filter (up to 16x anisotropic), shadow resolution and
+##                   filter, bloom, the game's retro color filter. SCREEN: brightness,
+##                   sharpening, debanding, VSync, FPS limit, FPS display. Default: everything
+##                   like the original.
 ##
 ## Leaderboard: the game only uploads scores in Double or Nothing. If cheat or duel mode was
 ## on at any point during a run, the mod blocks the upload for that run. If the upload cannot
@@ -32,7 +34,7 @@ extends CanvasLayer
 ## Settings: user://buckshot_modmenu.cfg
 
 const MENU_KEY := KEY_F1
-const VERSION := "1.3.0"
+const VERSION := "1.4.0"
 const SETTINGS_PATH := "user://buckshot_modmenu.cfg"
 const TAG := "[ModMenu] "
 const FONT_PATH := "res://fonts/fake receipt.otf"   # the game's own pixel font
@@ -55,11 +57,14 @@ const COL_OK := Color(0.45, 0.85, 0.4)
 const COL_BAD := Color(1, 0.38, 0.33)
 
 # Graphics page: each setting cycles through its values. The first value is the game's own
-# setting. Supersampling multiplies the 3D resolution, but Godot 4.1 caps the 3D render scale
-# at 2x the picture per axis (MAX_3D_SCALE); SMAA only exists in later Godot versions.
+# setting, unless GFX_DEFAULTS names another one (lists that go from low to high).
+# Supersampling multiplies the 3D resolution, but Godot 4.1 caps the 3D render scale at 2x the
+# picture per axis (MAX_3D_SCALE); SMAA only exists in later Godot versions.
 # Render limits above 2x are a beta: the 3D scene is drawn through a SubViewport 2, 4 or 8
 # times the size of the picture that itself renders at up to 2x, then scaled down into the
 # window.
+# Not offered, because they change nothing visible in this game (tested on its scenes): SSAO,
+# SSIL and SSR. The field of view cannot be changed: the game sets it every frame.
 const GFX_CHOICES := {
 	"gfx_res": ["original", "720p", "1080p", "1440p", "2160p", "2880p", "3240p", "4320p", "native"],
 	"gfx_ss": ["off", "125", "150", "200"],
@@ -69,9 +74,26 @@ const GFX_CHOICES := {
 	"gfx_fxaa": ["off", "on"],
 	"gfx_taa": ["off", "on"],
 	"gfx_filter": ["original", "bilinear", "trilinear", "aniso2", "aniso4", "aniso8", "aniso16"],
+	"gfx_shadow_res": ["2048", "4096", "8192", "16384"],
+	"gfx_shadow_filter": ["hard", "very_low", "low", "medium", "high", "ultra"],
+	"gfx_bloom": ["off", "low", "high"],
 	"gfx_retro": ["on", "off"],
+	"gfx_bright": ["50", "70", "85", "100", "115", "130", "150", "175", "200"],
+	"gfx_sharpen": ["off", "25", "50", "75", "100"],
+	"gfx_deband": ["off", "on"],
+	"gfx_vsync": ["on", "off", "adaptive", "fast"],
+	"gfx_fpslimit": ["off", "30", "60", "90", "120", "144", "165", "240"],
 	"gfx_fps": ["off", "on"],
 }
+# The game's own value where it is not the first of the list. The shadow values are the game's
+# project settings (positional shadow atlas 4096, soft shadow filter "low").
+const GFX_DEFAULTS := {"gfx_shadow_res": "4096", "gfx_shadow_filter": "low", "gfx_bright": "100"}
+# The three tabs of the graphics page: string key of the tab, its settings.
+const GFX_TABS := [
+	["tab_quality", ["gfx_res", "gfx_ss", "gfx_limit", "gfx_upscale", "gfx_msaa", "gfx_fxaa", "gfx_taa"]],
+	["tab_details", ["gfx_filter", "gfx_shadow_res", "gfx_shadow_filter", "gfx_bloom", "gfx_retro"]],
+	["tab_screen", ["gfx_bright", "gfx_sharpen", "gfx_deband", "gfx_vsync", "gfx_fpslimit", "gfx_fps"]],
+]
 const RES_HEIGHTS := {"720p": 720.0, "1080p": 1080.0, "1440p": 1440.0, "2160p": 2160.0,
 	"2880p": 2880.0, "3240p": 3240.0, "4320p": 4320.0}
 const RES_NAMES := {"2160p": "4K", "2880p": "5K", "3240p": "6K", "4320p": "8K"}
@@ -85,6 +107,16 @@ const MAX_RENDER_SIZE := 16384.0
 const MSAA_LEVELS := {"off": Viewport.MSAA_DISABLED, "2": Viewport.MSAA_2X, "4": Viewport.MSAA_4X, "8": Viewport.MSAA_8X}
 const ANISO_KEY := "rendering/textures/default_filters/anisotropic_filtering_level"
 const ANISO_LEVELS := {"aniso2": 1, "aniso4": 2, "aniso8": 3, "aniso16": 4}
+const SHADOW_FILTERS := {"hard": RenderingServer.SHADOW_QUALITY_HARD,
+	"very_low": RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, "low": RenderingServer.SHADOW_QUALITY_SOFT_LOW,
+	"medium": RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, "high": RenderingServer.SHADOW_QUALITY_SOFT_HIGH,
+	"ultra": RenderingServer.SHADOW_QUALITY_SOFT_ULTRA}
+# Bloom: glow intensity and bloom amount of the scene's environment (its glow is off in the
+# original; below the HDR threshold only the bloom amount makes the glow visible).
+const BLOOM_LEVELS := {"low": [0.6, 0.1], "high": [1.0, 0.3]}
+const VSYNC_MODES := {"off": DisplayServer.VSYNC_DISABLED, "adaptive": DisplayServer.VSYNC_ADAPTIVE,
+	"fast": DisplayServer.VSYNC_MAILBOX}
+const META_ENV := "bmm_environment"         # original values of a changed environment
 # The game's color reduction screen shaders. Only "posterization test" is switched on by the
 # game itself; the other two are in its scenes but hidden.
 const RETRO_SHADERS := [
@@ -136,6 +168,18 @@ var _orig_scale_mode: Window.ContentScaleMode = Window.CONTENT_SCALE_MODE_VIEWPO
 var _orig_3d_scale := 1.0
 var _orig_bias := 0.0
 var _orig_aniso := 2
+var _orig_shadow_size := 4096
+var _orig_dir_shadow_size := 4096
+var _orig_dir_shadow_16 := true
+var _orig_soft_pos := 2
+var _orig_soft_dir := 2
+var _orig_deband := false
+var _orig_vsync := DisplayServer.VSYNC_ENABLED
+var _orig_max_fps := 0
+var _shadows_done := ""        # shadow settings last given to the renderer
+var _env_done: Environment = null    # the scene environment the settings were applied to
+var _sharpen_layer: CanvasLayer = null
+var _sharpen_mat: ShaderMaterial = null
 var _base_size := Vector2(960, 540)
 var _filters_used := false     # texture filters were changed at some point in this session
 var _retro_used := false       # retro filter was switched off at some point in this session
@@ -181,6 +225,9 @@ var _menu_panel: PanelContainer
 var _menu_status: Label
 var _gfx_panel: PanelContainer
 var _gfx_status: Label
+var _gfx_pages: Array = []     # one VBoxContainer per tab
+var _gfx_tab := 0
+var _style_tab_on: StyleBoxFlat
 var _fps_box: PanelContainer
 var _fps_label: Label
 var _options := {}
@@ -236,6 +283,9 @@ func _process(delta: float) -> void:
 	var scene = get_tree().current_scene
 	if scene != _scene:
 		_on_scene_changed(scene)
+	# A new scene (or the game itself) can bring another environment: give it the settings too.
+	if _world_env() != _env_done:
+		_apply_env()
 
 	var now := Time.get_ticks_msec()
 	_toast.visible = now < _toast_until
@@ -849,16 +899,43 @@ func _show_gfx_page() -> void:
 	_menu_panel.visible = false
 	_gfx_panel.visible = true
 	_menu_root.color = Color(0, 0, 0, BACKDROP_GFX)
-	_reset_hover()
+	_fit_gfx_pages()
+	_show_gfx_tab()
 	_refresh_menu()
 	_update_perf()
+
+
+func _show_gfx_tab() -> void:
+	for i in GFX_TABS.size():
+		_gfx_pages[i].visible = i == _gfx_tab
+		var title: Label = _options[GFX_TABS[i][0]]["title"]
+		title.add_theme_color_override("font_color", COL_MARK if i == _gfx_tab else COL_DIM)
+	_reset_hover()
+
+
+# All tabs get the size of the biggest one, so the page does not jump when switching. Run on
+# every opening: the size depends on the language.
+func _fit_gfx_pages() -> void:
+	var s := Vector2.ZERO
+	for p in _gfx_pages:
+		p.custom_minimum_size = Vector2.ZERO
+		var m: Vector2 = p.get_combined_minimum_size()
+		s = Vector2(maxf(s.x, m.x), maxf(s.y, m.y))
+	for p in _gfx_pages:
+		p.custom_minimum_size = s
+
+
+func _row_style(id: String, hovered: bool) -> StyleBoxFlat:
+	if id == GFX_TABS[_gfx_tab][0]:
+		return _style_tab_on
+	return _style_row_hover if hovered else _style_row
 
 
 # A row hidden under the mouse gets no mouse_exited, so clear all hover marks on a page switch.
 func _reset_hover() -> void:
 	for id in _options:
 		var row: PanelContainer = _options[id]["row"]
-		row.add_theme_stylebox_override("panel", _style_row)
+		row.add_theme_stylebox_override("panel", _row_style(id, false))
 
 
 func _on_option_input(event: InputEvent, id: String) -> void:
@@ -872,7 +949,7 @@ func _on_option_input(event: InputEvent, id: String) -> void:
 
 func _on_option_hover(id: String, hovered: bool) -> void:
 	var row: PanelContainer = _options[id]["row"]
-	row.add_theme_stylebox_override("panel", _style_row_hover if hovered else _style_row)
+	row.add_theme_stylebox_override("panel", _row_style(id, hovered))
 
 
 func _option_value(id: String) -> bool:
@@ -885,6 +962,12 @@ func _option_value(id: String) -> bool:
 
 
 func _toggle_option(id: String) -> void:
+	if id.begins_with("tab_"):
+		for i in GFX_TABS.size():
+			if GFX_TABS[i][0] == id:
+				_gfx_tab = i
+		_show_gfx_tab()
+		return
 	match id:
 		"close":
 			_close_menu()
@@ -942,12 +1025,19 @@ func _refresh_menu() -> void:
 	_menu_status.add_theme_color_override("font_color", st[1])
 	for id in GFX_CHOICES:
 		var o: Dictionary = _options[id]
-		var changed: bool = _gfx[id] != GFX_CHOICES[id][0]
+		var changed: bool = _gfx[id] != _gfx_default(id)
 		var val: Label = o["value"]
-		val.text = _gfx_label(_gfx[id])
+		val.text = _gfx_label(id, _gfx[id])
 		val.add_theme_color_override("font_color", COL_MARK if changed else COL_TEXT)
 		var title: Label = o["title"]
 		title.add_theme_color_override("font_color", Color.WHITE if changed else COL_TEXT)
+	# A star on every tab with changed settings.
+	for t in GFX_TABS:
+		var star: Label = _options[t[0]]["star"]
+		star.visible = false
+		for id in t[1]:
+			if _gfx[id] != _gfx_default(id):
+				star.visible = true
 	_gfx_status.text = _perf_text()
 
 
@@ -987,6 +1077,14 @@ func _init_graphics() -> void:
 	_orig_3d_scale = root.scaling_3d_scale
 	_orig_bias = root.texture_mipmap_bias
 	_orig_aniso = int(ProjectSettings.get_setting(ANISO_KEY, 2))
+	_orig_shadow_size = root.positional_shadow_atlas_size
+	_orig_dir_shadow_size = int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size", 4096))
+	_orig_dir_shadow_16 = bool(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/16_bits", true))
+	_orig_soft_pos = int(ProjectSettings.get_setting("rendering/lights_and_shadows/positional_shadow/soft_shadow_filter_quality", 2))
+	_orig_soft_dir = int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality", 2))
+	_orig_deband = root.use_debanding
+	_orig_vsync = DisplayServer.window_get_vsync_mode()
+	_orig_max_fps = Engine.max_fps
 	_base_size = Vector2(ProjectSettings.get_setting("display/window/size/viewport_width", 960),
 		ProjectSettings.get_setting("display/window/size/viewport_height", 540))
 	root.size_changed.connect(_on_window_resized)
@@ -995,14 +1093,18 @@ func _init_graphics() -> void:
 		_apply_graphics()
 
 
+func _gfx_default(id: String) -> String:
+	return GFX_DEFAULTS.get(id, GFX_CHOICES[id][0])
+
+
 func _gfx_defaults() -> void:
 	for id in GFX_CHOICES:
-		_gfx[id] = GFX_CHOICES[id][0]
+		_gfx[id] = _gfx_default(id)
 
 
 func _gfx_is_default() -> bool:
 	for id in GFX_CHOICES:
-		if _gfx[id] != GFX_CHOICES[id][0]:
+		if _gfx[id] != _gfx_default(id):
 			return false
 	return true
 
@@ -1014,7 +1116,7 @@ func _gfx_summary() -> String:
 	return " ".join(parts)
 
 
-func _gfx_label(v: String) -> String:
+func _gfx_label(id: String, v: String) -> String:
 	match v:
 		"original": return _t("v_original")
 		"native": return _t("v_native")
@@ -1025,8 +1127,12 @@ func _gfx_label(v: String) -> String:
 		"fsr": return "FSR 1.0"
 		"2x": return "2X"
 		"4x", "8x", "16x": return v.to_upper() + " (" + _t("v_beta") + ")"
-		"125", "150", "200": return v + "%"
-		"2", "4", "8": return v + "X"
+		"hard", "very_low", "low", "medium", "high", "ultra", "adaptive", "fast": return _t("v_" + v)
+	match id:
+		"gfx_ss", "gfx_bright", "gfx_sharpen": return v + "%"
+		"gfx_msaa": return v + "X"
+		"gfx_shadow_res": return v + " PX"
+		"gfx_fpslimit": return v + " FPS"
 	if RES_HEIGHTS.has(v):
 		return v.to_upper() + (" (" + RES_NAMES[v] + ")" if RES_NAMES.has(v) else "")
 	if v.begins_with("aniso"):
@@ -1069,6 +1175,10 @@ func _apply_graphics() -> void:
 	if _retro_used:
 		for n in root.find_children("*", "ColorRect", true, false):
 			_retro_node(n)
+	_apply_shadows()
+	_apply_env()
+	_apply_sharpen()
+	_apply_display()
 	_fps_box.visible = _gfx["gfx_fps"] == "on"
 	_fps_next = 0
 
@@ -1148,13 +1258,127 @@ func _on_window_resized() -> void:
 	_apply_scale()
 
 
-# MSAA, FXAA, TAA and the upscaler of a viewport that draws the 3D scene (the window, or the
-# beta's SubViewport).
+# MSAA, FXAA, TAA, the upscaler, debanding and the shadow atlas of a viewport that draws the 3D
+# scene (the window, or the beta's SubViewport).
 func _apply_3d_settings(vp: Viewport) -> void:
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if _gfx["gfx_upscale"] == "fsr" else Viewport.SCALING_3D_MODE_BILINEAR
 	vp.msaa_3d = MSAA_LEVELS[_gfx["gfx_msaa"]]
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if _gfx["gfx_fxaa"] == "on" else Viewport.SCREEN_SPACE_AA_DISABLED
 	vp.use_taa = _gfx["gfx_taa"] == "on"
+	vp.use_debanding = true if _gfx["gfx_deband"] == "on" else _orig_deband
+	vp.positional_shadow_atlas_size = _shadow_size()
+
+
+# Positional shadows (the game's lamps) use the shadow atlas of each viewport, so their size is
+# set in _apply_3d_settings. 0 = the game's own size.
+func _shadow_size() -> int:
+	var v: String = _gfx["gfx_shadow_res"]
+	return _orig_shadow_size if v == _gfx_default("gfx_shadow_res") else int(v)
+
+
+# Shadow filter and directional shadows (only multiplayer has a sun and moon) are global.
+func _apply_shadows() -> void:
+	var res: String = _gfx["gfx_shadow_res"]
+	var filt: String = _gfx["gfx_shadow_filter"]
+	var key := res + "|" + filt
+	if key == _shadows_done:
+		return
+	_shadows_done = key
+	var orig_res := res == _gfx_default("gfx_shadow_res")
+	RenderingServer.directional_shadow_atlas_set_size(_orig_dir_shadow_size if orig_res else int(res), _orig_dir_shadow_16)
+	var orig_filt := filt == _gfx_default("gfx_shadow_filter")
+	RenderingServer.positional_soft_shadow_filter_set_quality(_orig_soft_pos if orig_filt else SHADOW_FILTERS[filt])
+	RenderingServer.directional_soft_shadow_filter_set_quality(_orig_soft_dir if orig_filt else SHADOW_FILTERS[filt])
+
+
+# Brightness and bloom change the scene's own environment (exposure before the tone mapping,
+# so menus and texts keep their brightness). The game animates the environment's brightness
+# adjustment for its effects - that one stays untouched. The original values are kept in the
+# environment itself, so "original" can restore them, also after a scene change.
+func _world_env() -> Environment:
+	var w := get_tree().root.find_world_3d()
+	return w.environment if w != null else null
+
+
+func _apply_env() -> void:
+	var env := _world_env()
+	_env_done = env
+	if env == null:
+		return
+	var custom: bool = _gfx["gfx_bright"] != _gfx_default("gfx_bright") or _gfx["gfx_bloom"] != "off"
+	if not env.has_meta(META_ENV):
+		if not custom:
+			return
+		env.set_meta(META_ENV, {"tonemap_exposure": env.tonemap_exposure, "glow_enabled": env.glow_enabled,
+			"glow_intensity": env.glow_intensity, "glow_bloom": env.glow_bloom})
+	var o: Dictionary = env.get_meta(META_ENV)
+	env.tonemap_exposure = o["tonemap_exposure"] * int(_gfx["gfx_bright"]) / 100.0
+	if BLOOM_LEVELS.has(_gfx["gfx_bloom"]):
+		env.glow_enabled = true
+		env.glow_intensity = BLOOM_LEVELS[_gfx["gfx_bloom"]][0]
+		env.glow_bloom = BLOOM_LEVELS[_gfx["gfx_bloom"]][1]
+	else:
+		env.glow_enabled = o["glow_enabled"]
+		env.glow_intensity = o["glow_intensity"]
+		env.glow_bloom = o["glow_bloom"]
+	if not custom:
+		env.remove_meta(META_ENV)
+
+
+# Sharpening of the finished picture (contrast-adaptive, after AMD's CAS idea): each pixel is
+# pushed away from its four neighbors, less where the contrast is already high. It lies just
+# above the 3D picture (and the beta picture), below the game's own screen effects and texts.
+const SHARPEN_SHADER := """
+shader_type canvas_item;
+
+uniform sampler2D screen_tex : hint_screen_texture, filter_nearest;
+uniform float sharpness = 0.5;
+
+void fragment() {
+	vec2 px = SCREEN_PIXEL_SIZE;
+	vec3 n = texture(screen_tex, SCREEN_UV + vec2(0.0, -px.y)).rgb;
+	vec3 w = texture(screen_tex, SCREEN_UV + vec2(-px.x, 0.0)).rgb;
+	vec3 c = texture(screen_tex, SCREEN_UV).rgb;
+	vec3 e = texture(screen_tex, SCREEN_UV + vec2(px.x, 0.0)).rgb;
+	vec3 s = texture(screen_tex, SCREEN_UV + vec2(0.0, px.y)).rgb;
+	vec3 lo = min(min(min(n, w), min(c, e)), s);
+	vec3 hi = max(max(max(n, w), max(c, e)), s);
+	vec3 amp = sqrt(clamp(min(lo, 1.0 - hi) / max(hi, vec3(0.0001)), 0.0, 1.0));
+	vec3 k = amp * (-1.0 / mix(8.0, 5.0, sharpness));
+	COLOR = vec4(clamp((n + w + e + s) * k + c, 0.0, 1.0) / (1.0 + 4.0 * k), 1.0);
+}
+"""
+
+
+func _apply_sharpen() -> void:
+	var on: bool = _gfx["gfx_sharpen"] != "off"
+	if on and _sharpen_layer == null:
+		_sharpen_layer = CanvasLayer.new()
+		_sharpen_layer.name = "SharpenFilter"
+		_sharpen_layer.layer = -127
+		var copy := BackBufferCopy.new()
+		copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+		_sharpen_layer.add_child(copy)
+		var rect := ColorRect.new()
+		rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_sharpen_mat = ShaderMaterial.new()
+		_sharpen_mat.shader = Shader.new()
+		_sharpen_mat.shader.code = SHARPEN_SHADER
+		rect.material = _sharpen_mat
+		_sharpen_layer.add_child(rect)
+		add_child(_sharpen_layer)
+	if _sharpen_layer != null:
+		_sharpen_layer.visible = on
+		if on:
+			_sharpen_mat.set_shader_parameter("sharpness", int(_gfx["gfx_sharpen"]) / 100.0)
+
+
+func _apply_display() -> void:
+	var vs: int = VSYNC_MODES.get(_gfx["gfx_vsync"], _orig_vsync)
+	if DisplayServer.window_get_vsync_mode() != vs:
+		DisplayServer.window_set_vsync_mode(vs)
+	Engine.max_fps = _orig_max_fps if _gfx["gfx_fpslimit"] == "off" else int(_gfx["gfx_fpslimit"])
 
 
 func _apply_scale() -> void:
@@ -1208,6 +1432,7 @@ func _beta_update() -> void:
 	root.msaa_3d = Viewport.MSAA_DISABLED
 	root.use_taa = false
 	root.scaling_3d_scale = 1.0
+	root.positional_shadow_atlas_size = _orig_shadow_size   # a big shadow atlas is only needed once
 	if _beta_vp == null:
 		_beta_start()
 	_apply_3d_settings(_beta_vp)
@@ -1236,12 +1461,11 @@ func _beta_start() -> void:
 	_beta_vp.name = "BetaRender"
 	_beta_vp.world_3d = root.find_world_3d()
 	_beta_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	_beta_vp.use_debanding = root.use_debanding
 	_beta_vp.mesh_lod_threshold = root.mesh_lod_threshold
 	_beta_vp.texture_mipmap_bias = root.texture_mipmap_bias
 	_beta_vp.fsr_sharpness = root.fsr_sharpness
-	# Same shadow quality as the window (a SubViewport starts with a smaller shadow atlas).
-	_beta_vp.positional_shadow_atlas_size = root.positional_shadow_atlas_size
+	# Same shadow atlas layout as the window (a SubViewport starts with a smaller one); its size
+	# and debanding come from _apply_3d_settings.
 	_beta_vp.positional_shadow_atlas_16_bits = root.positional_shadow_atlas_16_bits
 	for q in 4:
 		_beta_vp.set_positional_shadow_atlas_quadrant_subdiv(q, root.get_positional_shadow_atlas_quadrant_subdiv(q))
@@ -1409,6 +1633,8 @@ func _make_styles() -> void:
 	_style_box_off = _flat(Color(0, 0, 0, 0), COL_DIM, 1)
 	_style_row = _flat(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 4, 2)
 	_style_row_hover = _flat(Color(1, 1, 1, 0.08), Color(0, 0, 0, 0), 0, 4, 2)
+	_style_tab_on = _flat(Color(1, 1, 1, 0.1), COL_MARK, 0, 4, 2)
+	_style_tab_on.border_width_bottom = 1
 	_style_unknown = _flat(Color(0, 0, 0, 0.3), COL_UNKNOWN, 1)
 
 
@@ -1550,7 +1776,7 @@ func _build_menu() -> void:
 	_gfx_panel.add_theme_stylebox_override("panel", sb)
 	_gfx_panel.visible = false
 	center.add_child(_gfx_panel)
-	var gv := _vbox(3)   # a little tighter than the main page: ten rows have to fit into 540
+	var gv := _vbox(3)   # a little tighter than the main page: up to seven rows per tab in 540
 	_gfx_panel.add_child(gv)
 	var ghead := _hbox(6)
 	gv.add_child(ghead)
@@ -1560,9 +1786,19 @@ func _build_menu() -> void:
 	gver.size_flags_vertical = Control.SIZE_SHRINK_END
 	ghead.add_child(gver)
 	gv.add_child(_tl("gfx_hint", COL_DIM))
+	# Tabs: QUALITY / DETAILS / SCREEN. A "*" marks a tab with changed settings.
+	var tabs := _hbox(4)
+	gv.add_child(tabs)
+	for t in GFX_TABS:
+		_add_tab(tabs, t[0])
 	gv.add_child(_separator())
-	for id in GFX_CHOICES:
-		_add_choice(gv, id)
+	_gfx_pages.clear()
+	for t in GFX_TABS:
+		var page := _vbox(3)
+		gv.add_child(page)
+		for id in t[1]:
+			_add_choice(page, id)
+		_gfx_pages.append(page)
 	gv.add_child(_separator())
 	_gfx_status = _make_label("", COL_DIM)
 	gv.add_child(_gfx_status)
@@ -1635,6 +1871,20 @@ func _add_option(parent: Control, id: String, with_box := true) -> void:
 	top.add_child(eff)
 	vb.add_child(_tl(id + "_desc", COL_DIM))
 	_options[id] = {"row": row, "box": box, "title": t, "effect": eff}
+
+
+# A tab of the graphics page: its name and a star that shows changed settings in it.
+func _add_tab(parent: Control, id: String) -> void:
+	var row := _clickable_row(id)
+	parent.add_child(row)
+	var hb := _hbox(2)
+	row.add_child(hb)
+	var t := _tl(id, COL_DIM)
+	hb.add_child(t)
+	var star := _make_label("*", COL_MARK)
+	star.visible = false
+	hb.add_child(star)
+	_options[id] = {"row": row, "title": t, "star": star}
 
 
 # One graphics row: title, current value on the right, description below. Left click = next
@@ -1740,8 +1990,8 @@ func _load_settings() -> void:
 	_duel = bool(cfg.get_value("mod", "duel", false))
 	_size = 2 if int(cfg.get_value("mod", "hud_size", 1)) == 2 else 1
 	for id in GFX_CHOICES:
-		var v := str(cfg.get_value("graphics", id.trim_prefix("gfx_"), GFX_CHOICES[id][0]))
-		_gfx[id] = v if v in GFX_CHOICES[id] else GFX_CHOICES[id][0]
+		var v := str(cfg.get_value("graphics", id.trim_prefix("gfx_"), _gfx_default(id)))
+		_gfx[id] = v if v in GFX_CHOICES[id] else _gfx_default(id)
 	# Up to v1.0.5 there was only "sharp graphics": 3D at window resolution.
 	if not cfg.has_section_key("graphics", "res") and bool(cfg.get_value("mod", "sharp_graphics", false)):
 		_gfx["gfx_res"] = "native"
@@ -1830,14 +2080,17 @@ const STRINGS := {
 		"mp_off": "MOD MENU IS OFF IN MULTIPLAYER",
 		"beta_crash": "RENDER LIMIT BACK TO 2X: THE LAST GAME DID NOT END CLEANLY",
 		"graphics": "GRAPHICS",
-		"graphics_desc": "3D RESOLUTION, ANTI-ALIASING, TEXTURES, RETRO FILTER, FPS.",
+		"graphics_desc": "RESOLUTION, ANTI-ALIASING, SHADOWS, BRIGHTNESS, VSYNC, FPS.",
 		"gfx_hint": "CLICK = NEXT VALUE - RIGHT CLICK = PREVIOUS VALUE",
+		"tab_quality": "QUALITY",
+		"tab_details": "DETAILS",
+		"tab_screen": "SCREEN",
 		"gfx_res": "3D RESOLUTION",
 		"gfx_res_desc": "ORIGINAL = 960X540, NATIVE = YOUR SCREEN. HIGHER = DEMANDING.",
 		"gfx_ss": "SUPERSAMPLING",
 		"gfx_ss_desc": "MULTIPLIES THE 3D RESOLUTION, UP TO THE RENDER LIMIT. DEMANDING.",
 		"gfx_limit": "RENDER LIMIT",
-		"gfx_limit_desc": "ABOVE 2X = BETA. TURN OFF MSAA/TAA FIRST, OR THE GAME MAY HANG.",
+		"gfx_limit_desc": "2X = ENGINE LIMIT: 3D AT UP TO TWICE YOUR SCREEN PER SIDE.\n4X-16X = BETA: UP TO 4-16 TIMES, THEN SCALED DOWN. VERY HEAVY.\nTURN OFF MSAA/TAA FIRST, OR THE GAME MAY HANG.",
 		"gfx_upscale": "UPSCALING",
 		"gfx_upscale_desc": "ONLY BELOW NATIVE RESOLUTION. FSR 1.0 IS SHARPER.",
 		"gfx_msaa": "MSAA",
@@ -1848,8 +2101,24 @@ const STRINGS := {
 		"gfx_taa_desc": "SMOOTHS EDGES AND FLICKER. CAN SMEAR IN MOTION.",
 		"gfx_filter": "TEXTURE FILTER",
 		"gfx_filter_desc": "ORIGINAL = PIXEL LOOK. ANISOTROPIC = SHARP EVEN AT AN ANGLE.",
+		"gfx_shadow_res": "SHADOW RESOLUTION",
+		"gfx_shadow_res_desc": "ORIGINAL = 4096. HIGHER = SHARPER, MORE MEMORY, LESS FPS.",
+		"gfx_shadow_filter": "SHADOW FILTER",
+		"gfx_shadow_filter_desc": "SOFT SHADOW EDGES. ORIGINAL = LOW. HIGH/ULTRA COST MANY FPS.",
+		"gfx_bloom": "BLOOM",
+		"gfx_bloom_desc": "SOFT GLOW AROUND BRIGHT LIGHTS. NOT IN THE ORIGINAL LOOK.",
 		"gfx_retro": "RETRO FILTER",
 		"gfx_retro_desc": "THE GAME'S COLOR REDUCTION. OFF = SMOOTH COLORS.",
+		"gfx_bright": "BRIGHTNESS",
+		"gfx_bright_desc": "LIGHTER OR DARKER 3D SCENE. MENUS AND TEXTS STAY THE SAME.",
+		"gfx_sharpen": "SHARPENING",
+		"gfx_sharpen_desc": "SHARPENS THE 3D PICTURE. COSTS ALMOST NO FPS.",
+		"gfx_deband": "DEBANDING",
+		"gfx_deband_desc": "SMOOTHS COLOR STEPS IN DARK GRADIENTS. BEST WITH RETRO OFF.",
+		"gfx_vsync": "VSYNC",
+		"gfx_vsync_desc": "ON = NO TEARING. OFF = MORE FPS, BUT THE PICTURE MAY TEAR.\nADAPTIVE = TEARS ONLY WHEN SLOW. FAST = NO TEARING, LESS DELAY.",
+		"gfx_fpslimit": "FPS LIMIT",
+		"gfx_fpslimit_desc": "CAPS THE FRAME RATE: LESS HEAT AND FAN NOISE.",
 		"gfx_fps": "FPS DISPLAY",
 		"gfx_fps_desc": "SHOWS FPS AND 3D RESOLUTION IN THE TOP RIGHT.",
 		"gfx_reset": "[ RESET ]",
@@ -1864,6 +2133,14 @@ const STRINGS := {
 		"v_bilinear": "BILINEAR",
 		"v_trilinear": "TRILINEAR",
 		"v_aniso": "ANISOTROPIC %dX",
+		"v_hard": "HARD",
+		"v_very_low": "VERY LOW",
+		"v_low": "LOW",
+		"v_medium": "MEDIUM",
+		"v_high": "HIGH",
+		"v_ultra": "ULTRA",
+		"v_adaptive": "ADAPTIVE",
+		"v_fast": "FAST",
 	},
 	"EE": {
 		"poem": "NEOON SUMISEB. UKS LÖÖB KINNI. EES ON LAUD.\nSEAL DIILER. VASTAS SINA - JA SU HAUD.\nPUNANE ON SURM JA SININE ON PÄÄS -\nMIS RAUAS ON, SEE ON SAATUSE KÄES.",
@@ -1908,14 +2185,17 @@ const STRINGS := {
 		"mp_off": "MODIMENÜÜ ON MITMIKMÄNGUS VÄLJAS",
 		"beta_crash": "RENDERDUSE PIIR TAGASI 2X: EELMINE MÄNG EI LÕPPENUD KORRALIKULT",
 		"graphics": "GRAAFIKA",
-		"graphics_desc": "3D RESOLUTSIOON, SILUMINE, TEKSTUURID, RETROFILTER, FPS.",
+		"graphics_desc": "RESOLUTSIOON, SILUMINE, VARJUD, HELEDUS, VSYNC, FPS.",
 		"gfx_hint": "KLÕPS = JÄRGMINE VÄÄRTUS - PAREM KLÕPS = EELMINE VÄÄRTUS",
+		"tab_quality": "KVALITEET",
+		"tab_details": "DETAILID",
+		"tab_screen": "EKRAAN",
 		"gfx_res": "3D RESOLUTSIOON",
 		"gfx_res_desc": "ORIGINAAL = 960X540, NATIIVNE = SINU EKRAAN. KÕRGEM = NÕUDLIK.",
 		"gfx_ss": "SUPERSAMPLING",
 		"gfx_ss_desc": "KORRUTAB 3D RESOLUTSIOONI RENDERDUSE PIIRINI. NÕUDLIK.",
 		"gfx_limit": "RENDERDUSE PIIR",
-		"gfx_limit_desc": "ÜLE 2X = BETA. LÜLITA ENNE MSAA/TAA VÄLJA: MÄNG VÕIB HANGUDA.",
+		"gfx_limit_desc": "2X = MOOTORI PIIR: 3D IGAS SUUNAS KUNI 2X SINU EKRAAN.\n4X-16X = BETA: KUNI 4-16 KORDA, SIIS VÄHENDATUD. VÄGA NÕUDLIK.\nLÜLITA ENNE MSAA/TAA VÄLJA: MÄNG VÕIB HANGUDA.",
 		"gfx_upscale": "SKALEERIMINE",
 		"gfx_upscale_desc": "AINULT ALLPOOL NATIIVSET RESOLUTSIOONI. FSR 1.0 ON TERAVAM.",
 		"gfx_msaa": "MSAA",
@@ -1926,8 +2206,24 @@ const STRINGS := {
 		"gfx_taa_desc": "SILUB SERVI JA VIRVENDUST. LIIKUMISEL VÕIB HÄGUSTADA.",
 		"gfx_filter": "TEKSTUURIFILTER",
 		"gfx_filter_desc": "ORIGINAAL = PIKSLISTIIL. ANISOTROOPNE = TERAV KA NURGA ALT.",
+		"gfx_shadow_res": "VARJUDE RESOLUTSIOON",
+		"gfx_shadow_res_desc": "ORIGINAAL = 4096. KÕRGEM = TERAVAM, ROHKEM MÄLU, VÄHEM FPS.",
+		"gfx_shadow_filter": "VARJUFILTER",
+		"gfx_shadow_filter_desc": "PEHMED VARJUSERVAD. ORIGINAAL = MADAL. KÕRGE/ULTRA ON RASKED.",
+		"gfx_bloom": "HELK",
+		"gfx_bloom_desc": "PEHME KUMA EREDATE TULEDE ÜMBER. POLE ORIGINAALIS.",
 		"gfx_retro": "RETROFILTER",
 		"gfx_retro_desc": "MÄNGU VÄRVIDE VÄHENDAMINE. VÄLJAS = SUJUVAD VÄRVID.",
+		"gfx_bright": "HELEDUS",
+		"gfx_bright_desc": "HELEDAM VÕI TUMEDAM 3D STSEEN. MENÜÜD JA TEKSTID EI MUUTU.",
+		"gfx_sharpen": "TERAVUSTAMINE",
+		"gfx_sharpen_desc": "TERAVDAB 3D PILTI. PEAAEGU TASUTA.",
+		"gfx_deband": "TRIIBUDE SILUMINE",
+		"gfx_deband_desc": "SILUB VÄRVIASTMEID TUMEDATES ALADES. PARIM ILMA RETROTA.",
+		"gfx_vsync": "VSYNC",
+		"gfx_vsync_desc": "SEES = REBENEMISETA. VÄLJAS = ROHKEM FPS, PILT VÕIB REBENEDA.\nADAPTIIVNE = REBENEB VAID AEGLASELT. KIIRE = VÄHEM VIIVITUST.",
+		"gfx_fpslimit": "FPS PIIR",
+		"gfx_fpslimit_desc": "PIIRAB KAADRISAGEDUST: VÄHEM SOOJUST JA VENTILAATORI MÜRA.",
 		"gfx_fps": "FPS NÄIDIK",
 		"gfx_fps_desc": "NÄITAB ÜLEVAL PAREMAL FPS-I JA 3D RESOLUTSIOONI.",
 		"gfx_reset": "[ LÄHTESTA ]",
@@ -1942,6 +2238,14 @@ const STRINGS := {
 		"v_bilinear": "BILINEAARNE",
 		"v_trilinear": "TRILINEAARNE",
 		"v_aniso": "ANISOTROOPNE %dX",
+		"v_hard": "KÕVA",
+		"v_very_low": "VÄGA MADAL",
+		"v_low": "MADAL",
+		"v_medium": "KESKMINE",
+		"v_high": "KÕRGE",
+		"v_ultra": "ULTRA",
+		"v_adaptive": "ADAPTIIVNE",
+		"v_fast": "KIIRE",
 	},
 	"RU": {
 		"poem": "ГУДИТ НЕОН. ДВЕРЬ ЗАХЛОПНУЛАСЬ ВДРУГ.\nЗА СТОЛОМ - ДИЛЕР. НАПРОТИВ - ТЫ, МОЙ ДРУГ.\nКРАСНЫЙ - СМЕРТЬ, А СИНИЙ - ПОВЕЗЁТ.\nЧТО ЛЕЖИТ В СТВОЛЕ - НИКТО НЕ ЗАБЕРЁТ.",
@@ -1986,14 +2290,17 @@ const STRINGS := {
 		"mp_off": "МОД-МЕНЮ ОТКЛЮЧЕНО В МУЛЬТИПЛЕЕРЕ",
 		"beta_crash": "ПРЕДЕЛ РЕНДЕРИНГА СНОВА 2X: ПРОШЛАЯ ИГРА ЗАВЕРШИЛАСЬ НЕКОРРЕКТНО",
 		"graphics": "ГРАФИКА",
-		"graphics_desc": "3D-РАЗРЕШЕНИЕ, СГЛАЖИВАНИЕ, ТЕКСТУРЫ, РЕТРО-ФИЛЬТР, FPS.",
+		"graphics_desc": "РАЗРЕШЕНИЕ, СГЛАЖИВАНИЕ, ТЕНИ, ЯРКОСТЬ, VSYNC, FPS.",
 		"gfx_hint": "КЛИК = СЛЕДУЮЩЕЕ ЗНАЧЕНИЕ - ПРАВЫЙ КЛИК = ПРЕДЫДУЩЕЕ",
+		"tab_quality": "КАЧЕСТВО",
+		"tab_details": "ДЕТАЛИ",
+		"tab_screen": "ЭКРАН",
 		"gfx_res": "3D-РАЗРЕШЕНИЕ",
 		"gfx_res_desc": "ОРИГИНАЛ = 960X540, РОДНОЕ = ВАШ ЭКРАН. ВЫШЕ = ТЯЖЕЛО.",
 		"gfx_ss": "СУПЕРСЭМПЛИНГ",
 		"gfx_ss_desc": "УМНОЖАЕТ 3D-РАЗРЕШЕНИЕ ДО ПРЕДЕЛА РЕНДЕРИНГА. ТЯЖЕЛО.",
 		"gfx_limit": "ПРЕДЕЛ РЕНДЕРИНГА",
-		"gfx_limit_desc": "ВЫШЕ 2X = БЕТА. СНАЧАЛА ВЫКЛЮЧИТЕ MSAA/TAA: ИГРА МОЖЕТ ЗАВИСНУТЬ.",
+		"gfx_limit_desc": "2X = ПРЕДЕЛ ДВИЖКА: 3D ДО 2X ВАШЕГО ЭКРАНА ПО КАЖДОЙ СТОРОНЕ.\n4X-16X = БЕТА: ДО 4-16 РАЗ, ПОТОМ УМЕНЬШАЕТСЯ. ОЧЕНЬ ТЯЖЕЛО.\nСНАЧАЛА ВЫКЛЮЧИТЕ MSAA/TAA: ИГРА МОЖЕТ ЗАВИСНУТЬ.",
 		"gfx_upscale": "МАСШТАБИРОВАНИЕ",
 		"gfx_upscale_desc": "ТОЛЬКО НИЖЕ РОДНОГО РАЗРЕШЕНИЯ. FSR 1.0 ЧЁТЧЕ.",
 		"gfx_msaa": "MSAA",
@@ -2004,8 +2311,24 @@ const STRINGS := {
 		"gfx_taa_desc": "СГЛАЖИВАЕТ КРАЯ И МЕРЦАНИЕ. В ДВИЖЕНИИ МОЖЕТ СМАЗЫВАТЬ.",
 		"gfx_filter": "ФИЛЬТР ТЕКСТУР",
 		"gfx_filter_desc": "ОРИГИНАЛ = ПИКСЕЛЬНЫЙ ВИД. АНИЗОТРОПНЫЙ = ЧЁТКО ПОД УГЛОМ.",
+		"gfx_shadow_res": "РАЗРЕШЕНИЕ ТЕНЕЙ",
+		"gfx_shadow_res_desc": "ОРИГИНАЛ = 4096. ВЫШЕ = ЧЁТЧЕ, НО ТЯЖЕЛЕЕ.",
+		"gfx_shadow_filter": "ФИЛЬТР ТЕНЕЙ",
+		"gfx_shadow_filter_desc": "МЯГКИЕ КРАЯ ТЕНЕЙ. ОРИГИНАЛ = НИЗКИЙ. ВЫСОКИЙ И УЛЬТРА ТЯЖЕЛЫ.",
+		"gfx_bloom": "СВЕЧЕНИЕ",
+		"gfx_bloom_desc": "МЯГКИЙ ОРЕОЛ ВОКРУГ ЯРКОГО СВЕТА. НЕТ В ОРИГИНАЛЕ.",
 		"gfx_retro": "РЕТРО-ФИЛЬТР",
 		"gfx_retro_desc": "УМЕНЬШЕНИЕ ЦВЕТОВ В ИГРЕ. ВЫКЛ = ПЛАВНЫЕ ЦВЕТА.",
+		"gfx_bright": "ЯРКОСТЬ",
+		"gfx_bright_desc": "СВЕТЛЕЕ ИЛИ ТЕМНЕЕ 3D-СЦЕНА. МЕНЮ И ТЕКСТ НЕ МЕНЯЮТСЯ.",
+		"gfx_sharpen": "РЕЗКОСТЬ",
+		"gfx_sharpen_desc": "ПОВЫШАЕТ РЕЗКОСТЬ 3D-КАРТИНКИ. ПОЧТИ БЕСПЛАТНО.",
+		"gfx_deband": "ДЕБЭНДИНГ",
+		"gfx_deband_desc": "УБИРАЕТ ЦВЕТОВЫЕ ПОЛОСЫ В ТЁМНЫХ ГРАДИЕНТАХ. ЛУЧШЕ БЕЗ РЕТРО.",
+		"gfx_vsync": "VSYNC",
+		"gfx_vsync_desc": "ВКЛ = БЕЗ РАЗРЫВОВ. ВЫКЛ = БОЛЬШЕ FPS, ВОЗМОЖНЫ РАЗРЫВЫ.\nАДАПТИВНЫЙ = РАЗРЫВЫ ПРИ ПРОСАДКАХ. БЫСТРЫЙ = МЕНЬШЕ ЗАДЕРЖКИ.",
+		"gfx_fpslimit": "ЛИМИТ FPS",
+		"gfx_fpslimit_desc": "ОГРАНИЧИВАЕТ ЧАСТОТУ КАДРОВ: МЕНЬШЕ НАГРЕВ И ШУМ.",
 		"gfx_fps": "ПОКАЗ FPS",
 		"gfx_fps_desc": "ПОКАЗЫВАЕТ FPS И 3D-РАЗРЕШЕНИЕ СПРАВА ВВЕРХУ.",
 		"gfx_reset": "[ СБРОС ]",
@@ -2020,6 +2343,14 @@ const STRINGS := {
 		"v_bilinear": "БИЛИНЕЙНЫЙ",
 		"v_trilinear": "ТРИЛИНЕЙНЫЙ",
 		"v_aniso": "АНИЗОТРОПНЫЙ %dX",
+		"v_hard": "ЖЁСТКИЙ",
+		"v_very_low": "ОЧЕНЬ НИЗКИЙ",
+		"v_low": "НИЗКИЙ",
+		"v_medium": "СРЕДНИЙ",
+		"v_high": "ВЫСОКИЙ",
+		"v_ultra": "УЛЬТРА",
+		"v_adaptive": "АДАПТИВНЫЙ",
+		"v_fast": "БЫСТРЫЙ",
 	},
 	"ES LATAM": {
 		"poem": "ZUMBA EL NEÓN. PARPADEA LA LUZ.\nEN LA MESA, EL DEALER. ENFRENTE: TÚ.\nROJO ES LA MUERTE, Y AZUL ES LA SUERTE -\nLO QUE HAY EN EL CAÑÓN, NADIE LO REVIERTE.",
@@ -2064,14 +2395,17 @@ const STRINGS := {
 		"mp_off": "EL MENÚ DE MODS ESTÁ DESACTIVADO EN MULTIJUGADOR",
 		"beta_crash": "LÍMITE DE RENDER DE VUELTA A 2X: LA ÚLTIMA PARTIDA NO SE CERRÓ BIEN",
 		"graphics": "GRÁFICOS",
-		"graphics_desc": "RESOLUCIÓN 3D, ANTIALIASING, TEXTURAS, FILTRO RETRO, FPS.",
+		"graphics_desc": "RESOLUCIÓN, ANTIALIASING, SOMBRAS, BRILLO, VSYNC, FPS.",
 		"gfx_hint": "CLIC = SIGUIENTE VALOR - CLIC DERECHO = VALOR ANTERIOR",
+		"tab_quality": "CALIDAD",
+		"tab_details": "DETALLES",
+		"tab_screen": "PANTALLA",
 		"gfx_res": "RESOLUCIÓN 3D",
 		"gfx_res_desc": "ORIGINAL = 960X540, NATIVA = TU PANTALLA. MÁS ALTA = EXIGENTE.",
 		"gfx_ss": "SUPERMUESTREO",
 		"gfx_ss_desc": "MULTIPLICA LA RESOLUCIÓN 3D HASTA EL LÍMITE DE RENDER. EXIGENTE.",
 		"gfx_limit": "LÍMITE DE RENDER",
-		"gfx_limit_desc": "MÁS DE 2X = BETA. APAGA ANTES MSAA/TAA O EL JUEGO PUEDE COLGARSE.",
+		"gfx_limit_desc": "2X = LÍMITE DEL MOTOR: 3D HASTA 2X TU PANTALLA POR LADO.\n4X-16X = BETA: HASTA 4-16 VECES, LUEGO SE REDUCE. MUY EXIGENTE.\nAPAGA ANTES MSAA/TAA O EL JUEGO PUEDE COLGARSE.",
 		"gfx_upscale": "ESCALADO",
 		"gfx_upscale_desc": "SOLO BAJO LA RESOLUCIÓN NATIVA. FSR 1.0 ES MÁS NÍTIDO.",
 		"gfx_msaa": "MSAA",
@@ -2082,8 +2416,24 @@ const STRINGS := {
 		"gfx_taa_desc": "SUAVIZA BORDES Y PARPADEO. PUEDE EMBORRONAR EN MOVIMIENTO.",
 		"gfx_filter": "FILTRO DE TEXTURAS",
 		"gfx_filter_desc": "ORIGINAL = ASPECTO PIXELADO. ANISOTRÓPICO = NÍTIDO EN ÁNGULO.",
+		"gfx_shadow_res": "RESOLUCIÓN DE SOMBRAS",
+		"gfx_shadow_res_desc": "ORIGINAL = 4096. MÁS ALTA = MÁS NÍTIDA, PERO MÁS PESADA.",
+		"gfx_shadow_filter": "FILTRO DE SOMBRAS",
+		"gfx_shadow_filter_desc": "SUAVIZA LAS SOMBRAS. ORIGINAL = BAJO. ALTO/ULTRA PESAN MUCHO.",
+		"gfx_bloom": "RESPLANDOR",
+		"gfx_bloom_desc": "BRILLO SUAVE EN LAS LUCES FUERTES. NO ESTÁ EN EL ORIGINAL.",
 		"gfx_retro": "FILTRO RETRO",
 		"gfx_retro_desc": "LA REDUCCIÓN DE COLOR DEL JUEGO. NO = COLORES SUAVES.",
+		"gfx_bright": "BRILLO",
+		"gfx_bright_desc": "ESCENA 3D MÁS CLARA U OSCURA. MENÚS Y TEXTOS NO CAMBIAN.",
+		"gfx_sharpen": "NITIDEZ",
+		"gfx_sharpen_desc": "HACE MÁS NÍTIDA LA IMAGEN 3D. CASI NO CUESTA NADA.",
+		"gfx_deband": "ANTI-BANDAS",
+		"gfx_deband_desc": "SUAVIZA BANDAS DE COLOR EN ZONAS OSCURAS. MEJOR SIN RETRO.",
+		"gfx_vsync": "VSYNC",
+		"gfx_vsync_desc": "SÍ = SIN CORTES. NO = MÁS FPS, PERO LA IMAGEN PUEDE CORTARSE.\nADAPTATIVO = SOLO CORTA SI VA LENTO. RÁPIDO = MENOS RETRASO.",
+		"gfx_fpslimit": "LÍMITE DE FPS",
+		"gfx_fpslimit_desc": "LIMITA LOS FOTOGRAMAS: MENOS CALOR Y RUIDO DEL VENTILADOR.",
 		"gfx_fps": "MOSTRAR FPS",
 		"gfx_fps_desc": "MUESTRA FPS Y RESOLUCIÓN 3D ARRIBA A LA DERECHA.",
 		"gfx_reset": "[ RESTABLECER ]",
@@ -2098,6 +2448,14 @@ const STRINGS := {
 		"v_bilinear": "BILINEAL",
 		"v_trilinear": "TRILINEAL",
 		"v_aniso": "ANISOTRÓPICO %dX",
+		"v_hard": "DURO",
+		"v_very_low": "MUY BAJO",
+		"v_low": "BAJO",
+		"v_medium": "MEDIO",
+		"v_high": "ALTO",
+		"v_ultra": "ULTRA",
+		"v_adaptive": "ADAPTATIVO",
+		"v_fast": "RÁPIDO",
 	},
 	"ES": {
 		"poem": "ZUMBA EL NEÓN. PARPADEA LA LUZ.\nEN LA MESA, EL REPARTIDOR. ENFRENTE: TÚ.\nROJO ES LA MUERTE, Y AZUL ES LA SUERTE -\nLO QUE HAY EN EL CAÑÓN, NADIE LO REVIERTE.",
@@ -2142,14 +2500,17 @@ const STRINGS := {
 		"mp_off": "EL MENÚ DE MODS ESTÁ DESACTIVADO EN MULTIJUGADOR",
 		"beta_crash": "LÍMITE DE RENDER DE VUELTA A 2X: LA ÚLTIMA PARTIDA NO SE CERRÓ BIEN",
 		"graphics": "GRÁFICOS",
-		"graphics_desc": "RESOLUCIÓN 3D, ANTIALIASING, TEXTURAS, FILTRO RETRO, FPS.",
+		"graphics_desc": "RESOLUCIÓN, ANTIALIASING, SOMBRAS, BRILLO, VSYNC, FPS.",
 		"gfx_hint": "CLIC = SIGUIENTE VALOR - CLIC DERECHO = VALOR ANTERIOR",
+		"tab_quality": "CALIDAD",
+		"tab_details": "DETALLES",
+		"tab_screen": "PANTALLA",
 		"gfx_res": "RESOLUCIÓN 3D",
 		"gfx_res_desc": "ORIGINAL = 960X540, NATIVA = TU PANTALLA. MÁS ALTA = EXIGENTE.",
 		"gfx_ss": "SUPERMUESTREO",
 		"gfx_ss_desc": "MULTIPLICA LA RESOLUCIÓN 3D HASTA EL LÍMITE DE RENDER. EXIGENTE.",
 		"gfx_limit": "LÍMITE DE RENDER",
-		"gfx_limit_desc": "MÁS DE 2X = BETA. APAGA ANTES MSAA/TAA O EL JUEGO PUEDE COLGARSE.",
+		"gfx_limit_desc": "2X = LÍMITE DEL MOTOR: 3D HASTA 2X TU PANTALLA POR LADO.\n4X-16X = BETA: HASTA 4-16 VECES, LUEGO SE REDUCE. MUY EXIGENTE.\nAPAGA ANTES MSAA/TAA O EL JUEGO PUEDE COLGARSE.",
 		"gfx_upscale": "ESCALADO",
 		"gfx_upscale_desc": "SOLO BAJO LA RESOLUCIÓN NATIVA. FSR 1.0 ES MÁS NÍTIDO.",
 		"gfx_msaa": "MSAA",
@@ -2160,8 +2521,24 @@ const STRINGS := {
 		"gfx_taa_desc": "SUAVIZA BORDES Y PARPADEO. PUEDE EMBORRONAR EN MOVIMIENTO.",
 		"gfx_filter": "FILTRO DE TEXTURAS",
 		"gfx_filter_desc": "ORIGINAL = ASPECTO PIXELADO. ANISOTRÓPICO = NÍTIDO EN ÁNGULO.",
+		"gfx_shadow_res": "RESOLUCIÓN DE SOMBRAS",
+		"gfx_shadow_res_desc": "ORIGINAL = 4096. MÁS ALTA = MÁS NÍTIDA, PERO MÁS PESADA.",
+		"gfx_shadow_filter": "FILTRO DE SOMBRAS",
+		"gfx_shadow_filter_desc": "SUAVIZA LAS SOMBRAS. ORIGINAL = BAJO. ALTO/ULTRA PESAN MUCHO.",
+		"gfx_bloom": "RESPLANDOR",
+		"gfx_bloom_desc": "BRILLO SUAVE EN LAS LUCES FUERTES. NO ESTÁ EN EL ORIGINAL.",
 		"gfx_retro": "FILTRO RETRO",
 		"gfx_retro_desc": "LA REDUCCIÓN DE COLOR DEL JUEGO. NO = COLORES SUAVES.",
+		"gfx_bright": "BRILLO",
+		"gfx_bright_desc": "ESCENA 3D MÁS CLARA U OSCURA. MENÚS Y TEXTOS NO CAMBIAN.",
+		"gfx_sharpen": "NITIDEZ",
+		"gfx_sharpen_desc": "HACE MÁS NÍTIDA LA IMAGEN 3D. CASI NO CUESTA NADA.",
+		"gfx_deband": "ANTI-BANDAS",
+		"gfx_deband_desc": "SUAVIZA BANDAS DE COLOR EN ZONAS OSCURAS. MEJOR SIN RETRO.",
+		"gfx_vsync": "VSYNC",
+		"gfx_vsync_desc": "SÍ = SIN CORTES. NO = MÁS FPS, PERO LA IMAGEN PUEDE CORTARSE.\nADAPTATIVO = SOLO CORTA SI VA LENTO. RÁPIDO = MENOS RETRASO.",
+		"gfx_fpslimit": "LÍMITE DE FPS",
+		"gfx_fpslimit_desc": "LIMITA LOS FOTOGRAMAS: MENOS CALOR Y RUIDO DEL VENTILADOR.",
 		"gfx_fps": "MOSTRAR FPS",
 		"gfx_fps_desc": "MUESTRA FPS Y RESOLUCIÓN 3D ARRIBA A LA DERECHA.",
 		"gfx_reset": "[ RESTABLECER ]",
@@ -2176,6 +2553,14 @@ const STRINGS := {
 		"v_bilinear": "BILINEAL",
 		"v_trilinear": "TRILINEAL",
 		"v_aniso": "ANISOTRÓPICO %dX",
+		"v_hard": "DURO",
+		"v_very_low": "MUY BAJO",
+		"v_low": "BAJO",
+		"v_medium": "MEDIO",
+		"v_high": "ALTO",
+		"v_ultra": "ULTRA",
+		"v_adaptive": "ADAPTATIVO",
+		"v_fast": "RÁPIDO",
 	},
 	"FR": {
 		"poem": "LE NÉON BOURDONNE. LA PORTE EST CLOSE.\nÀ LA TABLE, LE DONNEUR. EN FACE : TOI. ON OSE ?\nLE ROUGE, C'EST LA MORT, ET LE BLEU, LA CHANCE -\nCE QUI EST DANS LE CANON, NUL N'EN CHANGE LA SENTENCE.",
@@ -2220,14 +2605,17 @@ const STRINGS := {
 		"mp_off": "LE MENU MOD EST DÉSACTIVÉ EN MULTIJOUEUR",
 		"beta_crash": "LIMITE DE RENDU REMISE À 2X : LA DERNIÈRE PARTIE NE S'EST PAS BIEN TERMINÉE",
 		"graphics": "GRAPHISMES",
-		"graphics_desc": "RÉSOLUTION 3D, ANTICRÉNELAGE, TEXTURES, FILTRE RÉTRO, FPS.",
+		"graphics_desc": "RÉSOLUTION, ANTICRÉNELAGE, OMBRES, LUMINOSITÉ, VSYNC, FPS.",
 		"gfx_hint": "CLIC = VALEUR SUIVANTE - CLIC DROIT = VALEUR PRÉCÉDENTE",
+		"tab_quality": "QUALITÉ",
+		"tab_details": "DÉTAILS",
+		"tab_screen": "ÉCRAN",
 		"gfx_res": "RÉSOLUTION 3D",
 		"gfx_res_desc": "ORIGINAL = 960X540, NATIVE = TON ÉCRAN. PLUS HAUT = LOURD.",
 		"gfx_ss": "SURÉCHANTILLONNAGE",
 		"gfx_ss_desc": "MULTIPLIE LA RÉSOLUTION 3D JUSQU'À LA LIMITE DE RENDU. LOURD.",
 		"gfx_limit": "LIMITE DE RENDU",
-		"gfx_limit_desc": "PLUS DE 2X = BÊTA. COUPE MSAA/TAA AVANT, OU LE JEU PEUT SE FIGER.",
+		"gfx_limit_desc": "2X = LIMITE DU MOTEUR : 3D JUSQU'À 2X TON ÉCRAN PAR CÔTÉ.\n4X-16X = BÊTA : JUSQU'À 4-16 FOIS, PUIS RÉDUIT. TRÈS LOURD.\nCOUPE MSAA/TAA AVANT, OU LE JEU PEUT SE FIGER.",
 		"gfx_upscale": "MISE À L'ÉCHELLE",
 		"gfx_upscale_desc": "SEULEMENT SOUS LA RÉSOLUTION NATIVE. FSR 1.0 EST PLUS NET.",
 		"gfx_msaa": "MSAA",
@@ -2238,8 +2626,24 @@ const STRINGS := {
 		"gfx_taa_desc": "LISSE LES BORDS ET LE SCINTILLEMENT. PEUT BAVER EN MOUVEMENT.",
 		"gfx_filter": "FILTRE DE TEXTURES",
 		"gfx_filter_desc": "ORIGINAL = ASPECT PIXELISÉ. ANISOTROPE = NET MÊME EN BIAIS.",
+		"gfx_shadow_res": "RÉSOLUTION DES OMBRES",
+		"gfx_shadow_res_desc": "ORIGINAL = 4096. PLUS HAUT = PLUS NET MAIS PLUS LOURD.",
+		"gfx_shadow_filter": "FILTRE DES OMBRES",
+		"gfx_shadow_filter_desc": "BORDS D'OMBRE DOUX. ORIGINAL = BAS. HAUT/ULTRA TRÈS LOURDS.",
+		"gfx_bloom": "BLOOM",
+		"gfx_bloom_desc": "UN HALO DOUX AUTOUR DES LUMIÈRES. PAS DANS LE LOOK ORIGINAL.",
 		"gfx_retro": "FILTRE RÉTRO",
 		"gfx_retro_desc": "LA RÉDUCTION DES COULEURS DU JEU. NON = COULEURS DOUCES.",
+		"gfx_bright": "LUMINOSITÉ",
+		"gfx_bright_desc": "SCÈNE 3D PLUS CLAIRE OU PLUS SOMBRE. MENUS ET TEXTES INCHANGÉS.",
+		"gfx_sharpen": "NETTETÉ",
+		"gfx_sharpen_desc": "REND L'IMAGE 3D PLUS NETTE. PRESQUE GRATUIT.",
+		"gfx_deband": "ANTI-BANDES",
+		"gfx_deband_desc": "LISSE LES PALIERS DE COULEUR DANS LE SOMBRE. MIEUX SANS RÉTRO.",
+		"gfx_vsync": "VSYNC",
+		"gfx_vsync_desc": "OUI = SANS DÉCHIRURE. NON = PLUS DE FPS, DÉCHIRURES POSSIBLES.\nADAPTATIF = DÉCHIRE SEULEMENT SI LENT. RAPIDE = MOINS DE DÉLAI.",
+		"gfx_fpslimit": "LIMITE FPS",
+		"gfx_fpslimit_desc": "PLAFONNE LES IMAGES/S : MOINS DE CHALEUR ET DE BRUIT.",
 		"gfx_fps": "AFFICHAGE FPS",
 		"gfx_fps_desc": "AFFICHE LES FPS ET LA RÉSOLUTION 3D EN HAUT À DROITE.",
 		"gfx_reset": "[ RÉINITIALISER ]",
@@ -2254,6 +2658,14 @@ const STRINGS := {
 		"v_bilinear": "BILINÉAIRE",
 		"v_trilinear": "TRILINÉAIRE",
 		"v_aniso": "ANISOTROPE %dX",
+		"v_hard": "DUR",
+		"v_very_low": "TRÈS BAS",
+		"v_low": "BAS",
+		"v_medium": "MOYEN",
+		"v_high": "HAUT",
+		"v_ultra": "ULTRA",
+		"v_adaptive": "ADAPTATIF",
+		"v_fast": "RAPIDE",
 	},
 	"IT": {
 		"poem": "RONZA IL NEON. LA PORTA NON SI APRE PIÙ.\nAL TAVOLO, IL BANCO. DI FRONTE: TU.\nIL ROSSO È LA MORTE, IL BLU LA SORTE -\nQUEL CHE È IN CANNA, NESSUNO LO RIPORTA.",
@@ -2298,14 +2710,17 @@ const STRINGS := {
 		"mp_off": "IL MENU MOD È DISATTIVATO IN MULTIGIOCATORE",
 		"beta_crash": "LIMITE DI RENDERING TORNATO A 2X: L'ULTIMA PARTITA NON SI È CHIUSA BENE",
 		"graphics": "GRAFICA",
-		"graphics_desc": "RISOLUZIONE 3D, ANTI-ALIASING, TEXTURE, FILTRO RETRÒ, FPS.",
+		"graphics_desc": "RISOLUZIONE, ANTI-ALIASING, OMBRE, LUMINOSITÀ, VSYNC, FPS.",
 		"gfx_hint": "CLIC = VALORE SUCCESSIVO - CLIC DESTRO = VALORE PRECEDENTE",
+		"tab_quality": "QUALITÀ",
+		"tab_details": "DETTAGLI",
+		"tab_screen": "SCHERMO",
 		"gfx_res": "RISOLUZIONE 3D",
 		"gfx_res_desc": "ORIGINALE = 960X540, NATIVA = IL TUO SCHERMO. PIÙ ALTA = PESANTE.",
 		"gfx_ss": "SUPERSAMPLING",
 		"gfx_ss_desc": "MOLTIPLICA LA RISOLUZIONE 3D FINO AL LIMITE DI RENDER. PESANTE.",
 		"gfx_limit": "LIMITE DI RENDERING",
-		"gfx_limit_desc": "OLTRE 2X = BETA. PRIMA SPEGNI MSAA/TAA, O IL GIOCO PUÒ BLOCCARSI.",
+		"gfx_limit_desc": "2X = LIMITE DEL MOTORE: 3D FINO A 2X IL TUO SCHERMO PER LATO.\n4X-16X = BETA: FINO A 4-16 VOLTE, POI RIDOTTO. MOLTO PESANTE.\nPRIMA SPEGNI MSAA/TAA, O IL GIOCO PUÒ BLOCCARSI.",
 		"gfx_upscale": "UPSCALING",
 		"gfx_upscale_desc": "SOLO SOTTO LA RISOLUZIONE NATIVA. FSR 1.0 È PIÙ NITIDO.",
 		"gfx_msaa": "MSAA",
@@ -2316,8 +2731,24 @@ const STRINGS := {
 		"gfx_taa_desc": "AMMORBIDISCE BORDI E SFARFALLIO. PUÒ SBAVARE IN MOVIMENTO.",
 		"gfx_filter": "FILTRO TEXTURE",
 		"gfx_filter_desc": "ORIGINALE = LOOK PIXELATO. ANISOTROPICO = NITIDO ANCHE DI LATO.",
+		"gfx_shadow_res": "RISOLUZIONE OMBRE",
+		"gfx_shadow_res_desc": "ORIGINALE = 4096. PIÙ ALTA = PIÙ NITIDA MA PIÙ PESANTE.",
+		"gfx_shadow_filter": "FILTRO OMBRE",
+		"gfx_shadow_filter_desc": "OMBRE PIÙ MORBIDE. ORIGINALE = BASSO. ALTO/ULTRA PESANTI.",
+		"gfx_bloom": "BAGLIORE",
+		"gfx_bloom_desc": "ALONE MORBIDO SULLE LUCI FORTI. NON C'È NELL'ORIGINALE.",
 		"gfx_retro": "FILTRO RETRÒ",
 		"gfx_retro_desc": "LA RIDUZIONE DEI COLORI DEL GIOCO. NO = COLORI MORBIDI.",
+		"gfx_bright": "LUMINOSITÀ",
+		"gfx_bright_desc": "SCENA 3D PIÙ CHIARA O PIÙ SCURA. MENU E TESTI NON CAMBIANO.",
+		"gfx_sharpen": "NITIDEZZA",
+		"gfx_sharpen_desc": "RENDE PIÙ NITIDA L'IMMAGINE 3D. QUASI GRATIS.",
+		"gfx_deband": "ANTI-BANDING",
+		"gfx_deband_desc": "SFUMA I GRADINI DI COLORE NELLO SCURO. MEGLIO SENZA RETRÒ.",
+		"gfx_vsync": "VSYNC",
+		"gfx_vsync_desc": "SÌ = NIENTE TEARING. NO = PIÙ FPS, MA POSSIBILE TEARING.\nADATTIVO = TEARING SOLO SE LENTO. VELOCE = MENO RITARDO.",
+		"gfx_fpslimit": "LIMITE FPS",
+		"gfx_fpslimit_desc": "LIMITA I FOTOGRAMMI: MENO CALORE E RUMORE DELLA VENTOLA.",
 		"gfx_fps": "MOSTRA FPS",
 		"gfx_fps_desc": "MOSTRA FPS E RISOLUZIONE 3D IN ALTO A DESTRA.",
 		"gfx_reset": "[ RIPRISTINA ]",
@@ -2332,6 +2763,14 @@ const STRINGS := {
 		"v_bilinear": "BILINEARE",
 		"v_trilinear": "TRILINEARE",
 		"v_aniso": "ANISOTROPICO %dX",
+		"v_hard": "NETTO",
+		"v_very_low": "MOLTO BASSO",
+		"v_low": "BASSO",
+		"v_medium": "MEDIO",
+		"v_high": "ALTO",
+		"v_ultra": "ULTRA",
+		"v_adaptive": "ADATTIVO",
+		"v_fast": "VELOCE",
 	},
 	"JA": {
 		"poem": "ネオンが唸る。扉が閉まる。\nテーブルにディーラー。向かいに、あなた。\n赤は死。青は幸運。\n装填されたものは、もう戻らない。",
@@ -2376,14 +2815,17 @@ const STRINGS := {
 		"mp_off": "MODメニューはマルチプレイでは無効",
 		"beta_crash": "レンダリング上限を2Xに戻しました：前回のゲームが正常に終了しませんでした",
 		"graphics": "グラフィック",
-		"graphics_desc": "3D解像度、アンチエイリアス、テクスチャ、レトロフィルター、FPS。",
+		"graphics_desc": "解像度、アンチエイリアス、影、明るさ、垂直同期、FPS。",
 		"gfx_hint": "クリック = 次の値 - 右クリック = 前の値",
+		"tab_quality": "品質",
+		"tab_details": "詳細",
+		"tab_screen": "画面",
 		"gfx_res": "3D解像度",
 		"gfx_res_desc": "オリジナル = 960X540、ネイティブ = 画面と同じ。高いほど高負荷。",
 		"gfx_ss": "スーパーサンプリング",
 		"gfx_ss_desc": "3D解像度をレンダリング上限まで倍増。高負荷。",
 		"gfx_limit": "レンダリング上限",
-		"gfx_limit_desc": "2X超はベータ。先にMSAA/TAAをオフに。ゲームが固まる恐れあり。",
+		"gfx_limit_desc": "2X = エンジンの上限：3Dは各辺で画面の最大2倍。\n4X-16X = ベータ：最大4-16倍で描いて縮小。非常に高負荷。\n先にMSAA/TAAをオフに。ゲームが固まる恐れあり。",
 		"gfx_upscale": "アップスケール",
 		"gfx_upscale_desc": "ネイティブ解像度未満のときのみ。FSR 1.0の方がシャープ。",
 		"gfx_msaa": "MSAA",
@@ -2394,8 +2836,24 @@ const STRINGS := {
 		"gfx_taa_desc": "輪郭とちらつきを滑らかにする。動くとにじむことがある。",
 		"gfx_filter": "テクスチャフィルター",
 		"gfx_filter_desc": "オリジナル = ドット感そのまま。異方性 = 斜めでもくっきり。",
+		"gfx_shadow_res": "影の解像度",
+		"gfx_shadow_res_desc": "オリジナル = 4096。高いほどくっきり、メモリとFPSを消費。",
+		"gfx_shadow_filter": "影のフィルター",
+		"gfx_shadow_filter_desc": "影の輪郭をぼかす。オリジナル = 低。高とウルトラは高負荷。",
+		"gfx_bloom": "ブルーム",
+		"gfx_bloom_desc": "明るい光の周りに柔らかな輝き。オリジナルにはない効果。",
 		"gfx_retro": "レトロフィルター",
 		"gfx_retro_desc": "ゲームの減色処理。オフ = なめらかな色。",
+		"gfx_bright": "明るさ",
+		"gfx_bright_desc": "3Dシーンを明るく・暗くする。メニューと文字はそのまま。",
+		"gfx_sharpen": "シャープ化",
+		"gfx_sharpen_desc": "3Dの画面をシャープにする。ほぼ負荷なし。",
+		"gfx_deband": "デバンディング",
+		"gfx_deband_desc": "暗いグラデーションの色の段差をなめらかに。レトロオフ向き。",
+		"gfx_vsync": "垂直同期",
+		"gfx_vsync_desc": "オン = ティアリングなし。オフ = FPSは上がるが画面が裂けることがある。\nアダプティブ = 遅いときだけ裂ける。高速 = 裂けず遅延が少ない。",
+		"gfx_fpslimit": "FPS上限",
+		"gfx_fpslimit_desc": "フレームレートを制限：発熱とファンの音が減る。",
 		"gfx_fps": "FPS表示",
 		"gfx_fps_desc": "右上にFPSと3D解像度を表示する。",
 		"gfx_reset": "[ リセット ]",
@@ -2410,6 +2868,14 @@ const STRINGS := {
 		"v_bilinear": "バイリニア",
 		"v_trilinear": "トライリニア",
 		"v_aniso": "異方性 %dX",
+		"v_hard": "ハード",
+		"v_very_low": "最低",
+		"v_low": "低",
+		"v_medium": "中",
+		"v_high": "高",
+		"v_ultra": "ウルトラ",
+		"v_adaptive": "アダプティブ",
+		"v_fast": "高速",
 	},
 	"KO": {
 		"poem": "네온이 웅웅댄다. 문이 닫힌다.\n테이블엔 딜러. 맞은편엔 당신.\n빨강은 죽음, 파랑은 행운.\n장전된 것은 되돌릴 수 없다.",
@@ -2454,14 +2920,17 @@ const STRINGS := {
 		"mp_off": "멀티플레이에서는 모드 메뉴가 꺼져 있음",
 		"beta_crash": "렌더링 한계를 2X로 되돌림: 지난 게임이 정상적으로 종료되지 않음",
 		"graphics": "그래픽",
-		"graphics_desc": "3D 해상도, 안티에일리어싱, 텍스처, 레트로 필터, FPS.",
+		"graphics_desc": "해상도, 안티에일리어싱, 그림자, 밝기, 수직 동기화, FPS.",
 		"gfx_hint": "클릭 = 다음 값 - 우클릭 = 이전 값",
+		"tab_quality": "품질",
+		"tab_details": "세부",
+		"tab_screen": "화면",
 		"gfx_res": "3D 해상도",
 		"gfx_res_desc": "원본 = 960X540, 네이티브 = 화면 해상도. 높을수록 부하 큼.",
 		"gfx_ss": "슈퍼샘플링",
 		"gfx_ss_desc": "3D 해상도를 렌더링 한계까지 배로 높임. 부하 큼.",
 		"gfx_limit": "렌더링 한계",
-		"gfx_limit_desc": "2X 초과 = 베타. 먼저 MSAA/TAA를 끄세요. 게임이 멈출 수 있음.",
+		"gfx_limit_desc": "2X = 엔진 한계: 3D를 각 변마다 화면의 최대 2배로.\n4X-16X = 베타: 최대 4-16배로 그린 뒤 축소. 부하 매우 큼.\n먼저 MSAA/TAA를 끄세요. 게임이 멈출 수 있음.",
 		"gfx_upscale": "업스케일링",
 		"gfx_upscale_desc": "네이티브 해상도보다 낮을 때만. FSR 1.0이 더 선명함.",
 		"gfx_msaa": "MSAA",
@@ -2472,8 +2941,24 @@ const STRINGS := {
 		"gfx_taa_desc": "가장자리와 깜빡임을 부드럽게. 움직일 때 번질 수 있음.",
 		"gfx_filter": "텍스처 필터",
 		"gfx_filter_desc": "원본 = 픽셀 느낌 유지. 이방성 = 비스듬해도 선명함.",
+		"gfx_shadow_res": "그림자 해상도",
+		"gfx_shadow_res_desc": "원본 = 4096. 높을수록 선명하지만 메모리와 FPS 부담 큼.",
+		"gfx_shadow_filter": "그림자 필터",
+		"gfx_shadow_filter_desc": "그림자 가장자리를 부드럽게. 원본 = 낮음. 높음/울트라는 부하 큼.",
+		"gfx_bloom": "블룸",
+		"gfx_bloom_desc": "밝은 빛 주변에 부드러운 빛번짐. 원본에는 없는 효과.",
 		"gfx_retro": "레트로 필터",
 		"gfx_retro_desc": "게임의 색상 감소 효과. 끔 = 부드러운 색.",
+		"gfx_bright": "밝기",
+		"gfx_bright_desc": "3D 장면을 밝게 또는 어둡게. 메뉴와 글자는 그대로.",
+		"gfx_sharpen": "선명화",
+		"gfx_sharpen_desc": "3D 화면을 선명하게. 부담이 거의 없음.",
+		"gfx_deband": "디밴딩",
+		"gfx_deband_desc": "어두운 그라데이션의 색 계단을 부드럽게. 레트로 끔과 잘 맞음.",
+		"gfx_vsync": "수직 동기화",
+		"gfx_vsync_desc": "켬 = 화면 찢김 없음. 끔 = FPS는 높지만 화면이 찢어질 수 있음.\n적응형 = 느릴 때만 찢김. 빠름 = 찢김 없이 지연이 적음.",
+		"gfx_fpslimit": "FPS 제한",
+		"gfx_fpslimit_desc": "프레임 수를 제한: 발열과 팬 소음이 줄어듦.",
 		"gfx_fps": "FPS 표시",
 		"gfx_fps_desc": "오른쪽 위에 FPS와 3D 해상도를 표시.",
 		"gfx_reset": "[ 초기화 ]",
@@ -2488,6 +2973,14 @@ const STRINGS := {
 		"v_bilinear": "이중선형",
 		"v_trilinear": "삼중선형",
 		"v_aniso": "이방성 %dX",
+		"v_hard": "하드",
+		"v_very_low": "매우 낮음",
+		"v_low": "낮음",
+		"v_medium": "중간",
+		"v_high": "높음",
+		"v_ultra": "울트라",
+		"v_adaptive": "적응형",
+		"v_fast": "빠름",
 	},
 	"PL": {
 		"poem": "BRZĘCZY NEON. ZA TOBĄ ZAMKNĘŁY SIĘ DRZWI.\nPRZY STOLE KRUPIER, A NAPRZECIW - TY.\nCZERWONY TO ŚMIERĆ, A NIEBIESKI SZCZĘŚCIE -\nCO W LUFIE, NIE WRÓCI NA SWOJE MIEJSCE.",
@@ -2532,14 +3025,17 @@ const STRINGS := {
 		"mp_off": "MENU MODA JEST WYŁĄCZONE W TRYBIE WIELOOSOBOWYM",
 		"beta_crash": "LIMIT RENDEROWANIA ZNÓW 2X: OSTATNIA GRA NIE ZAKOŃCZYŁA SIĘ PRAWIDŁOWO",
 		"graphics": "GRAFIKA",
-		"graphics_desc": "ROZDZIELCZOŚĆ 3D, WYGŁADZANIE, TEKSTURY, FILTR RETRO, FPS.",
+		"graphics_desc": "ROZDZIELCZOŚĆ, WYGŁADZANIE, CIENIE, JASNOŚĆ, VSYNC, FPS.",
 		"gfx_hint": "KLIK = NASTĘPNA WARTOŚĆ - PRAWY KLIK = POPRZEDNIA WARTOŚĆ",
+		"tab_quality": "JAKOŚĆ",
+		"tab_details": "SZCZEGÓŁY",
+		"tab_screen": "EKRAN",
 		"gfx_res": "ROZDZIELCZOŚĆ 3D",
 		"gfx_res_desc": "ORYGINAŁ = 960X540, NATYWNA = TWÓJ EKRAN. WYŻEJ = WYMAGAJĄCE.",
 		"gfx_ss": "SUPERSAMPLING",
 		"gfx_ss_desc": "MNOŻY ROZDZIELCZOŚĆ 3D DO LIMITU RENDEROWANIA. WYMAGAJĄCE.",
 		"gfx_limit": "LIMIT RENDEROWANIA",
-		"gfx_limit_desc": "PONAD 2X = BETA. NAJPIERW WYŁĄCZ MSAA/TAA: GRA MOŻE SIĘ ZAWIESIĆ.",
+		"gfx_limit_desc": "2X = LIMIT SILNIKA: 3D DO 2X TWOJEGO EKRANU W KAŻDYM WYMIARZE.\n4X-16X = BETA: DO 4-16 RAZY, POTEM ZMNIEJSZONE. CIĘŻKIE.\nNAJPIERW WYŁĄCZ MSAA/TAA: GRA MOŻE SIĘ ZAWIESIĆ.",
 		"gfx_upscale": "SKALOWANIE",
 		"gfx_upscale_desc": "TYLKO PONIŻEJ ROZDZIELCZOŚCI NATYWNEJ.\nFSR 1.0 JEST OSTRZEJSZE.",
 		"gfx_msaa": "MSAA",
@@ -2550,8 +3046,24 @@ const STRINGS := {
 		"gfx_taa_desc": "WYGŁADZA KRAWĘDZIE I MIGOTANIE. W RUCHU MOŻE SMUŻYĆ.",
 		"gfx_filter": "FILTR TEKSTUR",
 		"gfx_filter_desc": "ORYGINAŁ = PIKSELOWY WYGLĄD. ANIZOTROPOWY = OSTRO POD KĄTEM.",
+		"gfx_shadow_res": "ROZDZIELCZOŚĆ CIENI",
+		"gfx_shadow_res_desc": "ORYGINAŁ = 4096. WYŻEJ = OSTRZEJSZE, WIĘCEJ PAMIĘCI, MNIEJ FPS.",
+		"gfx_shadow_filter": "FILTR CIENI",
+		"gfx_shadow_filter_desc": "MIĘKKIE CIENIE. ORYGINAŁ = NISKI. WYSOKI/ULTRA SĄ CIĘŻKIE.",
+		"gfx_bloom": "POŚWIATA",
+		"gfx_bloom_desc": "MIĘKKI BLASK WOKÓŁ JASNYCH ŚWIATEŁ. NIE MA GO W ORYGINALE.",
 		"gfx_retro": "FILTR RETRO",
 		"gfx_retro_desc": "REDUKCJA KOLORÓW W GRZE. WYŁ. = PŁYNNE KOLORY.",
+		"gfx_bright": "JASNOŚĆ",
+		"gfx_bright_desc": "JAŚNIEJSZA LUB CIEMNIEJSZA SCENA 3D. MENU I TEKSTY BEZ ZMIAN.",
+		"gfx_sharpen": "WYOSTRZANIE",
+		"gfx_sharpen_desc": "WYOSTRZA OBRAZ 3D. PRAWIE DARMOWE.",
+		"gfx_deband": "USUWANIE PASM",
+		"gfx_deband_desc": "WYGŁADZA PASMA KOLORÓW W CIEMNYCH MIEJSCACH. LEPIEJ BEZ RETRO.",
+		"gfx_vsync": "VSYNC",
+		"gfx_vsync_desc": "WŁ. = BEZ RWANIA. WYŁ. = WIĘCEJ FPS, ALE OBRAZ MOŻE SIĘ RWAĆ.\nADAPTACYJNY = RWIE PRZY SPADKACH. SZYBKI = MNIEJ OPÓŹNIENIA.",
+		"gfx_fpslimit": "LIMIT FPS",
+		"gfx_fpslimit_desc": "OGRANICZA LICZBĘ KLATEK: MNIEJ CIEPŁA I HAŁASU WENTYLATORA.",
 		"gfx_fps": "WYŚWIETLANIE FPS",
 		"gfx_fps_desc": "POKAZUJE FPS I ROZDZIELCZOŚĆ 3D W PRAWYM GÓRNYM ROGU.",
 		"gfx_reset": "[ RESETUJ ]",
@@ -2566,6 +3078,14 @@ const STRINGS := {
 		"v_bilinear": "DWULINIOWY",
 		"v_trilinear": "TRÓJLINIOWY",
 		"v_aniso": "ANIZOTROPOWY %dX",
+		"v_hard": "TWARDY",
+		"v_very_low": "BARDZO NISKI",
+		"v_low": "NISKI",
+		"v_medium": "ŚREDNI",
+		"v_high": "WYSOKI",
+		"v_ultra": "ULTRA",
+		"v_adaptive": "ADAPTACYJNY",
+		"v_fast": "SZYBKI",
 	},
 	"PT": {
 		"poem": "O NÉON ZUMBE. A PORTA FECHA-SE ATRÁS.\nÀ MESA, O DEALER. EM FRENTE, TU ESTÁS.\nVERMELHO É A MORTE, AZUL É A SORTE -\nO QUE ESTÁ NO CANO NÃO VOLTA, POR MAIS FORTE.",
@@ -2610,14 +3130,17 @@ const STRINGS := {
 		"mp_off": "O MENU DE MODS ESTÁ DESLIGADO NO MULTIJOGADOR",
 		"beta_crash": "LIMITE DE RENDER DE VOLTA A 2X: O ÚLTIMO JOGO NÃO TERMINOU CORRETAMENTE",
 		"graphics": "GRÁFICOS",
-		"graphics_desc": "RESOLUÇÃO 3D, ANTIALIASING, TEXTURAS, FILTRO RETRÔ, FPS.",
+		"graphics_desc": "RESOLUÇÃO, ANTIALIASING, SOMBRAS, BRILHO, VSYNC, FPS.",
 		"gfx_hint": "CLIQUE = PRÓXIMO VALOR - CLIQUE DIREITO = VALOR ANTERIOR",
+		"tab_quality": "QUALIDADE",
+		"tab_details": "DETALHES",
+		"tab_screen": "ECRÃ",
 		"gfx_res": "RESOLUÇÃO 3D",
 		"gfx_res_desc": "ORIGINAL = 960X540, NATIVA = O TEU ECRÃ. MAIS ALTA = PESADO.",
 		"gfx_ss": "SUPERAMOSTRAGEM",
 		"gfx_ss_desc": "MULTIPLICA A RESOLUÇÃO 3D ATÉ AO LIMITE DE RENDER. PESADO.",
 		"gfx_limit": "LIMITE DE RENDER",
-		"gfx_limit_desc": "MAIS DE 2X = BETA. DESLIGA ANTES MSAA/TAA: O JOGO PODE BLOQUEAR.",
+		"gfx_limit_desc": "2X = LIMITE DO MOTOR: 3D ATÉ 2X O TEU ECRÃ POR LADO.\n4X-16X = BETA: ATÉ 4-16 VEZES, DEPOIS REDUZIDO. MUITO PESADO.\nDESLIGA ANTES MSAA/TAA: O JOGO PODE BLOQUEAR.",
 		"gfx_upscale": "UPSCALING",
 		"gfx_upscale_desc": "SÓ ABAIXO DA RESOLUÇÃO NATIVA. FSR 1.0 É MAIS NÍTIDO.",
 		"gfx_msaa": "MSAA",
@@ -2628,8 +3151,24 @@ const STRINGS := {
 		"gfx_taa_desc": "SUAVIZA BORDAS E CINTILAÇÃO. PODE BORRAR EM MOVIMENTO.",
 		"gfx_filter": "FILTRO DE TEXTURA",
 		"gfx_filter_desc": "ORIGINAL = VISUAL PIXELADO. ANISOTRÓPICO = NÍTIDO EM ÂNGULO.",
+		"gfx_shadow_res": "RESOLUÇÃO DAS SOMBRAS",
+		"gfx_shadow_res_desc": "ORIGINAL = 4096. MAIS ALTA = MAIS NÍTIDA, MAS MAIS PESADA.",
+		"gfx_shadow_filter": "FILTRO DAS SOMBRAS",
+		"gfx_shadow_filter_desc": "SOMBRAS MAIS SUAVES. ORIGINAL = BAIXO. ALTO/ULTRA PESAM MUITO.",
+		"gfx_bloom": "BLOOM",
+		"gfx_bloom_desc": "UM BRILHO SUAVE NAS LUZES FORTES. NÃO FAZ PARTE DO ORIGINAL.",
 		"gfx_retro": "FILTRO RETRÔ",
 		"gfx_retro_desc": "A REDUÇÃO DE CORES DO JOGO. DESLIGADO = CORES SUAVES.",
+		"gfx_bright": "BRILHO",
+		"gfx_bright_desc": "CENA 3D MAIS CLARA OU ESCURA. MENUS E TEXTOS NÃO MUDAM.",
+		"gfx_sharpen": "NITIDEZ",
+		"gfx_sharpen_desc": "TORNA A IMAGEM 3D MAIS NÍTIDA. QUASE NÃO PESA.",
+		"gfx_deband": "ANTI-BANDAS",
+		"gfx_deband_desc": "SUAVIZA DEGRAUS DE COR EM ZONAS ESCURAS. MELHOR SEM RETRÔ.",
+		"gfx_vsync": "VSYNC",
+		"gfx_vsync_desc": "LIGADO = SEM RASGOS. DESLIGADO = MAIS FPS, MAS PODE RASGAR.\nADAPTATIVO = SÓ RASGA SE LENTO. RÁPIDO = MENOS ATRASO.",
+		"gfx_fpslimit": "LIMITE DE FPS",
+		"gfx_fpslimit_desc": "LIMITA OS FOTOGRAMAS: MENOS CALOR E RUÍDO DA VENTOINHA.",
 		"gfx_fps": "MOSTRAR FPS",
 		"gfx_fps_desc": "MOSTRA FPS E RESOLUÇÃO 3D NO CANTO SUPERIOR DIREITO.",
 		"gfx_reset": "[ REDEFINIR ]",
@@ -2644,6 +3183,14 @@ const STRINGS := {
 		"v_bilinear": "BILINEAR",
 		"v_trilinear": "TRILINEAR",
 		"v_aniso": "ANISOTRÓPICO %dX",
+		"v_hard": "DURO",
+		"v_very_low": "MUITO BAIXO",
+		"v_low": "BAIXO",
+		"v_medium": "MÉDIO",
+		"v_high": "ALTO",
+		"v_ultra": "ULTRA",
+		"v_adaptive": "ADAPTATIVO",
+		"v_fast": "RÁPIDO",
 	},
 	"DE": {
 		"poem": "DAS NEONLICHT SUMMT. DIE TÜR FÄLLT ZU.\nAM TISCH DER DEALER. GEGENÜBER: DU.\nROT IST DER TOD, UND BLAU IST DAS GLÜCK -\nWAS IM LAUF LIEGT, NIMMT KEINER ZURÜCK.",
@@ -2688,14 +3235,17 @@ const STRINGS := {
 		"mp_off": "MOD-MENÜ IST IM MULTIPLAYER AUS",
 		"beta_crash": "RENDER-LIMIT ZURÜCK AUF 2X: DAS LETZTE SPIEL ENDETE NICHT SAUBER",
 		"graphics": "GRAFIK",
-		"graphics_desc": "3D-AUFLÖSUNG, KANTENGLÄTTUNG, TEXTUREN, RETRO-FILTER, FPS.",
+		"graphics_desc": "AUFLÖSUNG, KANTENGLÄTTUNG, SCHATTEN, HELLIGKEIT, VSYNC, FPS.",
 		"gfx_hint": "KLICK = NÄCHSTER WERT - RECHTSKLICK = VORHERIGER WERT",
+		"tab_quality": "QUALITÄT",
+		"tab_details": "DETAILS",
+		"tab_screen": "BILD",
 		"gfx_res": "3D-AUFLÖSUNG",
 		"gfx_res_desc": "ORIGINAL = 960X540, NATIV = DEIN BILDSCHIRM. HÖHER = FORDERND.",
 		"gfx_ss": "SUPERSAMPLING",
 		"gfx_ss_desc": "VERVIELFACHT DIE 3D-AUFLÖSUNG BIS ZUM RENDER-LIMIT. FORDERND.",
 		"gfx_limit": "RENDER-LIMIT",
-		"gfx_limit_desc": "ÜBER 2X = BETA. VORHER MSAA/TAA AUS, SONST KANN DAS SPIEL HÄNGEN.",
+		"gfx_limit_desc": "2X = GRENZE DER ENGINE: 3D JE SEITE BIS 2X DEIN BILDSCHIRM.\n4X-16X = BETA: 4- BIS 16-FACH, DANN VERKLEINERT. SEHR FORDERND.\nVORHER MSAA/TAA AUS, SONST KANN DAS SPIEL HÄNGEN.",
 		"gfx_upscale": "HOCHSKALIEREN",
 		"gfx_upscale_desc": "NUR UNTER NATIVER AUFLÖSUNG. FSR 1.0 IST SCHÄRFER.",
 		"gfx_msaa": "MSAA",
@@ -2706,8 +3256,24 @@ const STRINGS := {
 		"gfx_taa_desc": "GLÄTTET KANTEN UND FLIMMERN. KANN BEI BEWEGUNG SCHMIEREN.",
 		"gfx_filter": "TEXTURFILTER",
 		"gfx_filter_desc": "ORIGINAL = PIXEL-LOOK. ANISOTROP = AUCH SCHRÄG SCHARF.",
+		"gfx_shadow_res": "SCHATTEN-AUFLÖSUNG",
+		"gfx_shadow_res_desc": "ORIGINAL = 4096. HÖHER = SCHÄRFER, MEHR SPEICHER, WENIGER FPS.",
+		"gfx_shadow_filter": "SCHATTENFILTER",
+		"gfx_shadow_filter_desc": "WEICHE SCHATTEN. ORIGINAL = NIEDRIG. HOCH/ULTRA SIND FORDERND.",
+		"gfx_bloom": "BLOOM",
+		"gfx_bloom_desc": "WEICHES LEUCHTEN UM HELLE LICHTER. NICHT IM ORIGINAL-LOOK.",
 		"gfx_retro": "RETRO-FILTER",
 		"gfx_retro_desc": "DIE FARBREDUZIERUNG DES SPIELS. AUS = WEICHE FARBEN.",
+		"gfx_bright": "HELLIGKEIT",
+		"gfx_bright_desc": "3D-SZENE HELLER ODER DUNKLER. MENÜS UND TEXTE BLEIBEN GLEICH.",
+		"gfx_sharpen": "SCHÄRFEN",
+		"gfx_sharpen_desc": "SCHÄRFT DAS 3D-BILD. KOSTET KAUM LEISTUNG.",
+		"gfx_deband": "DEBANDING",
+		"gfx_deband_desc": "GLÄTTET FARBSTUFEN IN DUNKLEN VERLÄUFEN. AM BESTEN OHNE RETRO.",
+		"gfx_vsync": "VSYNC",
+		"gfx_vsync_desc": "AN = KEIN BILDREISSEN. AUS = MEHR FPS, DAS BILD KANN REISSEN.\nADAPTIV = REISST NUR BEI WENIG FPS. SCHNELL = WENIGER LAG.",
+		"gfx_fpslimit": "FPS-LIMIT",
+		"gfx_fpslimit_desc": "BEGRENZT DIE BILDRATE: WENIGER WÄRME UND LÜFTERLÄRM.",
 		"gfx_fps": "FPS-ANZEIGE",
 		"gfx_fps_desc": "ZEIGT FPS UND 3D-AUFLÖSUNG OBEN RECHTS.",
 		"gfx_reset": "[ ZURÜCKSETZEN ]",
@@ -2722,6 +3288,14 @@ const STRINGS := {
 		"v_bilinear": "BILINEAR",
 		"v_trilinear": "TRILINEAR",
 		"v_aniso": "ANISOTROP %dX",
+		"v_hard": "HART",
+		"v_very_low": "SEHR NIEDRIG",
+		"v_low": "NIEDRIG",
+		"v_medium": "MITTEL",
+		"v_high": "HOCH",
+		"v_ultra": "ULTRA",
+		"v_adaptive": "ADAPTIV",
+		"v_fast": "SCHNELL",
 	},
 	"TR": {
 		"poem": "NEON VIZILDIYOR. KAPI ARKANDAN KAPANDI.\nMASADA KRUPİYE. KARŞISINDA SEN, OYUN BAŞLADI.\nKIRMIZI ÖLÜMDÜR, MAVİ İSE ŞANS -\nNAMLUDAKİ GERİ DÖNMEZ. BU, ÖLÜMLE DANS.",
@@ -2766,14 +3340,17 @@ const STRINGS := {
 		"mp_off": "MOD MENÜSÜ ÇOK OYUNCULUDA KAPALI",
 		"beta_crash": "İŞLEME SINIRI YİNE 2X: SON OYUN DÜZGÜN KAPANMADI",
 		"graphics": "GRAFİK",
-		"graphics_desc": "3D ÇÖZÜNÜRLÜK, KENAR YUMUŞATMA, DOKULAR, RETRO FİLTRE, FPS.",
+		"graphics_desc": "ÇÖZÜNÜRLÜK, KENAR YUMUŞATMA, GÖLGELER, PARLAKLIK, VSYNC, FPS.",
 		"gfx_hint": "TIKLA = SONRAKİ DEĞER - SAĞ TIK = ÖNCEKİ DEĞER",
+		"tab_quality": "KALİTE",
+		"tab_details": "AYRINTILAR",
+		"tab_screen": "EKRAN",
 		"gfx_res": "3D ÇÖZÜNÜRLÜK",
 		"gfx_res_desc": "ORİJİNAL = 960X540, YEREL = EKRANIN. DAHA YÜKSEK = AĞIR.",
 		"gfx_ss": "SÜPER ÖRNEKLEME",
 		"gfx_ss_desc": "3D ÇÖZÜNÜRLÜĞÜ İŞLEME SINIRINA KADAR KATLAR. AĞIR.",
 		"gfx_limit": "İŞLEME SINIRI",
-		"gfx_limit_desc": "2X ÜSTÜ = BETA. ÖNCE MSAA/TAA'YI KAPAT, YOKSA OYUN DONABİLİR.",
+		"gfx_limit_desc": "2X = MOTOR SINIRI: 3D HER KENARDA EKRANININ EN FAZLA 2 KATI.\n4X-16X = BETA: 4-16 KATINA KADAR, SONRA KÜÇÜLTÜLÜR. ÇOK AĞIR.\nÖNCE MSAA/TAA'YI KAPAT, YOKSA OYUN DONABİLİR.",
 		"gfx_upscale": "ÖLÇEKLEME",
 		"gfx_upscale_desc": "YALNIZCA YEREL ÇÖZÜNÜRLÜĞÜN ALTINDA. FSR 1.0 DAHA NET.",
 		"gfx_msaa": "MSAA",
@@ -2784,8 +3361,24 @@ const STRINGS := {
 		"gfx_taa_desc": "KENARLARI VE TİTREMEYİ YUMUŞATIR. HAREKETTE BULANIKLAŞABİLİR.",
 		"gfx_filter": "DOKU FİLTRESİ",
 		"gfx_filter_desc": "ORİJİNAL = PİKSEL GÖRÜNÜM. ANİZOTROPİK = AÇIDA DA NET.",
+		"gfx_shadow_res": "GÖLGE ÇÖZÜNÜRLÜĞÜ",
+		"gfx_shadow_res_desc": "ORİJİNAL = 4096. DAHA YÜKSEK = DAHA NET, AMA DAHA AĞIR.",
+		"gfx_shadow_filter": "GÖLGE FİLTRESİ",
+		"gfx_shadow_filter_desc": "YUMUŞAK GÖLGE KENARLARI. ORİJİNAL = DÜŞÜK. YÜKSEK/ULTRA AĞIR.",
+		"gfx_bloom": "PARILTI",
+		"gfx_bloom_desc": "PARLAK IŞIKLARIN ÇEVRESİNDE YUMUŞAK IŞIMA. ORİJİNALDE YOK.",
 		"gfx_retro": "RETRO FİLTRE",
 		"gfx_retro_desc": "OYUNUN RENK AZALTMASI. KAPALI = YUMUŞAK RENKLER.",
+		"gfx_bright": "PARLAKLIK",
+		"gfx_bright_desc": "3D SAHNEYİ AYDINLATIR YA DA KARARTIR. MENÜLER VE YAZILAR AYNI.",
+		"gfx_sharpen": "KESKİNLEŞTİRME",
+		"gfx_sharpen_desc": "3D GÖRÜNTÜYÜ KESKİNLEŞTİRİR. NEREDEYSE BEDAVA.",
+		"gfx_deband": "BANT GİDERME",
+		"gfx_deband_desc": "KOYU GEÇİŞLERDEKİ RENK BANTLARINI YUMUŞATIR. RETROSUZ İYİ.",
+		"gfx_vsync": "VSYNC",
+		"gfx_vsync_desc": "AÇIK = YIRTILMA YOK. KAPALI = DAHA ÇOK FPS, YIRTILMA OLABİLİR.\nUYARLAMALI = YALNIZ YAVAŞKEN YIRTILIR. HIZLI = AZ GECİKME.",
+		"gfx_fpslimit": "FPS SINIRI",
+		"gfx_fpslimit_desc": "KARE HIZINI SINIRLAR: DAHA AZ ISI VE FAN SESİ.",
 		"gfx_fps": "FPS GÖSTERGESİ",
 		"gfx_fps_desc": "SAĞ ÜSTTE FPS VE 3D ÇÖZÜNÜRLÜĞÜ GÖSTERİR.",
 		"gfx_reset": "[ SIFIRLA ]",
@@ -2800,6 +3393,14 @@ const STRINGS := {
 		"v_bilinear": "BİLİNEER",
 		"v_trilinear": "TRİLİNEER",
 		"v_aniso": "ANİZOTROPİK %dX",
+		"v_hard": "SERT",
+		"v_very_low": "ÇOK DÜŞÜK",
+		"v_low": "DÜŞÜK",
+		"v_medium": "ORTA",
+		"v_high": "YÜKSEK",
+		"v_ultra": "ULTRA",
+		"v_adaptive": "UYARLAMALI",
+		"v_fast": "HIZLI",
 	},
 	"UA": {
 		"poem": "ГУДЕ НЕОН. ГРЮКНУЛИ ДВЕРІ НАРАЗ.\nЗА СТОЛОМ - КРУП'Є. НАВПРОТИ - ТИ. ЦЕ ТВІЙ ЧАС.\nЧЕРВОНИЙ - СМЕРТЬ, А СИНІЙ - ЦЕ ФАРТ.\nЩО В СТВОЛІ - ТОГО НЕ ВЕРНЕШ. ТАКИЙ АЗАРТ.",
@@ -2844,14 +3445,17 @@ const STRINGS := {
 		"mp_off": "МОД-МЕНЮ ВИМКНЕНО В МУЛЬТИПЛЕЄРІ",
 		"beta_crash": "МЕЖА РЕНДЕРИНГУ ЗНОВУ 2X: МИНУЛА ГРА ЗАВЕРШИЛАСЯ НЕКОРЕКТНО",
 		"graphics": "ГРАФІКА",
-		"graphics_desc": "3D-РОЗДІЛЬНІСТЬ, ЗГЛАДЖУВАННЯ, ТЕКСТУРИ, РЕТРО-ФІЛЬТР, FPS.",
+		"graphics_desc": "РОЗДІЛЬНІСТЬ, ЗГЛАДЖУВАННЯ, ТІНІ, ЯСКРАВІСТЬ, VSYNC, FPS.",
 		"gfx_hint": "КЛІК = НАСТУПНЕ ЗНАЧЕННЯ - ПРАВИЙ КЛІК = ПОПЕРЕДНЄ",
+		"tab_quality": "ЯКІСТЬ",
+		"tab_details": "ДЕТАЛІ",
+		"tab_screen": "ЕКРАН",
 		"gfx_res": "3D-РОЗДІЛЬНІСТЬ",
 		"gfx_res_desc": "ОРИГІНАЛ = 960X540, РІДНА = ВАШ ЕКРАН. ВИЩЕ = ВИМОГЛИВО.",
 		"gfx_ss": "СУПЕРСЕМПЛІНГ",
 		"gfx_ss_desc": "МНОЖИТЬ 3D-РОЗДІЛЬНІСТЬ ДО МЕЖІ РЕНДЕРИНГУ. ВИМОГЛИВО.",
 		"gfx_limit": "МЕЖА РЕНДЕРИНГУ",
-		"gfx_limit_desc": "ПОНАД 2X = БЕТА. СПЕРШУ ВИМКНІТЬ MSAA/TAA: ГРА МОЖЕ ЗАВИСНУТИ.",
+		"gfx_limit_desc": "2X = МЕЖА РУШІЯ: 3D ДО 2X ВАШОГО ЕКРАНА ЗА КОЖНОЮ СТОРОНОЮ.\n4X-16X = БЕТА: ДО 4-16 РАЗІВ, ПОТІМ ЗМЕНШУЄТЬСЯ. ДУЖЕ ВАЖКО.\nСПЕРШУ ВИМКНІТЬ MSAA/TAA: ГРА МОЖЕ ЗАВИСНУТИ.",
 		"gfx_upscale": "МАСШТАБУВАННЯ",
 		"gfx_upscale_desc": "ЛИШЕ НИЖЧЕ РІДНОЇ РОЗДІЛЬНОСТІ. FSR 1.0 ЧІТКІШЕ.",
 		"gfx_msaa": "MSAA",
@@ -2862,8 +3466,24 @@ const STRINGS := {
 		"gfx_taa_desc": "ЗГЛАДЖУЄ КРАЇ ТА МЕРЕХТІННЯ. У РУСІ МОЖЕ РОЗМАЗУВАТИ.",
 		"gfx_filter": "ФІЛЬТР ТЕКСТУР",
 		"gfx_filter_desc": "ОРИГІНАЛ = ПІКСЕЛЬНИЙ ВИГЛЯД. АНІЗОТРОПНИЙ = ЧІТКО ПІД КУТОМ.",
+		"gfx_shadow_res": "РОЗДІЛЬНІСТЬ ТІНЕЙ",
+		"gfx_shadow_res_desc": "ОРИГІНАЛ = 4096. ВИЩЕ = ЧІТКІШЕ, АЛЕ ВАЖЧЕ.",
+		"gfx_shadow_filter": "ФІЛЬТР ТІНЕЙ",
+		"gfx_shadow_filter_desc": "М'ЯКІ КРАЇ ТІНЕЙ. ОРИГІНАЛ = НИЗЬКИЙ. ВИСОКИЙ/УЛЬТРА ВАЖКІ.",
+		"gfx_bloom": "СЯЙВО",
+		"gfx_bloom_desc": "М'ЯКИЙ ОРЕОЛ НАВКОЛО ЯСКРАВОГО СВІТЛА. НЕМАЄ В ОРИГІНАЛІ.",
 		"gfx_retro": "РЕТРО-ФІЛЬТР",
 		"gfx_retro_desc": "ЗМЕНШЕННЯ КОЛЬОРІВ У ГРІ. ВИМК = ПЛАВНІ КОЛЬОРИ.",
+		"gfx_bright": "ЯСКРАВІСТЬ",
+		"gfx_bright_desc": "СВІТЛІША АБО ТЕМНІША 3D-СЦЕНА. МЕНЮ Й ТЕКСТ НЕ ЗМІНЮЮТЬСЯ.",
+		"gfx_sharpen": "РІЗКІСТЬ",
+		"gfx_sharpen_desc": "ПІДВИЩУЄ РІЗКІСТЬ 3D-КАРТИНКИ. МАЙЖЕ БЕЗКОШТОВНО.",
+		"gfx_deband": "ДЕБЕНДИНГ",
+		"gfx_deband_desc": "ПРИБИРАЄ КОЛЬОРОВІ СМУГИ В ТЕМНИХ ГРАДІЄНТАХ. КРАЩЕ БЕЗ РЕТРО.",
+		"gfx_vsync": "VSYNC",
+		"gfx_vsync_desc": "УВІМК = БЕЗ РОЗРИВІВ. ВИМК = БІЛЬШЕ FPS, МОЖЛИВІ РОЗРИВИ.\nАДАПТИВНИЙ = РОЗРИВИ ПРИ ПРОСІДАННЯХ. ШВИДКИЙ = МЕНША ЗАТРИМКА.",
+		"gfx_fpslimit": "ЛІМІТ FPS",
+		"gfx_fpslimit_desc": "ОБМЕЖУЄ ЧАСТОТУ КАДРІВ: МЕНШЕ НАГРІВУ Й ШУМУ.",
 		"gfx_fps": "ПОКАЗ FPS",
 		"gfx_fps_desc": "ПОКАЗУЄ FPS І 3D-РОЗДІЛЬНІСТЬ СПРАВА ВГОРІ.",
 		"gfx_reset": "[ СКИНУТИ ]",
@@ -2878,6 +3498,14 @@ const STRINGS := {
 		"v_bilinear": "БІЛІНІЙНИЙ",
 		"v_trilinear": "ТРИЛІНІЙНИЙ",
 		"v_aniso": "АНІЗОТРОПНИЙ %dX",
+		"v_hard": "ЖОРСТКИЙ",
+		"v_very_low": "ДУЖЕ НИЗЬКИЙ",
+		"v_low": "НИЗЬКИЙ",
+		"v_medium": "СЕРЕДНІЙ",
+		"v_high": "ВИСОКИЙ",
+		"v_ultra": "УЛЬТРА",
+		"v_adaptive": "АДАПТИВНИЙ",
+		"v_fast": "ШВИДКИЙ",
 	},
 	"ZHS": {
 		"poem": "霓虹嗡嗡作响，铁门紧闭。\n桌边是庄家，对面是你。\n红色是死亡，蓝色是运气——\n上了膛的那一发，谁也收不回去。",
@@ -2922,14 +3550,17 @@ const STRINGS := {
 		"mp_off": "多人模式下模组菜单已关闭",
 		"beta_crash": "渲染上限已恢复为2X：上次游戏未正常退出",
 		"graphics": "画面",
-		"graphics_desc": "3D分辨率、抗锯齿、纹理、复古滤镜、FPS。",
+		"graphics_desc": "分辨率、抗锯齿、阴影、亮度、垂直同步、FPS。",
 		"gfx_hint": "点击 = 下一个值 - 右键 = 上一个值",
+		"tab_quality": "画质",
+		"tab_details": "细节",
+		"tab_screen": "显示",
 		"gfx_res": "3D分辨率",
 		"gfx_res_desc": "原版 = 960X540，原生 = 你的屏幕。越高负担越重。",
 		"gfx_ss": "超采样",
 		"gfx_ss_desc": "将3D分辨率倍增，直到渲染上限。负担很重。",
 		"gfx_limit": "渲染上限",
-		"gfx_limit_desc": "高于2X = 测试版。请先关闭MSAA/TAA，否则游戏可能卡死。",
+		"gfx_limit_desc": "2X = 引擎上限：3D每边最多为屏幕的2倍。\n4X-16X = 测试版：最多4-16倍，再缩小显示。负担极重。\n请先关闭MSAA/TAA，否则游戏可能卡死。",
 		"gfx_upscale": "放大方式",
 		"gfx_upscale_desc": "仅在低于原生分辨率时生效。FSR 1.0 更清晰。",
 		"gfx_msaa": "MSAA",
@@ -2940,8 +3571,24 @@ const STRINGS := {
 		"gfx_taa_desc": "平滑边缘和闪烁。移动时可能拖影。",
 		"gfx_filter": "纹理过滤",
 		"gfx_filter_desc": "原版 = 保留像素风格。各向异性 = 斜看也清晰。",
+		"gfx_shadow_res": "阴影分辨率",
+		"gfx_shadow_res_desc": "原版 = 4096。越高越清晰，但更占显存和FPS。",
+		"gfx_shadow_filter": "阴影过滤",
+		"gfx_shadow_filter_desc": "柔化阴影边缘。原版 = 低。高和极致非常吃性能。",
+		"gfx_bloom": "泛光",
+		"gfx_bloom_desc": "明亮灯光周围的柔和光晕。原版没有此效果。",
 		"gfx_retro": "复古滤镜",
 		"gfx_retro_desc": "游戏的减色效果。关 = 色彩平滑。",
+		"gfx_bright": "亮度",
+		"gfx_bright_desc": "让3D场景更亮或更暗。菜单和文字不变。",
+		"gfx_sharpen": "锐化",
+		"gfx_sharpen_desc": "锐化3D画面。几乎不吃性能。",
+		"gfx_deband": "去色带",
+		"gfx_deband_desc": "平滑暗部渐变中的色阶。关闭复古滤镜时效果最好。",
+		"gfx_vsync": "垂直同步",
+		"gfx_vsync_desc": "开 = 无画面撕裂。关 = FPS更高，但画面可能撕裂。\n自适应 = 仅在卡顿时撕裂。快速 = 无撕裂，延迟更低。",
+		"gfx_fpslimit": "FPS上限",
+		"gfx_fpslimit_desc": "限制帧率：减少发热和风扇噪音。",
 		"gfx_fps": "FPS显示",
 		"gfx_fps_desc": "在右上角显示FPS和3D分辨率。",
 		"gfx_reset": "[ 重置 ]",
@@ -2956,6 +3603,14 @@ const STRINGS := {
 		"v_bilinear": "双线性",
 		"v_trilinear": "三线性",
 		"v_aniso": "各向异性 %dX",
+		"v_hard": "硬",
+		"v_very_low": "极低",
+		"v_low": "低",
+		"v_medium": "中",
+		"v_high": "高",
+		"v_ultra": "极致",
+		"v_adaptive": "自适应",
+		"v_fast": "快速",
 	},
 	"ZHT": {
 		"poem": "霓虹嗡嗡作響，鐵門緊閉。\n桌邊是莊家，對面是你。\n紅色是死亡，藍色是運氣——\n上了膛的那一發，誰也收不回去。",
@@ -3000,14 +3655,17 @@ const STRINGS := {
 		"mp_off": "多人模式下模組選單已關閉",
 		"beta_crash": "渲染上限已恢復為2X：上次遊戲未正常結束",
 		"graphics": "畫面",
-		"graphics_desc": "3D解析度、反鋸齒、材質、復古濾鏡、FPS。",
+		"graphics_desc": "解析度、反鋸齒、陰影、亮度、垂直同步、FPS。",
 		"gfx_hint": "點擊 = 下一個值 - 右鍵 = 上一個值",
+		"tab_quality": "畫質",
+		"tab_details": "細節",
+		"tab_screen": "顯示",
 		"gfx_res": "3D解析度",
 		"gfx_res_desc": "原版 = 960X540，原生 = 你的螢幕。越高負擔越重。",
 		"gfx_ss": "超取樣",
 		"gfx_ss_desc": "將3D解析度倍增，直到渲染上限。負擔很重。",
 		"gfx_limit": "渲染上限",
-		"gfx_limit_desc": "高於2X = 測試版。請先關閉MSAA/TAA，否則遊戲可能卡死。",
+		"gfx_limit_desc": "2X = 引擎上限：3D每邊最多為螢幕的2倍。\n4X-16X = 測試版：最多4-16倍，再縮小顯示。負擔極重。\n請先關閉MSAA/TAA，否則遊戲可能卡死。",
 		"gfx_upscale": "放大方式",
 		"gfx_upscale_desc": "僅在低於原生解析度時生效。FSR 1.0 更清晰。",
 		"gfx_msaa": "MSAA",
@@ -3018,8 +3676,24 @@ const STRINGS := {
 		"gfx_taa_desc": "平滑邊緣和閃爍。移動時可能拖影。",
 		"gfx_filter": "材質過濾",
 		"gfx_filter_desc": "原版 = 保留像素風格。各向異性 = 斜看也清晰。",
+		"gfx_shadow_res": "陰影解析度",
+		"gfx_shadow_res_desc": "原版 = 4096。越高越清晰，但更佔顯存和FPS。",
+		"gfx_shadow_filter": "陰影過濾",
+		"gfx_shadow_filter_desc": "柔化陰影邊緣。原版 = 低。高和極致非常吃效能。",
+		"gfx_bloom": "泛光",
+		"gfx_bloom_desc": "明亮燈光周圍的柔和光暈。原版沒有此效果。",
 		"gfx_retro": "復古濾鏡",
 		"gfx_retro_desc": "遊戲的減色效果。關 = 色彩平滑。",
+		"gfx_bright": "亮度",
+		"gfx_bright_desc": "讓3D場景更亮或更暗。選單和文字不變。",
+		"gfx_sharpen": "銳化",
+		"gfx_sharpen_desc": "銳化3D畫面。幾乎不吃效能。",
+		"gfx_deband": "去色帶",
+		"gfx_deband_desc": "平滑暗部漸層中的色階。關閉復古濾鏡時效果最好。",
+		"gfx_vsync": "垂直同步",
+		"gfx_vsync_desc": "開 = 無畫面撕裂。關 = FPS更高，但畫面可能撕裂。\n自適應 = 僅在卡頓時撕裂。快速 = 無撕裂，延遲更低。",
+		"gfx_fpslimit": "FPS上限",
+		"gfx_fpslimit_desc": "限制幀率：減少發熱和風扇噪音。",
 		"gfx_fps": "FPS顯示",
 		"gfx_fps_desc": "在右上角顯示FPS和3D解析度。",
 		"gfx_reset": "[ 重設 ]",
@@ -3034,5 +3708,13 @@ const STRINGS := {
 		"v_bilinear": "雙線性",
 		"v_trilinear": "三線性",
 		"v_aniso": "各向異性 %dX",
+		"v_hard": "硬",
+		"v_very_low": "極低",
+		"v_low": "低",
+		"v_medium": "中",
+		"v_high": "高",
+		"v_ultra": "極致",
+		"v_adaptive": "自適應",
+		"v_fast": "快速",
 	},
 }

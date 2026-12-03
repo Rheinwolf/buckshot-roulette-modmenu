@@ -1,7 +1,7 @@
 # Buckshot Roulette – Mod Menu
 
 > [!IMPORTANT]
-> **Unofficial fan mod.** I am **not** the developer of Buckshot Roulette, just a hobby modder.
+> **Unofficial fan mod by [Rheinwolf](https://github.com/Rheinwolf).** I am **not** the developer of Buckshot Roulette, just a hobby modder.
 > Buckshot Roulette is a game by **Mike Klubnika** (publisher: **CRITICAL REFLEX**). This project is not
 > affiliated with or endorsed by them.
 >
@@ -136,6 +136,12 @@ and through its `[autoload]` section the game loads the mod script as well. This
 - **Contributing:** see [CONTRIBUTING.md](CONTRIBUTING.md). Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 - **Security problems:** report them privately, see [SECURITY.md](SECURITY.md).
 - **Accessibility:** see [ACCESSIBILITY.md](ACCESSIBILITY.md).
+
+## Credits
+
+- **Mod:** made by [Rheinwolf](https://github.com/Rheinwolf).
+- **Buckshot Roulette:** a game by **Mike Klubnika**, published by **CRITICAL REFLEX**. The mod runs inside
+  the game and uses its pixel font, but none of the game's content is included in this repository.
 
 ## License
 

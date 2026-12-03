@@ -1,6 +1,8 @@
 extends CanvasLayer
 ## Buckshot Roulette - Mod Menu (unofficial fan mod, single-player only)
 ##
+## Made by Rheinwolf: https://github.com/Rheinwolf/buckshot-roulette-modmenu
+##
 ## Hobby project, NOT made by the game's developer. Buckshot Roulette is by Mike Klubnika
 ## (publisher: CRITICAL REFLEX). This file contains no game data - at runtime it only uses
 ## what the installed game itself provides. License: MIT (see LICENSE).
@@ -25,7 +27,7 @@ extends CanvasLayer
 ## Settings: user://buckshot_modmenu.cfg
 
 const MENU_KEY := KEY_F1
-const VERSION := "1.0.3"
+const VERSION := "1.0.4"
 const SETTINGS_PATH := "user://buckshot_modmenu.cfg"
 const TAG := "[ModMenu] "
 const FONT_PATH := "res://fonts/fake receipt.otf"   # the game's own pixel font
@@ -865,6 +867,7 @@ func _build_menu() -> void:
 	ver.size_flags_vertical = Control.SIZE_SHRINK_END
 	head.add_child(ver)
 	vb.add_child(_tl("unofficial", COL_DIM))
+	vb.add_child(_tl("credit", COL_DIM))
 	vb.add_child(_separator())
 
 	_add_option(vb, "memory_aid")
@@ -1037,6 +1040,7 @@ const STRINGS := {
 		"click": "[ CLICK ]",
 		"title": "MOD MENU",
 		"unofficial": "UNOFFICIAL FAN MOD - NOT BY THE GAME'S DEVELOPER",
+		"credit": "MOD BY RHEINWOLF - GAME BY MIKE KLUBNIKA",
 		"memory_aid": "MEMORY AID",
 		"memory_aid_desc": "SHOWS HOW MANY LIVE AND BLANK SHELLS ARE LEFT.\nONLY WHAT YOU COULD KEEP TRACK OF YOURSELF.",
 		"cheat": "CHEAT MODE",
@@ -1080,6 +1084,7 @@ const STRINGS := {
 		"click": "[ KLÕPSA ]",
 		"title": "MODIMENÜÜ",
 		"unofficial": "MITTEAMETLIK FÄNNIMOD - MITTE MÄNGU ARENDAJALT",
+		"credit": "MODI AUTOR: RHEINWOLF - MÄNGU AUTOR: MIKE KLUBNIKA",
 		"memory_aid": "MEELESPEA",
 		"memory_aid_desc": "NÄITAB, MITU TERAVAT JA TÜHJA ON VEEL ALLES.\nAINULT SEDA, MIDA SAAKSID KA ISE MEELES PIDADA.",
 		"cheat": "PETUREŽIIM",
@@ -1123,6 +1128,7 @@ const STRINGS := {
 		"click": "[ НАЖМИ ]",
 		"title": "МОД-МЕНЮ",
 		"unofficial": "НЕОФИЦИАЛЬНЫЙ ФАНАТСКИЙ МОД - НЕ ОТ РАЗРАБОТЧИКА ИГРЫ",
+		"credit": "АВТОР МОДА: RHEINWOLF - АВТОР ИГРЫ: MIKE KLUBNIKA",
 		"memory_aid": "ПОДСКАЗКА",
 		"memory_aid_desc": "ПОКАЗЫВАЕТ, СКОЛЬКО ОСТАЛОСЬ БОЕВЫХ И ХОЛОСТЫХ.\nТОЛЬКО ТО, ЧТО МОЖНО ЗАПОМНИТЬ САМОСТОЯТЕЛЬНО.",
 		"cheat": "РЕЖИМ ЧИТОВ",
@@ -1166,6 +1172,7 @@ const STRINGS := {
 		"click": "[ HAZ CLIC ]",
 		"title": "MENÚ DE MODS",
 		"unofficial": "MOD NO OFICIAL DE FANS - NO ES DEL DESARROLLADOR DEL JUEGO",
+		"credit": "MOD DE RHEINWOLF - JUEGO DE MIKE KLUBNIKA",
 		"memory_aid": "AYUDA DE MEMORIA",
 		"memory_aid_desc": "MUESTRA CUÁNTAS BALAS CARGADAS Y DE FOGUEO QUEDAN.\nSOLO LO QUE TAMBIÉN PODRÍAS RECORDAR TÚ.",
 		"cheat": "MODO TRAMPA",
@@ -1209,6 +1216,7 @@ const STRINGS := {
 		"click": "[ HAZ CLIC ]",
 		"title": "MENÚ DE MODS",
 		"unofficial": "MOD NO OFICIAL DE FANS - NO ES DEL DESARROLLADOR DEL JUEGO",
+		"credit": "MOD DE RHEINWOLF - JUEGO DE MIKE KLUBNIKA",
 		"memory_aid": "AYUDA DE MEMORIA",
 		"memory_aid_desc": "MUESTRA CUÁNTAS BALAS CARGADAS Y DE FOGUEO QUEDAN.\nSOLO LO QUE TAMBIÉN PODRÍAS RECORDAR TÚ.",
 		"cheat": "MODO TRAMPA",
@@ -1252,6 +1260,7 @@ const STRINGS := {
 		"click": "[ CLIQUER ]",
 		"title": "MENU MOD",
 		"unofficial": "MOD DE FAN NON OFFICIEL - PAS DU DÉVELOPPEUR DU JEU",
+		"credit": "MOD DE RHEINWOLF - JEU DE MIKE KLUBNIKA",
 		"memory_aid": "AIDE-MÉMOIRE",
 		"memory_aid_desc": "MONTRE COMBIEN DE CARTOUCHES RÉELLES ET INERTES IL RESTE.\nSEULEMENT CE QUE TU POURRAIS RETENIR TOI-MÊME.",
 		"cheat": "MODE TRICHE",
@@ -1295,6 +1304,7 @@ const STRINGS := {
 		"click": "[ CLICCA ]",
 		"title": "MENU MOD",
 		"unofficial": "MOD NON UFFICIALE DI UN FAN - NON DELLO SVILUPPATORE DEL GIOCO",
+		"credit": "MOD DI RHEINWOLF - GIOCO DI MIKE KLUBNIKA",
 		"memory_aid": "PROMEMORIA",
 		"memory_aid_desc": "MOSTRA QUANTI COLPI VERI E A SALVE RESTANO.\nSOLO CIÒ CHE POTRESTI RICORDARE ANCHE TU.",
 		"cheat": "MODALITÀ TRUCCHI",
@@ -1338,6 +1348,7 @@ const STRINGS := {
 		"click": "[ クリック ]",
 		"title": "MODメニュー",
 		"unofficial": "非公式ファンMOD - ゲーム開発者によるものではありません",
+		"credit": "MOD制作：RHEINWOLF - ゲーム制作：MIKE KLUBNIKA",
 		"memory_aid": "記憶サポート",
 		"memory_aid_desc": "残りの実弾と空包の数を表示。\n自分でも覚えておける情報だけ。",
 		"cheat": "チートモード",
@@ -1381,6 +1392,7 @@ const STRINGS := {
 		"click": "[ 클릭 ]",
 		"title": "모드 메뉴",
 		"unofficial": "비공식 팬 모드 - 게임 개발자가 만든 것이 아님",
+		"credit": "모드 제작: RHEINWOLF - 게임 제작: MIKE KLUBNIKA",
 		"memory_aid": "기억 보조",
 		"memory_aid_desc": "남은 실탄과 공포탄 수를 보여 줌.\n스스로도 기억할 수 있는 정보만.",
 		"cheat": "치트 모드",
@@ -1424,6 +1436,7 @@ const STRINGS := {
 		"click": "[ KLIKNIJ ]",
 		"title": "MENU MODA",
 		"unofficial": "NIEOFICJALNY MOD FANA - NIE OD TWÓRCY GRY",
+		"credit": "AUTOR MODA: RHEINWOLF - AUTOR GRY: MIKE KLUBNIKA",
 		"memory_aid": "PODPOWIEDŹ",
 		"memory_aid_desc": "POKAZUJE, ILE OSTRYCH I ŚLEPYCH NABOJÓW ZOSTAŁO.\nTYLKO TO, CO MOŻNA ZAPAMIĘTAĆ SAMODZIELNIE.",
 		"cheat": "TRYB OSZUSTWA",
@@ -1467,6 +1480,7 @@ const STRINGS := {
 		"click": "[ CLICA ]",
 		"title": "MENU DE MODS",
 		"unofficial": "MOD NÃO OFICIAL DE FÃ - NÃO É DO PROGRAMADOR DO JOGO",
+		"credit": "MOD DE RHEINWOLF - JOGO DE MIKE KLUBNIKA",
 		"memory_aid": "AJUDA DE MEMÓRIA",
 		"memory_aid_desc": "MOSTRA QUANTAS MUNIÇÕES REAIS E SEM BALA RESTAM.\nSÓ O QUE TAMBÉM CONSEGUIRIAS MEMORIZAR.",
 		"cheat": "MODO TRAPAÇA",
@@ -1510,6 +1524,7 @@ const STRINGS := {
 		"click": "[ KLICKEN ]",
 		"title": "MOD-MENÜ",
 		"unofficial": "INOFFIZIELLE FAN-MOD - NICHT VOM ENTWICKLER DES SPIELS",
+		"credit": "MOD VON RHEINWOLF - SPIEL VON MIKE KLUBNIKA",
 		"memory_aid": "MERKHILFE",
 		"memory_aid_desc": "ZEIGT, WIE VIELE SCHARFE UND LEERE NOCH ÜBRIG SIND.\nNUR DAS, WAS DU DIR AUCH SELBST MERKEN KÖNNTEST.",
 		"cheat": "CHEAT-MODUS",
@@ -1553,6 +1568,7 @@ const STRINGS := {
 		"click": "[ TIKLA ]",
 		"title": "MOD MENÜSÜ",
 		"unofficial": "RESMİ OLMAYAN HAYRAN MODU - OYUNUN GELİŞTİRİCİSİNDEN DEĞİL",
+		"credit": "MODU YAPAN: RHEINWOLF - OYUNU YAPAN: MIKE KLUBNIKA",
 		"memory_aid": "HAFIZA YARDIMI",
 		"memory_aid_desc": "KAÇ GERÇEK FİŞEK VE KURUSIKI KALDIĞINI GÖSTERİR.\nSADECE KENDİN DE AKLINDA TUTABİLECEĞİN BİLGİ.",
 		"cheat": "HİLE MODU",
@@ -1596,6 +1612,7 @@ const STRINGS := {
 		"click": "[ НАТИСНИ ]",
 		"title": "МОД-МЕНЮ",
 		"unofficial": "НЕОФІЦІЙНИЙ ФАНАТСЬКИЙ МОД - НЕ ВІД РОЗРОБНИКА ГРИ",
+		"credit": "АВТОР МОДУ: RHEINWOLF - АВТОР ГРИ: MIKE KLUBNIKA",
 		"memory_aid": "ПІДКАЗКА",
 		"memory_aid_desc": "ПОКАЗУЄ, СКІЛЬКИ ЛИШИЛОСЯ БОЙОВИХ І ХОЛОСТИХ.\nЛИШЕ ТЕ, ЩО МОЖНА ЗАПАМ'ЯТАТИ САМОСТІЙНО.",
 		"cheat": "РЕЖИМ ЧИТІВ",
@@ -1639,6 +1656,7 @@ const STRINGS := {
 		"click": "[ 点击 ]",
 		"title": "模组菜单",
 		"unofficial": "非官方粉丝模组 - 并非游戏开发者制作",
+		"credit": "模组作者：RHEINWOLF - 游戏作者：MIKE KLUBNIKA",
 		"memory_aid": "记忆辅助",
 		"memory_aid_desc": "显示剩余的实弹和空包弹数量。\n只显示你自己也能记住的信息。",
 		"cheat": "作弊模式",
@@ -1682,6 +1700,7 @@ const STRINGS := {
 		"click": "[ 點擊 ]",
 		"title": "模組選單",
 		"unofficial": "非官方粉絲模組 - 並非遊戲開發者製作",
+		"credit": "模組作者：RHEINWOLF - 遊戲作者：MIKE KLUBNIKA",
 		"memory_aid": "記憶輔助",
 		"memory_aid_desc": "顯示剩餘的實彈和空包彈數量。\n只顯示你自己也能記住的資訊。",
 		"cheat": "作弊模式",

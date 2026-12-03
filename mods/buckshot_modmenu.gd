@@ -25,7 +25,7 @@ extends CanvasLayer
 ## Settings: user://buckshot_modmenu.cfg
 
 const MENU_KEY := KEY_F1
-const VERSION := "1.0.0"
+const VERSION := "1.0.1"
 const SETTINGS_PATH := "user://buckshot_modmenu.cfg"
 const TAG := "[ModMenu] "
 const FONT_PATH := "res://fonts/fake receipt.otf"   # the game's own pixel font

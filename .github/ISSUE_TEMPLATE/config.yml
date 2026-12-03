@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and help
+    url: https://github.com/Rheinwolf/buckshot-roulette-modmenu/discussions/categories/q-a
+    about: Ask questions and get help with installing or using the mod.
+  - name: Tips, ideas and everything else
+    url: https://github.com/Rheinwolf/buckshot-roulette-modmenu/discussions
+    about: Share tips, discuss ideas and talk about the mod.
+  - name: Security problem
+    url: https://github.com/Rheinwolf/buckshot-roulette-modmenu/security/advisories/new
+    about: Please report security problems privately, not in a public issue.
+  - name: Problems with the game itself
+    url: https://steamcommunity.com/app/2835570/discussions/
+    about: Bugs in Buckshot Roulette that also happen without the mod belong to the game's own community.

@@ -127,6 +127,16 @@ and through its `[autoload]` section the game loads the mod script as well. This
 - Single-player only.
 - Game updates can break the mod. If that happens, just run `uninstall.bat` or wait for an update.
 
+## Help and community
+
+- **Questions and help:** ask in [Discussions → Q&A](https://github.com/Rheinwolf/buckshot-roulette-modmenu/discussions/categories/q-a).
+- **Tips and ideas:** share them in [Discussions](https://github.com/Rheinwolf/buckshot-roulette-modmenu/discussions).
+- **FAQ and troubleshooting:** see the [wiki](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki).
+- **Bugs and translation fixes:** open an [issue](https://github.com/Rheinwolf/buckshot-roulette-modmenu/issues/new/choose).
+- **Contributing:** see [CONTRIBUTING.md](CONTRIBUTING.md). Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+- **Security problems:** report them privately, see [SECURITY.md](SECURITY.md).
+- **Accessibility:** see [ACCESSIBILITY.md](ACCESSIBILITY.md).
+
 ## License
 
 The code of this mod is licensed under the [MIT License](LICENSE). Buckshot Roulette and all of the game's

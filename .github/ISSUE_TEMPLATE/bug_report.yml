@@ -1,0 +1,84 @@
+name: Bug report
+description: Something in the mod doesn't work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Questions and help requests go to [Discussions](https://github.com/Rheinwolf/buckshot-roulette-modmenu/discussions/categories/q-a) instead.
+        Please check the [Troubleshooting](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki/Troubleshooting) page first.
+  - type: input
+    id: mod-version
+    attributes:
+      label: Mod version
+      description: Shown in the top right of the mod menu.
+      placeholder: v1.0.1
+    validations:
+      required: true
+  - type: input
+    id: game-version
+    attributes:
+      label: Game version
+      description: The version of Buckshot Roulette you have installed, if you know it.
+      placeholder: V2.2.0
+    validations:
+      required: false
+  - type: dropdown
+    id: language
+    attributes:
+      label: Game language
+      options:
+        - English
+        - Estonian
+        - Russian
+        - Spanish (Latin America)
+        - Spanish (Spain)
+        - French
+        - Italian
+        - Japanese
+        - Korean
+        - Polish
+        - Portuguese
+        - German
+        - Turkish
+        - Ukrainian
+        - Simplified Chinese
+        - Traditional Chinese
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what happened, and what did you expect to happen?
+      placeholder: |
+        1. Started a Double or Nothing run
+        2. Opened the menu with F1 and turned on ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log lines (optional)
+      description: |
+        Close the game first, then open `%APPDATA%\Godot\app_userdata\Buckshot Roulette\logs\godot.log`
+        and paste the lines that start with `[ModMenu]`, plus any error lines.
+        **The log can contain your Steam name and Steam ID. Remove them before posting.**
+      render: text
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot (optional)
+      description: Drag and drop a screenshot here if it helps to show the problem.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched the existing issues and this bug isn't reported yet.
+          required: true
+        - label: I'm playing the Steam version of the game on Windows.
+          required: false
+        - label: The problem goes away when I uninstall the mod (`uninstall.bat`).
+          required: false

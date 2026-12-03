@@ -1,0 +1,68 @@
+name: Translation fix
+description: A text in your language reads wrong, sounds odd or doesn't fit.
+labels: ["translation"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The mod follows the game's language setting. Its translations were not checked by native speakers, so thank you for helping!
+        Where possible, the mod uses the game's own words (live and blank shells, the dealer, "Double or Nothing").
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language
+      options:
+        - English
+        - Estonian
+        - Russian
+        - Spanish (Latin America)
+        - Spanish (Spain)
+        - French
+        - Italian
+        - Japanese
+        - Korean
+        - Polish
+        - Portuguese
+        - German
+        - Turkish
+        - Ukrainian
+        - Simplified Chinese
+        - Traditional Chinese
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where is the text?
+      options:
+        - Mod menu
+        - Display in the top left
+        - Intro
+        - Somewhere else
+    validations:
+      required: true
+  - type: textarea
+    id: current
+    attributes:
+      label: Current text
+      description: Copy the text as the mod shows it.
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Suggested text
+    validations:
+      required: true
+  - type: textarea
+    id: reason
+    attributes:
+      label: Why? (optional)
+      description: For example, the game uses a different word for this.
+  - type: checkboxes
+    id: speaker
+    attributes:
+      label: About you
+      options:
+        - label: I'm a native or fluent speaker of this language.
+          required: false

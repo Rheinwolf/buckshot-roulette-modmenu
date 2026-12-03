@@ -1,0 +1,19 @@
+## What does this change?
+
+<!-- Describe the change and why it is needed. Link the issue if there is one (e.g. "Fixes #12"). -->
+
+## Type of change
+
+- [ ] Bug fix
+- [ ] Translation fix
+- [ ] New option or feature
+- [ ] Docs or installer
+
+## Checklist
+
+- [ ] No game data added (no game files, extracted scripts, scenes, models, textures, sounds or fonts).
+- [ ] Syntax check passes (`--headless --check-only`, see [CONTRIBUTING.md](https://github.com/Rheinwolf/buckshot-roulette-modmenu/blob/main/CONTRIBUTING.md#testing)).
+- [ ] Tested in the game. Game version: <!-- e.g. V2.2.0 -->
+- [ ] New or changed texts exist in **all 16 languages** of the `STRINGS` table, with the same placeholders (`%d`, `%s`).
+- [ ] Single-player only. Anything that shows more than the memory aid blocks the leaderboard for that run.
+- [ ] Code comments, log lines and docs are in English.

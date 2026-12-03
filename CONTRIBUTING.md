@@ -1,0 +1,88 @@
+# Contributing
+
+Thanks for wanting to help with this mod! It is a small hobby project, so every bug report,
+translation fix and idea is welcome.
+
+Please follow the [Code of Conduct](CODE_OF_CONDUCT.md) in issues, discussions and pull requests.
+
+## Questions and help
+
+Questions, help and tips go to [Discussions](https://github.com/Rheinwolf/buckshot-roulette-modmenu/discussions),
+not to issues. The [wiki](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki) has a FAQ and a
+troubleshooting page.
+
+## Reporting bugs
+
+Open an issue with the **Bug report** form and include:
+
+- the mod version (shown in the top right of the menu) and the game version,
+- the language the game is set to,
+- what you did, what happened and what you expected,
+- the `[ModMenu]` lines from the game log, if you can.
+
+The log is at `%APPDATA%\Godot\app_userdata\Buckshot Roulette\logs\godot.log`. It is only written
+completely when the game is closed, so quit the game first.
+
+> [!WARNING]
+> The game log can contain your **Steam name and Steam ID**. Only paste the `[ModMenu]` lines and error
+> lines, and remove anything personal before posting.
+
+Security problems (for example in the installer) should **not** be reported in a public issue. See
+[SECURITY.md](SECURITY.md).
+
+## Translations
+
+The mod follows the game's language setting and speaks all 16 game languages. The translations were
+not checked by native speakers, so fixes are very welcome.
+
+- Small fix: open an issue with the **Translation fix** form.
+- Bigger changes: open a pull request.
+
+All texts live in the `STRINGS` table at the end of
+[`mods/buckshot_modmenu.gd`](mods/buckshot_modmenu.gd). Each language uses the game's own language
+code (`EN`, `EE`, `RU`, `ES LATAM`, `ES`, `FR`, `IT`, `JA`, `KO`, `PL`, `PT`, `DE`, `TR`, `UA`, `ZHS`,
+`ZHT`). When you edit a translation:
+
+- Keep every key. English (`EN`) is the reference.
+- Keep the placeholders exactly as they are (`%d` for numbers, `%s` for text).
+- Keep `\n` line breaks where the English text has them, so the menu keeps its layout.
+- Use the game's own words where they exist (live and blank shells, the dealer, "Double or Nothing",
+  the inverter). Switch the game to your language and look at how it says these things.
+- Keep the upper-case style for scripts that have it, like the game does.
+
+## Code
+
+- The whole mod is one GDScript file for the game's Godot 4.1 engine:
+  [`mods/buckshot_modmenu.gd`](mods/buckshot_modmenu.gd).
+- Use tabs for indentation, like the rest of the file.
+- Code comments, log lines, commit messages and docs are in **English**.
+- Single-player only. Features that give an advantage in multiplayer or upload cheated scores
+  will not be accepted. Anything that shows more than the memory aid must block the leaderboard for
+  that run.
+
+### Testing
+
+Check the syntax with the game's own engine. The exe is a GUI app, so let PowerShell wait for it:
+
+```powershell
+$game = "C:\Program Files (x86)\Steam\steamapps\common\Buckshot Roulette\Buckshot Roulette_windows"
+$p = Start-Process "$game\Buckshot Roulette.exe" -ArgumentList '--headless','--check-only','--script',"`"$PWD\mods\buckshot_modmenu.gd`"" -Wait -PassThru
+$p.ExitCode   # 0 = no errors
+```
+
+Then run `install.bat` and test the change in the game.
+
+## No game data
+
+> [!IMPORTANT]
+> This repository must never contain game data: no game files, no extracted scripts or scenes, no models,
+> textures, sounds or fonts. Pull requests that add any of this will be closed. Only mod code, the
+> installer and docs belong here.
+
+## Pull requests
+
+1. Fork the repository and create a branch.
+2. Make your change and test it as described above.
+3. Open a pull request and fill in the checklist.
+
+By contributing, you agree that your contribution is licensed under the [MIT License](LICENSE).

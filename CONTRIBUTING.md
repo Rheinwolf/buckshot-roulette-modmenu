@@ -83,6 +83,9 @@ Then run `install.bat` and test the change in the game.
 
 1. Fork the repository and create a branch.
 2. Make your change and test it as described above.
-3. Open a pull request and fill in the checklist.
+3. Update everything that describes the change: [README.md](README.md), the other docs in this repo
+   and the screenshots in `docs/`. Only collaborators can edit the wiki, so name the wiki pages that
+   need changes in your pull request.
+4. Open a pull request and fill in the checklist.
 
 By contributing, you agree that your contribution is licensed under the [MIT License](LICENSE).

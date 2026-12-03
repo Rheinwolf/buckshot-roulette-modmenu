@@ -30,7 +30,7 @@ extends CanvasLayer
 ## Settings: user://buckshot_modmenu.cfg
 
 const MENU_KEY := KEY_F1
-const VERSION := "1.1.0"
+const VERSION := "1.2.0"
 const SETTINGS_PATH := "user://buckshot_modmenu.cfg"
 const TAG := "[ModMenu] "
 const FONT_PATH := "res://fonts/fake receipt.otf"   # the game's own pixel font
@@ -44,6 +44,8 @@ const COL_LIVE := Color(1, 0.28, 0.29)
 const COL_BLANK := Color(0.29, 0.5, 1)
 const COL_BRASS := Color(0.82, 0.66, 0.3)
 const COL_MARK := Color(1, 0.85, 0.2)
+const COL_UNKNOWN := Color(0.5, 0.5, 0.5)       # outline of a shell you haven't seen
+const COL_UNKNOWN_BASE := Color(0.36, 0.36, 0.36)
 const COL_DUEL := Color(1, 0.6, 0.15)
 const COL_TEXT := Color(0.75, 0.75, 0.75)
 const COL_DIM := Color(0.52, 0.52, 0.52)
@@ -51,10 +53,11 @@ const COL_OK := Color(0.45, 0.85, 0.4)
 const COL_BAD := Color(1, 0.38, 0.33)
 
 # Graphics page: each setting cycles through its values. The first value is the game's own
-# setting. Godot 4.1 caps the 3D render scale at 2x per axis, so 200% is the most
-# supersampling there is; SMAA only exists in later Godot versions.
+# setting. Supersampling multiplies the 3D resolution, but Godot 4.1 caps the 3D render scale
+# at 2x the picture per axis (MAX_3D_SCALE); SMAA only exists in later Godot versions.
 const GFX_CHOICES := {
-	"gfx_res": ["original", "720p", "1080p", "native", "150", "200"],
+	"gfx_res": ["original", "720p", "1080p", "1440p", "2160p", "native"],
+	"gfx_ss": ["off", "125", "150", "200"],
 	"gfx_upscale": ["bilinear", "fsr"],
 	"gfx_msaa": ["off", "2", "4", "8"],
 	"gfx_fxaa": ["off", "on"],
@@ -63,6 +66,9 @@ const GFX_CHOICES := {
 	"gfx_retro": ["on", "off"],
 	"gfx_fps": ["off", "on"],
 }
+const RES_HEIGHTS := {"720p": 720.0, "1080p": 1080.0, "1440p": 1440.0, "2160p": 2160.0}
+const SS_FACTORS := {"125": 1.25, "150": 1.5, "200": 2.0}
+const MAX_3D_SCALE := 2.0   # the engine clamps scaling_3d_scale to this (tested)
 const MSAA_LEVELS := {"off": Viewport.MSAA_DISABLED, "2": Viewport.MSAA_2X, "4": Viewport.MSAA_4X, "8": Viewport.MSAA_8X}
 const ANISO_KEY := "rendering/textures/default_filters/anisotropic_filtering_level"
 const ANISO_LEVELS := {"aniso2": 1, "aniso4": 2, "aniso8": 3, "aniso16": 4}
@@ -105,6 +111,12 @@ var _last_seq_log := ""
 var _hint_until := 0
 var _prev_seq: Array = []
 var _chamber_flipped := false  # inverter used, chambered shell not ejected since
+var _seq_ref = null            # the spawner's array: the game makes a new one for every load
+var _known: Array = []         # per shell: true = the game showed it to you (phone, magnifier)
+var _dialogue = null           # the game's Dialogue: the burner phone speaks there
+var _items = null              # the game's ItemInteraction: its hand animations show item use
+var _last_dia_text := ""
+var _last_hands_anim := ""
 
 # Graphics state
 var _orig_scale_mode: Window.ContentScaleMode = Window.CONTENT_SCALE_MODE_VIEWPORT
@@ -157,6 +169,7 @@ var _style_box_on: StyleBoxFlat
 var _style_box_off: StyleBoxFlat
 var _style_row: StyleBoxFlat
 var _style_row_hover: StyleBoxFlat
+var _style_unknown: StyleBoxFlat
 
 
 func _ready() -> void:
@@ -224,6 +237,7 @@ func _process(delta: float) -> void:
 	if _spawner != null:
 		seq = _spawner.sequenceArray
 	_track_knowledge(seq)
+	_watch_reveals(seq)
 
 	var allowed := _cheats_allowed()
 	# Has to run every frame: the dealer forgets what it knows after every shot.
@@ -231,8 +245,9 @@ func _process(delta: float) -> void:
 		_apply_dealer_knowledge(seq)
 		_arm_late_apply()
 
-	var state := "%s|%s%s%s%s|%s%s%s%s%s|%s%s" % [str(seq), _memory_aid, _cheat, _duel, _size,
-		_chamber_flipped, _run_tainted, _board_blocked, _is_endless(), allowed, _colorblind(), _hint_visible()]
+	var state := "%s|%s|%s%s%s%s|%s%s%s%s%s|%s%s%s" % [str(seq), str(_known), _memory_aid, _cheat, _duel,
+		_size, _chamber_flipped, _run_tainted, _board_blocked, _is_endless(), allowed, _colorblind(),
+		_hint_visible(), _spawner != null]
 	if state == _last_state:
 		return
 	_last_state = state
@@ -316,6 +331,12 @@ func _on_scene_changed(scene: Node) -> void:
 	_taint_reason = ""
 	_prev_seq = []
 	_chamber_flipped = false
+	_seq_ref = null
+	_known = []
+	_dialogue = null
+	_items = null
+	_last_dia_text = ""
+	_last_hands_anim = ""
 	_last_state = ""
 	_last_dealer_log = ""
 	_last_seq_log = ""
@@ -337,7 +358,12 @@ func _needs_search() -> bool:
 		_spawner = null
 	if _ending != null and not is_instance_valid(_ending):
 		_ending = null
-	return _spawner == null or (_ending == null and _ending_tries < 10)
+	if _dialogue != null and not is_instance_valid(_dialogue):
+		_dialogue = null
+	if _items != null and not is_instance_valid(_items):
+		_items = null
+	var missing: bool = _ending == null or _dialogue == null or _items == null
+	return _spawner == null or (missing and _ending_tries < 10)
 
 
 func _find_nodes() -> void:
@@ -348,13 +374,18 @@ func _find_nodes() -> void:
 			_spawner = n
 		elif _ending == null and ("board" in n) and n.has_method("FinalScore"):
 			_ending = n
+		elif _dialogue == null and ("dialogueUI" in n) and n.has_method("ShowText_Forever"):
+			_dialogue = n
+		elif _items == null and ("animator_playerHands" in n) and n.has_method("InteractWith"):
+			_items = n
 	if _spawner == null:
 		return
 	if _round_manager == null:
 		_round_manager = _spawner.roundManager
 		_show_hint()
-		print(TAG + "single-player detected (EndingManager found: %s)" % str(_ending != null))
-	if _ending == null:
+		print(TAG + "single-player detected (EndingManager found: %s, phone/magnifier tracking: %s)"
+			% [str(_ending != null), str(_dialogue != null and _items != null)])
+	if _ending == null or _dialogue == null or _items == null:
 		_ending_tries += 1
 
 
@@ -364,19 +395,88 @@ func _is_endless() -> bool:
 
 # ---------------------------------------------------------------- Memory aid
 
-# Remembers whether the chambered shell was flipped with the inverter. The inverter only
-# changes sequenceArray[0]; any other change (ejected shell, new load) means: known again.
+# Keeps what you know about the current load in step with it:
+# - a new load (the game creates a new array for it) or a reshuffle: nothing known yet,
+# - a fired or ejected shell (front removed): what you knew moves up with the shells,
+# - the inverter (only sequenceArray[0] changes): the chambered shell is unknown again,
+#   unless you have seen it with the magnifier.
 func _track_knowledge(seq: Array) -> void:
-	if seq == _prev_seq:
+	var same_load := is_same(seq, _seq_ref)
+	if same_load and seq == _prev_seq:
 		return
-	var flipped: bool = seq.size() == _prev_seq.size() and not seq.is_empty() \
-		and seq[0] != _prev_seq[0] and seq.slice(1) == _prev_seq.slice(1)
-	if flipped:
+	if not same_load:
+		_seq_ref = seq
+		_known = []
+		_chamber_flipped = false
+	elif seq.size() == _prev_seq.size() and not seq.is_empty() \
+			and seq[0] != _prev_seq[0] and seq.slice(1) == _prev_seq.slice(1):
 		_chamber_flipped = not _chamber_flipped
 		print(TAG + "inverter detected - chambered shell flipped")
-	else:
+	elif not _prev_seq.is_empty() and seq == _prev_seq.slice(1):
+		_known = _known.slice(1)
 		_chamber_flipped = false
+	else:
+		_known = []
+		_chamber_flipped = false
+	_known.resize(seq.size())   # new entries are null = not seen
 	_prev_seq = seq.duplicate()
+
+
+func _is_known(i: int) -> bool:
+	return i < _known.size() and _known[i] == true
+
+
+# What the game shows you about the shells, remembered like a player would:
+# - the magnifier ("player use magnifier" on your hand animator) shows the chambered shell,
+# - the burner phone names one shell in the dialogue box (see _phone_index).
+# The dealer uses its items with its own animations and no dialogue, so that reveals nothing.
+func _watch_reveals(seq: Array) -> void:
+	if _items != null and is_instance_valid(_items):
+		var hands = _items.animator_playerHands
+		var anim := ""
+		if hands != null and is_instance_valid(hands):
+			anim = str(hands.current_animation)
+		if anim != _last_hands_anim:
+			_last_hands_anim = anim
+			if anim == "player use magnifier" and not seq.is_empty():
+				_set_known(0, "magnifier")
+	if _dialogue != null and is_instance_valid(_dialogue):
+		var ui = _dialogue.dialogueUI
+		var text := ""
+		if ui != null and is_instance_valid(ui) and ui.visible:
+			text = ui.text
+		if text != _last_dia_text:
+			_last_dia_text = text
+			var i := _phone_index(text, seq)
+			if i > 0:
+				_set_known(i, "burner phone")
+
+
+func _set_known(i: int, source: String) -> void:
+	if i >= _known.size() or _known[i] == true:
+		return
+	_known[i] = true
+	print(TAG + "%s showed shell %d" % [source, i + 1])
+
+
+# The burner phone's message is built like this in the game (BurnerPhone.SendDialogue):
+# tr("SEQUENCE2".."SEQUENCE7") for shell 2..7, a line break, "... " and the live or blank
+# word. The same text built here in the current language tells which shell it named. It
+# only counts if live/blank also matches the shell, so a wrong match can't reveal anything.
+func _phone_index(text: String, seq: Array) -> int:
+	if not text.contains("\n"):
+		return -1
+	for i in range(1, mini(seq.size(), 7)):
+		var first := tr(tr("SEQUENCE%d" % (i + 1)))
+		if not text.begins_with(first + "\n"):
+			continue
+		for is_live in [true, false]:
+			var second := tr("LIVEROUND" if is_live else "BLANKROUND")
+			if second.contains("%s"):
+				second = second % ""
+			if text == first + "\n" + "... " + tr(second):
+				return i if (seq[i] == "live") == is_live else -1
+	return -1
 
 
 # ---------------------------------------------------------------- Leaderboard
@@ -514,11 +614,15 @@ func _render(seq: Array, allowed: bool) -> void:
 	var hint := _hint_visible()
 	var lines := PackedStringArray()
 	var show_order := _cheat and allowed
+	# Shown for the whole game, also between loads ("0 LIVE 0 BLANK"), so it doesn't pop up
+	# and vanish all the time.
+	var show_counts: bool = _spawner != null and (_memory_aid or show_order)
 
-	if not seq.is_empty() and (_memory_aid or show_order):
+	if show_counts:
 		var live: int = seq.count("live")
 		var blank: int = seq.size() - live
-		if _chamber_flipped and not show_order:
+		var flip_unknown := _chamber_flipped and not show_order and not _is_known(0)
+		if flip_unknown:
 			# After the inverter you don't know what is chambered now. So the memory aid shows
 			# the counts from before the flip - otherwise it would give it away.
 			if seq[0] == "live":
@@ -529,16 +633,20 @@ func _render(seq: Array, allowed: bool) -> void:
 				blank -= 1
 		_hud_head.add_child(_make_label(_t("live") % live, _text_col(true)))
 		_hud_head.add_child(_make_label(_t("blank") % blank, _text_col(false)))
+		# One shell per shell left. Without cheat mode only the ones the game showed you
+		# (phone, magnifier) have their color, the rest is a gray outline.
+		for i in seq.size():
+			_hud_row.add_child(_make_shell(seq[i] == "live", i == 0, show_order or _is_known(i)))
+		if hint:
+			lines.append(_t("hud_yellow"))
+			if not show_order:
+				lines.append(_t("hud_gray"))
 		if show_order:
-			for i in seq.size():
-				_hud_row.add_child(_make_shell(seq[i] == "live", i == 0))
-			if hint:
-				lines.append(_t("hud_yellow"))
 			var s := str(seq)
 			if s != _last_seq_log:
 				_last_seq_log = s
 				print(TAG + "order: " + s)
-		elif _chamber_flipped:
+		elif flip_unknown:
 			lines.append(_t("hud_flipped"))
 
 	if _duel and allowed:
@@ -549,7 +657,7 @@ func _render(seq: Array, allowed: bool) -> void:
 		lines.append(_t("hud_hint"))
 
 	_hud_head.visible = _hud_head.get_child_count() > 0
-	_hud_row.visible = _hud_row.get_child_count() > 0
+	_hud_row.visible = show_counts
 	_hud_info.text = "\n".join(lines)
 	_hud_info.visible = not lines.is_empty()
 	var open := _board_open()
@@ -575,11 +683,20 @@ func _text_col(is_live: bool) -> Color:
 	return c if c.get_luminance() > 0.3 else c.lightened(0.45)
 
 
-# Small pixel-style shell: hull, brass base, and below it the "chambered" marker.
-func _make_shell(is_live: bool, in_chamber: bool) -> Control:
+# Small pixel-style shell: hull, brass base, and below it the "chambered" marker. A shell you
+# haven't seen is a gray outline and doesn't use is_live at all.
+func _make_shell(is_live: bool, in_chamber: bool, seen: bool) -> Control:
 	var box := _vbox(0)
-	box.add_child(_make_rect(Vector2(7, 10), _shell_col(is_live)))
-	box.add_child(_make_rect(Vector2(7, 3), COL_BRASS))
+	if seen:
+		box.add_child(_make_rect(Vector2(7, 10), _shell_col(is_live)))
+		box.add_child(_make_rect(Vector2(7, 3), COL_BRASS))
+	else:
+		var hull := Panel.new()
+		hull.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hull.custom_minimum_size = Vector2(7, 10)
+		hull.add_theme_stylebox_override("panel", _style_unknown)
+		box.add_child(hull)
+		box.add_child(_make_rect(Vector2(7, 3), COL_UNKNOWN_BASE))
 	box.add_child(_make_rect(Vector2(7, 1), Color(0, 0, 0, 0)))
 	box.add_child(_make_rect(Vector2(7, 2), COL_MARK if in_chamber else Color(0, 0, 0, 0)))
 	return box
@@ -882,8 +999,8 @@ func _gfx_label(v: String) -> String:
 		"bilinear": return _t("v_bilinear")
 		"trilinear": return _t("v_trilinear")
 		"fsr": return "FSR 1.0"
-		"720p", "1080p": return v.to_upper()
-		"150", "200": return v + "%"
+		"720p", "1080p", "1440p", "2160p": return v.to_upper()
+		"125", "150", "200": return v + "%"
 		"2", "4", "8": return v + "X"
 	if v.begins_with("aniso"):
 		return _t("v_aniso") % int(v.trim_prefix("aniso"))
@@ -911,10 +1028,9 @@ func _apply_graphics() -> void:
 	var root := get_tree().root
 	if _gfx["gfx_res"] == "original":
 		root.content_scale_mode = _orig_scale_mode
-		root.scaling_3d_scale = _orig_3d_scale
 	else:
 		root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
-		root.scaling_3d_scale = _res_scale()
+	root.scaling_3d_scale = _res_scale()
 	root.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if _gfx["gfx_upscale"] == "fsr" else Viewport.SCALING_3D_MODE_BILINEAR
 	root.msaa_3d = MSAA_LEVELS[_gfx["gfx_msaa"]]
 	root.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if _gfx["gfx_fxaa"] == "on" else Viewport.SCREEN_SPACE_AA_DISABLED
@@ -940,12 +1056,26 @@ func _screen_area() -> Vector2:
 	return _base_size * minf(s.x / _base_size.x, s.y / _base_size.y)
 
 
-func _res_scale() -> float:
+# 3D render scale the settings ask for, before the engine's limit: the resolution as a
+# multiple of the picture, times supersampling. With "original" the picture is the game's
+# 960x540 viewport, so supersampling there smooths edges and keeps the pixel look.
+func _wanted_scale() -> float:
+	var ss: float = SS_FACTORS.get(_gfx["gfx_ss"], 1.0)
+	if _gfx["gfx_res"] == "original":
+		return _orig_3d_scale * ss
 	var h := _screen_area().y
-	var target: float = {"720p": 720.0, "1080p": 1080.0}.get(_gfx["gfx_res"], 0.0)
+	var target: float = RES_HEIGHTS.get(_gfx["gfx_res"], 0.0)
 	if target > 0.0 and h > 0.0:
-		return clampf(target / h, 0.25, 2.0)
-	return {"150": 1.5, "200": 2.0}.get(_gfx["gfx_res"], 1.0)
+		return target / h * ss
+	return ss
+
+
+func _res_scale() -> float:
+	return clampf(_wanted_scale(), 0.25, MAX_3D_SCALE)
+
+
+func _scale_capped() -> bool:
+	return _wanted_scale() > MAX_3D_SCALE + 0.001
 
 
 func _render_size() -> Vector2i:
@@ -955,8 +1085,7 @@ func _render_size() -> Vector2i:
 
 
 func _on_window_resized() -> void:
-	if _gfx["gfx_res"] in ["720p", "1080p"]:
-		get_tree().root.scaling_3d_scale = _res_scale()
+	get_tree().root.scaling_3d_scale = _res_scale()
 
 
 # The renderer reads the anisotropic level when it creates its texture samplers. A change of
@@ -1027,7 +1156,10 @@ func _retro_node(n) -> void:
 
 func _perf_text() -> String:
 	var s := _render_size()
-	return "%d FPS   3D %dX%d" % [Engine.get_frames_per_second(), s.x, s.y]
+	var t := "%d FPS   3D %dX%d" % [Engine.get_frames_per_second(), s.x, s.y]
+	if _scale_capped():
+		t += " (" + _t("v_max") + ")"
+	return t
 
 
 func _update_perf() -> void:
@@ -1047,6 +1179,7 @@ func _make_styles() -> void:
 	_style_box_off = _flat(Color(0, 0, 0, 0), COL_DIM, 1)
 	_style_row = _flat(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 4, 2)
 	_style_row_hover = _flat(Color(1, 1, 1, 0.08), Color(0, 0, 0, 0), 0, 4, 2)
+	_style_unknown = _flat(Color(0, 0, 0, 0.3), COL_UNKNOWN, 1)
 
 
 func _flat(bg: Color, border: Color, border_w: int, mx := 0, my := 0) -> StyleBoxFlat:
@@ -1081,6 +1214,8 @@ func _build_hud() -> void:
 	_hud_head = _hbox(7)
 	vb.add_child(_hud_head)
 	_hud_row = _hbox(2)
+	# Room for a full load (8 shells), so the display keeps its size while shells are fired.
+	_hud_row.custom_minimum_size = Vector2(8 * 7 + 7 * 2, 16)
 	vb.add_child(_hud_row)
 	_hud_info = _make_label("", COL_TEXT)
 	vb.add_child(_hud_info)
@@ -1380,6 +1515,11 @@ func _load_settings() -> void:
 	# Up to v1.0.5 there was only "sharp graphics": 3D at window resolution.
 	if not cfg.has_section_key("graphics", "res") and bool(cfg.get_value("mod", "sharp_graphics", false)):
 		_gfx["gfx_res"] = "native"
+	# In v1.1.0, 150 % and 200 % were values of the resolution; now they are supersampling.
+	var old_res := str(cfg.get_value("graphics", "res", ""))
+	if old_res in ["150", "200"] and not cfg.has_section_key("graphics", "ss"):
+		_gfx["gfx_res"] = "native"
+		_gfx["gfx_ss"] = old_res
 
 
 func _save_settings() -> void:
@@ -1415,7 +1555,7 @@ const STRINGS := {
 		"unofficial": "UNOFFICIAL FAN MOD - NOT BY THE GAME'S DEVELOPER",
 		"credit": "MOD BY RHEINWOLF - GAME BY MIKE KLUBNIKA",
 		"memory_aid": "MEMORY AID",
-		"memory_aid_desc": "SHOWS HOW MANY LIVE AND BLANK SHELLS ARE LEFT.\nONLY WHAT YOU COULD KEEP TRACK OF YOURSELF.",
+		"memory_aid_desc": "SHOWS HOW MANY LIVE AND BLANK SHELLS ARE LEFT.\nSHELLS SEEN WITH PHONE OR MAGNIFIER ARE COLORED.\nONLY WHAT YOU COULD KEEP TRACK OF YOURSELF.",
 		"cheat": "CHEAT MODE",
 		"cheat_desc": "ALSO SHOWS THE EXACT ORDER, ALL THE TIME.",
 		"duel": "DUEL MODE",
@@ -1440,6 +1580,7 @@ const STRINGS := {
 		"live": "%d LIVE",
 		"blank": "%d BLANK",
 		"hud_yellow": "YELLOW = IN THE CHAMBER",
+		"hud_gray": "GRAY = UNKNOWN",
 		"hud_flipped": "CHAMBER: INVERTED, UNKNOWN",
 		"hud_duel": "DUEL",
 		"hud_no_protect": "CHEATS OFF: NO LEADERBOARD PROTECTION",
@@ -1451,7 +1592,9 @@ const STRINGS := {
 		"graphics_desc": "3D RESOLUTION, ANTI-ALIASING, TEXTURES, RETRO FILTER, FPS.",
 		"gfx_hint": "CLICK = NEXT VALUE - RIGHT CLICK = PREVIOUS VALUE",
 		"gfx_res": "3D RESOLUTION",
-		"gfx_res_desc": "ORIGINAL = 960X540. 150% / 200% = SUPERSAMPLING (DEMANDING).",
+		"gfx_res_desc": "ORIGINAL = 960X540, NATIVE = YOUR SCREEN. HIGHER = DEMANDING.",
+		"gfx_ss": "SUPERSAMPLING",
+		"gfx_ss_desc": "MULTIPLIES THE 3D RESOLUTION, UP TO THE ENGINE LIMIT. DEMANDING.",
 		"gfx_upscale": "UPSCALING",
 		"gfx_upscale_desc": "ONLY BELOW NATIVE RESOLUTION. FSR 1.0 IS SHARPER.",
 		"gfx_msaa": "MSAA",
@@ -1470,6 +1613,7 @@ const STRINGS := {
 		"back": "[ BACK ]",
 		"v_original": "ORIGINAL",
 		"v_native": "NATIVE",
+		"v_max": "MAX",
 		"v_custom": "CUSTOM",
 		"v_on": "ON",
 		"v_off": "OFF",
@@ -1485,7 +1629,7 @@ const STRINGS := {
 		"unofficial": "MITTEAMETLIK FÄNNIMOD - MITTE MÄNGU ARENDAJALT",
 		"credit": "MODI AUTOR: RHEINWOLF - MÄNGU AUTOR: MIKE KLUBNIKA",
 		"memory_aid": "MEELESPEA",
-		"memory_aid_desc": "NÄITAB, MITU TERAVAT JA TÜHJA ON VEEL ALLES.\nAINULT SEDA, MIDA SAAKSID KA ISE MEELES PIDADA.",
+		"memory_aid_desc": "NÄITAB, MITU TERAVAT JA TÜHJA ON VEEL ALLES.\nTELEFONI VÕI LUUBIGA NÄHTUD PADRUNID ON VÄRVILISED.\nAINULT SEDA, MIDA SAAKSID KA ISE MEELES PIDADA.",
 		"cheat": "PETUREŽIIM",
 		"cheat_desc": "NÄITAB LISAKS KOGU AEG TÄPSET JÄRJESTUST.",
 		"duel": "DUELLIREŽIIM",
@@ -1510,6 +1654,7 @@ const STRINGS := {
 		"live": "TERAVAID %d",
 		"blank": "TÜHJE %d",
 		"hud_yellow": "KOLLANE = RAUAS",
+		"hud_gray": "HALL = TEADMATA",
 		"hud_flipped": "RAUAS: ÜMBER POORATUD, TEADMATA",
 		"hud_duel": "DUELL",
 		"hud_no_protect": "PETUD VÄLJAS: EDETABELI KAITSE PUUDUB",
@@ -1521,7 +1666,9 @@ const STRINGS := {
 		"graphics_desc": "3D RESOLUTSIOON, SILUMINE, TEKSTUURID, RETROFILTER, FPS.",
 		"gfx_hint": "KLÕPS = JÄRGMINE VÄÄRTUS - PAREM KLÕPS = EELMINE VÄÄRTUS",
 		"gfx_res": "3D RESOLUTSIOON",
-		"gfx_res_desc": "ORIGINAAL = 960X540. 150% / 200% = SUPERSAMPLING (NÕUDLIK).",
+		"gfx_res_desc": "ORIGINAAL = 960X540, NATIIVNE = SINU EKRAAN. KÕRGEM = NÕUDLIK.",
+		"gfx_ss": "SUPERSAMPLING",
+		"gfx_ss_desc": "KORRUTAB 3D RESOLUTSIOONI MOOTORI PIIRINI. NÕUDLIK.",
 		"gfx_upscale": "SKALEERIMINE",
 		"gfx_upscale_desc": "AINULT ALLPOOL NATIIVSET RESOLUTSIOONI. FSR 1.0 ON TERAVAM.",
 		"gfx_msaa": "MSAA",
@@ -1540,6 +1687,7 @@ const STRINGS := {
 		"back": "[ TAGASI ]",
 		"v_original": "ORIGINAAL",
 		"v_native": "NATIIVNE",
+		"v_max": "MAKS",
 		"v_custom": "KOHANDATUD",
 		"v_on": "SEES",
 		"v_off": "VÄLJAS",
@@ -1555,7 +1703,7 @@ const STRINGS := {
 		"unofficial": "НЕОФИЦИАЛЬНЫЙ ФАНАТСКИЙ МОД - НЕ ОТ РАЗРАБОТЧИКА ИГРЫ",
 		"credit": "АВТОР МОДА: RHEINWOLF - АВТОР ИГРЫ: MIKE KLUBNIKA",
 		"memory_aid": "ПОДСКАЗКА",
-		"memory_aid_desc": "ПОКАЗЫВАЕТ, СКОЛЬКО ОСТАЛОСЬ БОЕВЫХ И ХОЛОСТЫХ.\nТОЛЬКО ТО, ЧТО МОЖНО ЗАПОМНИТЬ САМОСТОЯТЕЛЬНО.",
+		"memory_aid_desc": "ПОКАЗЫВАЕТ, СКОЛЬКО ОСТАЛОСЬ БОЕВЫХ И ХОЛОСТЫХ.\nПАТРОНЫ, ПОКАЗАННЫЕ ТЕЛЕФОНОМ ИЛИ ЛУПОЙ, ОКРАШЕНЫ.\nТОЛЬКО ТО, ЧТО МОЖНО ЗАПОМНИТЬ САМОСТОЯТЕЛЬНО.",
 		"cheat": "РЕЖИМ ЧИТОВ",
 		"cheat_desc": "ДОПОЛНИТЕЛЬНО ВСЕГДА ПОКАЗЫВАЕТ ТОЧНЫЙ ПОРЯДОК.",
 		"duel": "РЕЖИМ ДУЭЛИ",
@@ -1580,6 +1728,7 @@ const STRINGS := {
 		"live": "БОЕВЫХ %d",
 		"blank": "ХОЛОСТЫХ %d",
 		"hud_yellow": "ЖЁЛТЫЙ = В СТВОЛЕ",
+		"hud_gray": "СЕРЫЙ = НЕИЗВЕСТНО",
 		"hud_flipped": "В СТВОЛЕ: ИНВЕРТИРОВАН, НЕИЗВЕСТНО",
 		"hud_duel": "ДУЭЛЬ",
 		"hud_no_protect": "ЧИТЫ ВЫКЛ.: НЕТ ЗАЩИТЫ ТАБЛИЦЫ",
@@ -1591,7 +1740,9 @@ const STRINGS := {
 		"graphics_desc": "3D-РАЗРЕШЕНИЕ, СГЛАЖИВАНИЕ, ТЕКСТУРЫ, РЕТРО-ФИЛЬТР, FPS.",
 		"gfx_hint": "КЛИК = СЛЕДУЮЩЕЕ ЗНАЧЕНИЕ - ПРАВЫЙ КЛИК = ПРЕДЫДУЩЕЕ",
 		"gfx_res": "3D-РАЗРЕШЕНИЕ",
-		"gfx_res_desc": "ОРИГИНАЛ = 960X540. 150% / 200% = СУПЕРСЭМПЛИНГ (ТЯЖЕЛО).",
+		"gfx_res_desc": "ОРИГИНАЛ = 960X540, РОДНОЕ = ВАШ ЭКРАН. ВЫШЕ = ТЯЖЕЛО.",
+		"gfx_ss": "СУПЕРСЭМПЛИНГ",
+		"gfx_ss_desc": "УМНОЖАЕТ 3D-РАЗРЕШЕНИЕ ДО ПРЕДЕЛА ДВИЖКА. ТЯЖЕЛО.",
 		"gfx_upscale": "МАСШТАБИРОВАНИЕ",
 		"gfx_upscale_desc": "ТОЛЬКО НИЖЕ РОДНОГО РАЗРЕШЕНИЯ. FSR 1.0 ЧЁТЧЕ.",
 		"gfx_msaa": "MSAA",
@@ -1610,6 +1761,7 @@ const STRINGS := {
 		"back": "[ НАЗАД ]",
 		"v_original": "ОРИГИНАЛ",
 		"v_native": "РОДНОЕ",
+		"v_max": "МАКС",
 		"v_custom": "СВОЁ",
 		"v_on": "ВКЛ",
 		"v_off": "ВЫКЛ",
@@ -1625,7 +1777,7 @@ const STRINGS := {
 		"unofficial": "MOD NO OFICIAL DE FANS - NO ES DEL DESARROLLADOR DEL JUEGO",
 		"credit": "MOD DE RHEINWOLF - JUEGO DE MIKE KLUBNIKA",
 		"memory_aid": "AYUDA DE MEMORIA",
-		"memory_aid_desc": "MUESTRA CUÁNTAS BALAS CARGADAS Y DE FOGUEO QUEDAN.\nSOLO LO QUE TAMBIÉN PODRÍAS RECORDAR TÚ.",
+		"memory_aid_desc": "MUESTRA CUÁNTAS BALAS CARGADAS Y DE FOGUEO QUEDAN.\nLAS BALAS VISTAS CON TELÉFONO O LUPA SALEN EN COLOR.\nSOLO LO QUE TAMBIÉN PODRÍAS RECORDAR TÚ.",
 		"cheat": "MODO TRAMPA",
 		"cheat_desc": "ADEMÁS MUESTRA SIEMPRE EL ORDEN EXACTO.",
 		"duel": "MODO DUELO",
@@ -1650,6 +1802,7 @@ const STRINGS := {
 		"live": "CARGADAS %d",
 		"blank": "DE FOGUEO %d",
 		"hud_yellow": "AMARILLO = EN LA RECÁMARA",
+		"hud_gray": "GRIS = DESCONOCIDA",
 		"hud_flipped": "EN LA RECÁMARA: INVERTIDA, DESCONOCIDA",
 		"hud_duel": "DUELO",
 		"hud_no_protect": "TRAMPAS DESACTIVADAS: FALTA LA PROTECCIÓN",
@@ -1661,7 +1814,9 @@ const STRINGS := {
 		"graphics_desc": "RESOLUCIÓN 3D, ANTIALIASING, TEXTURAS, FILTRO RETRO, FPS.",
 		"gfx_hint": "CLIC = SIGUIENTE VALOR - CLIC DERECHO = VALOR ANTERIOR",
 		"gfx_res": "RESOLUCIÓN 3D",
-		"gfx_res_desc": "ORIGINAL = 960X540. 150% / 200% = SUPERMUESTREO (EXIGENTE).",
+		"gfx_res_desc": "ORIGINAL = 960X540, NATIVA = TU PANTALLA. MÁS ALTA = EXIGENTE.",
+		"gfx_ss": "SUPERMUESTREO",
+		"gfx_ss_desc": "MULTIPLICA LA RESOLUCIÓN 3D HASTA EL LÍMITE DEL MOTOR. EXIGENTE.",
 		"gfx_upscale": "ESCALADO",
 		"gfx_upscale_desc": "SOLO BAJO LA RESOLUCIÓN NATIVA. FSR 1.0 ES MÁS NÍTIDO.",
 		"gfx_msaa": "MSAA",
@@ -1680,6 +1835,7 @@ const STRINGS := {
 		"back": "[ VOLVER ]",
 		"v_original": "ORIGINAL",
 		"v_native": "NATIVA",
+		"v_max": "MÁX",
 		"v_custom": "PERSONALIZADO",
 		"v_on": "SÍ",
 		"v_off": "NO",
@@ -1695,7 +1851,7 @@ const STRINGS := {
 		"unofficial": "MOD NO OFICIAL DE FANS - NO ES DEL DESARROLLADOR DEL JUEGO",
 		"credit": "MOD DE RHEINWOLF - JUEGO DE MIKE KLUBNIKA",
 		"memory_aid": "AYUDA DE MEMORIA",
-		"memory_aid_desc": "MUESTRA CUÁNTAS BALAS CARGADAS Y DE FOGUEO QUEDAN.\nSOLO LO QUE TAMBIÉN PODRÍAS RECORDAR TÚ.",
+		"memory_aid_desc": "MUESTRA CUÁNTAS BALAS CARGADAS Y DE FOGUEO QUEDAN.\nLAS BALAS VISTAS CON TELÉFONO O LUPA SALEN EN COLOR.\nSOLO LO QUE TAMBIÉN PODRÍAS RECORDAR TÚ.",
 		"cheat": "MODO TRAMPA",
 		"cheat_desc": "ADEMÁS MUESTRA SIEMPRE EL ORDEN EXACTO.",
 		"duel": "MODO DUELO",
@@ -1720,6 +1876,7 @@ const STRINGS := {
 		"live": "CARGADAS %d",
 		"blank": "DE FOGUEO %d",
 		"hud_yellow": "AMARILLO = EN LA RECÁMARA",
+		"hud_gray": "GRIS = DESCONOCIDA",
 		"hud_flipped": "EN LA RECÁMARA: INVERTIDA, DESCONOCIDA",
 		"hud_duel": "DUELO",
 		"hud_no_protect": "TRAMPAS DESACTIVADAS: FALTA LA PROTECCIÓN",
@@ -1731,7 +1888,9 @@ const STRINGS := {
 		"graphics_desc": "RESOLUCIÓN 3D, ANTIALIASING, TEXTURAS, FILTRO RETRO, FPS.",
 		"gfx_hint": "CLIC = SIGUIENTE VALOR - CLIC DERECHO = VALOR ANTERIOR",
 		"gfx_res": "RESOLUCIÓN 3D",
-		"gfx_res_desc": "ORIGINAL = 960X540. 150% / 200% = SUPERMUESTREO (EXIGENTE).",
+		"gfx_res_desc": "ORIGINAL = 960X540, NATIVA = TU PANTALLA. MÁS ALTA = EXIGENTE.",
+		"gfx_ss": "SUPERMUESTREO",
+		"gfx_ss_desc": "MULTIPLICA LA RESOLUCIÓN 3D HASTA EL LÍMITE DEL MOTOR. EXIGENTE.",
 		"gfx_upscale": "ESCALADO",
 		"gfx_upscale_desc": "SOLO BAJO LA RESOLUCIÓN NATIVA. FSR 1.0 ES MÁS NÍTIDO.",
 		"gfx_msaa": "MSAA",
@@ -1750,6 +1909,7 @@ const STRINGS := {
 		"back": "[ VOLVER ]",
 		"v_original": "ORIGINAL",
 		"v_native": "NATIVA",
+		"v_max": "MÁX",
 		"v_custom": "PERSONALIZADO",
 		"v_on": "SÍ",
 		"v_off": "NO",
@@ -1765,7 +1925,7 @@ const STRINGS := {
 		"unofficial": "MOD DE FAN NON OFFICIEL - PAS DU DÉVELOPPEUR DU JEU",
 		"credit": "MOD DE RHEINWOLF - JEU DE MIKE KLUBNIKA",
 		"memory_aid": "AIDE-MÉMOIRE",
-		"memory_aid_desc": "MONTRE COMBIEN DE CARTOUCHES RÉELLES ET INERTES IL RESTE.\nSEULEMENT CE QUE TU POURRAIS RETENIR TOI-MÊME.",
+		"memory_aid_desc": "MONTRE COMBIEN DE CARTOUCHES RÉELLES ET INERTES IL RESTE.\nLES CARTOUCHES VUES AU TÉLÉPHONE OU À LA LOUPE SONT EN COULEUR.\nSEULEMENT CE QUE TU POURRAIS RETENIR TOI-MÊME.",
 		"cheat": "MODE TRICHE",
 		"cheat_desc": "AFFICHE EN PLUS L'ORDRE EXACT, EN PERMANENCE.",
 		"duel": "MODE DUEL",
@@ -1790,6 +1950,7 @@ const STRINGS := {
 		"live": "RÉELLES %d",
 		"blank": "INERTES %d",
 		"hud_yellow": "JAUNE = DANS LA CHAMBRE",
+		"hud_gray": "GRIS = INCONNUE",
 		"hud_flipped": "CHAMBRE : INVERSÉE, INCONNUE",
 		"hud_duel": "DUEL",
 		"hud_no_protect": "TRICHES OFF : PAS DE PROTECTION DU CLASSEMENT",
@@ -1801,7 +1962,9 @@ const STRINGS := {
 		"graphics_desc": "RÉSOLUTION 3D, ANTICRÉNELAGE, TEXTURES, FILTRE RÉTRO, FPS.",
 		"gfx_hint": "CLIC = VALEUR SUIVANTE - CLIC DROIT = VALEUR PRÉCÉDENTE",
 		"gfx_res": "RÉSOLUTION 3D",
-		"gfx_res_desc": "ORIGINAL = 960X540. 150% / 200% = SURÉCHANTILLONNAGE (LOURD).",
+		"gfx_res_desc": "ORIGINAL = 960X540, NATIVE = TON ÉCRAN. PLUS HAUT = LOURD.",
+		"gfx_ss": "SURÉCHANTILLONNAGE",
+		"gfx_ss_desc": "MULTIPLIE LA RÉSOLUTION 3D JUSQU'À LA LIMITE DU MOTEUR. LOURD.",
 		"gfx_upscale": "MISE À L'ÉCHELLE",
 		"gfx_upscale_desc": "SEULEMENT SOUS LA RÉSOLUTION NATIVE. FSR 1.0 EST PLUS NET.",
 		"gfx_msaa": "MSAA",
@@ -1820,6 +1983,7 @@ const STRINGS := {
 		"back": "[ RETOUR ]",
 		"v_original": "ORIGINAL",
 		"v_native": "NATIVE",
+		"v_max": "MAX",
 		"v_custom": "PERSONNALISÉ",
 		"v_on": "OUI",
 		"v_off": "NON",
@@ -1835,7 +1999,7 @@ const STRINGS := {
 		"unofficial": "MOD NON UFFICIALE DI UN FAN - NON DELLO SVILUPPATORE DEL GIOCO",
 		"credit": "MOD DI RHEINWOLF - GIOCO DI MIKE KLUBNIKA",
 		"memory_aid": "PROMEMORIA",
-		"memory_aid_desc": "MOSTRA QUANTI COLPI VERI E A SALVE RESTANO.\nSOLO CIÒ CHE POTRESTI RICORDARE ANCHE TU.",
+		"memory_aid_desc": "MOSTRA QUANTI COLPI VERI E A SALVE RESTANO.\nI COLPI VISTI CON TELEFONO O LENTE SONO COLORATI.\nSOLO CIÒ CHE POTRESTI RICORDARE ANCHE TU.",
 		"cheat": "MODALITÀ TRUCCHI",
 		"cheat_desc": "MOSTRA ANCHE L'ORDINE ESATTO, SEMPRE.",
 		"duel": "MODALITÀ DUELLO",
@@ -1860,6 +2024,7 @@ const STRINGS := {
 		"live": "VERI %d",
 		"blank": "A SALVE %d",
 		"hud_yellow": "GIALLO = IN CANNA",
+		"hud_gray": "GRIGIO = SCONOSCIUTO",
 		"hud_flipped": "IN CANNA: INVERTITO, SCONOSCIUTO",
 		"hud_duel": "DUELLO",
 		"hud_no_protect": "TRUCCHI OFF: MANCA LA PROTEZIONE CLASSIFICA",
@@ -1871,7 +2036,9 @@ const STRINGS := {
 		"graphics_desc": "RISOLUZIONE 3D, ANTI-ALIASING, TEXTURE, FILTRO RETRÒ, FPS.",
 		"gfx_hint": "CLIC = VALORE SUCCESSIVO - CLIC DESTRO = VALORE PRECEDENTE",
 		"gfx_res": "RISOLUZIONE 3D",
-		"gfx_res_desc": "ORIGINALE = 960X540. 150% / 200% = SUPERSAMPLING (PESANTE).",
+		"gfx_res_desc": "ORIGINALE = 960X540, NATIVA = IL TUO SCHERMO. PIÙ ALTA = PESANTE.",
+		"gfx_ss": "SUPERSAMPLING",
+		"gfx_ss_desc": "MOLTIPLICA LA RISOLUZIONE 3D FINO AL LIMITE DEL MOTORE. PESANTE.",
 		"gfx_upscale": "UPSCALING",
 		"gfx_upscale_desc": "SOLO SOTTO LA RISOLUZIONE NATIVA. FSR 1.0 È PIÙ NITIDO.",
 		"gfx_msaa": "MSAA",
@@ -1890,6 +2057,7 @@ const STRINGS := {
 		"back": "[ INDIETRO ]",
 		"v_original": "ORIGINALE",
 		"v_native": "NATIVA",
+		"v_max": "MAX",
 		"v_custom": "PERSONALIZZATO",
 		"v_on": "SÌ",
 		"v_off": "NO",
@@ -1905,7 +2073,7 @@ const STRINGS := {
 		"unofficial": "非公式ファンMOD - ゲーム開発者によるものではありません",
 		"credit": "MOD制作：RHEINWOLF - ゲーム制作：MIKE KLUBNIKA",
 		"memory_aid": "記憶サポート",
-		"memory_aid_desc": "残りの実弾と空包の数を表示。\n自分でも覚えておける情報だけ。",
+		"memory_aid_desc": "残りの実弾と空包の数を表示。\n電話や虫眼鏡で見た弾は色付きで表示。\n自分でも覚えておける情報だけ。",
 		"cheat": "チートモード",
 		"cheat_desc": "さらに正確な順番を常に表示。",
 		"duel": "デュエルモード",
@@ -1930,6 +2098,7 @@ const STRINGS := {
 		"live": "実弾 %d",
 		"blank": "空包 %d",
 		"hud_yellow": "黄色 = 装填中",
+		"hud_gray": "灰色 = 不明",
 		"hud_flipped": "装填中：反転済み、不明",
 		"hud_duel": "デュエル",
 		"hud_no_protect": "チート停止：リーダーボード保護なし",
@@ -1941,7 +2110,9 @@ const STRINGS := {
 		"graphics_desc": "3D解像度、アンチエイリアス、テクスチャ、レトロフィルター、FPS。",
 		"gfx_hint": "クリック = 次の値 - 右クリック = 前の値",
 		"gfx_res": "3D解像度",
-		"gfx_res_desc": "オリジナル = 960X540。150% / 200% = スーパーサンプリング（高負荷）。",
+		"gfx_res_desc": "オリジナル = 960X540、ネイティブ = 画面と同じ。高いほど高負荷。",
+		"gfx_ss": "スーパーサンプリング",
+		"gfx_ss_desc": "3D解像度をエンジンの上限まで倍増。高負荷。",
 		"gfx_upscale": "アップスケール",
 		"gfx_upscale_desc": "ネイティブ解像度未満のときのみ。FSR 1.0の方がシャープ。",
 		"gfx_msaa": "MSAA",
@@ -1960,6 +2131,7 @@ const STRINGS := {
 		"back": "[ 戻る ]",
 		"v_original": "オリジナル",
 		"v_native": "ネイティブ",
+		"v_max": "最大",
 		"v_custom": "カスタム",
 		"v_on": "オン",
 		"v_off": "オフ",
@@ -1975,7 +2147,7 @@ const STRINGS := {
 		"unofficial": "비공식 팬 모드 - 게임 개발자가 만든 것이 아님",
 		"credit": "모드 제작: RHEINWOLF - 게임 제작: MIKE KLUBNIKA",
 		"memory_aid": "기억 보조",
-		"memory_aid_desc": "남은 실탄과 공포탄 수를 보여 줌.\n스스로도 기억할 수 있는 정보만.",
+		"memory_aid_desc": "남은 실탄과 공포탄 수를 보여 줌.\n전화기나 돋보기로 본 탄은 색으로 표시.\n스스로도 기억할 수 있는 정보만.",
 		"cheat": "치트 모드",
 		"cheat_desc": "정확한 순서를 항상 추가로 보여 줌.",
 		"duel": "결투 모드",
@@ -2000,6 +2172,7 @@ const STRINGS := {
 		"live": "실탄 %d",
 		"blank": "공포탄 %d",
 		"hud_yellow": "노란색 = 약실 안",
+		"hud_gray": "회색 = 알 수 없음",
 		"hud_flipped": "약실: 뒤집힘, 알 수 없음",
 		"hud_duel": "결투",
 		"hud_no_protect": "치트 꺼짐: 리더보드 보호 없음",
@@ -2011,7 +2184,9 @@ const STRINGS := {
 		"graphics_desc": "3D 해상도, 안티에일리어싱, 텍스처, 레트로 필터, FPS.",
 		"gfx_hint": "클릭 = 다음 값 - 우클릭 = 이전 값",
 		"gfx_res": "3D 해상도",
-		"gfx_res_desc": "원본 = 960X540. 150% / 200% = 슈퍼샘플링 (부하 큼).",
+		"gfx_res_desc": "원본 = 960X540, 네이티브 = 화면 해상도. 높을수록 부하 큼.",
+		"gfx_ss": "슈퍼샘플링",
+		"gfx_ss_desc": "3D 해상도를 엔진 한계까지 배로 높임. 부하 큼.",
 		"gfx_upscale": "업스케일링",
 		"gfx_upscale_desc": "네이티브 해상도보다 낮을 때만. FSR 1.0이 더 선명함.",
 		"gfx_msaa": "MSAA",
@@ -2030,6 +2205,7 @@ const STRINGS := {
 		"back": "[ 뒤로 ]",
 		"v_original": "원본",
 		"v_native": "네이티브",
+		"v_max": "최대",
 		"v_custom": "사용자 지정",
 		"v_on": "켬",
 		"v_off": "끔",
@@ -2045,7 +2221,7 @@ const STRINGS := {
 		"unofficial": "NIEOFICJALNY MOD FANA - NIE OD TWÓRCY GRY",
 		"credit": "AUTOR MODA: RHEINWOLF - AUTOR GRY: MIKE KLUBNIKA",
 		"memory_aid": "PODPOWIEDŹ",
-		"memory_aid_desc": "POKAZUJE, ILE OSTRYCH I ŚLEPYCH NABOJÓW ZOSTAŁO.\nTYLKO TO, CO MOŻNA ZAPAMIĘTAĆ SAMODZIELNIE.",
+		"memory_aid_desc": "POKAZUJE, ILE OSTRYCH I ŚLEPYCH NABOJÓW ZOSTAŁO.\nNABOJE POKAZANE PRZEZ TELEFON LUB LUPĘ SĄ KOLOROWE.\nTYLKO TO, CO MOŻNA ZAPAMIĘTAĆ SAMODZIELNIE.",
 		"cheat": "TRYB OSZUSTWA",
 		"cheat_desc": "DODATKOWO ZAWSZE POKAZUJE DOKŁADNĄ KOLEJNOŚĆ.",
 		"duel": "TRYB POJEDYNKU",
@@ -2070,6 +2246,7 @@ const STRINGS := {
 		"live": "OSTRE %d",
 		"blank": "ŚLEPE %d",
 		"hud_yellow": "ŻÓŁTY = W KOMORZE",
+		"hud_gray": "SZARY = NIEZNANY",
 		"hud_flipped": "W KOMORZE: ODWRÓCONY, NIEZNANY",
 		"hud_duel": "POJEDYNEK",
 		"hud_no_protect": "OSZUSTWA WYŁ.: BRAK OCHRONY RANKINGU",
@@ -2081,7 +2258,9 @@ const STRINGS := {
 		"graphics_desc": "ROZDZIELCZOŚĆ 3D, WYGŁADZANIE, TEKSTURY, FILTR RETRO, FPS.",
 		"gfx_hint": "KLIK = NASTĘPNA WARTOŚĆ - PRAWY KLIK = POPRZEDNIA WARTOŚĆ",
 		"gfx_res": "ROZDZIELCZOŚĆ 3D",
-		"gfx_res_desc": "ORYGINAŁ = 960X540. 150% / 200% = SUPERSAMPLING (WYMAGAJĄCE).",
+		"gfx_res_desc": "ORYGINAŁ = 960X540, NATYWNA = TWÓJ EKRAN. WYŻEJ = WYMAGAJĄCE.",
+		"gfx_ss": "SUPERSAMPLING",
+		"gfx_ss_desc": "MNOŻY ROZDZIELCZOŚĆ 3D DO LIMITU SILNIKA. WYMAGAJĄCE.",
 		"gfx_upscale": "SKALOWANIE",
 		"gfx_upscale_desc": "TYLKO PONIŻEJ ROZDZIELCZOŚCI NATYWNEJ.\nFSR 1.0 JEST OSTRZEJSZE.",
 		"gfx_msaa": "MSAA",
@@ -2100,6 +2279,7 @@ const STRINGS := {
 		"back": "[ WSTECZ ]",
 		"v_original": "ORYGINAŁ",
 		"v_native": "NATYWNA",
+		"v_max": "MAKS",
 		"v_custom": "WŁASNE",
 		"v_on": "WŁ.",
 		"v_off": "WYŁ.",
@@ -2115,7 +2295,7 @@ const STRINGS := {
 		"unofficial": "MOD NÃO OFICIAL DE FÃ - NÃO É DO PROGRAMADOR DO JOGO",
 		"credit": "MOD DE RHEINWOLF - JOGO DE MIKE KLUBNIKA",
 		"memory_aid": "AJUDA DE MEMÓRIA",
-		"memory_aid_desc": "MOSTRA QUANTAS MUNIÇÕES REAIS E SEM BALA RESTAM.\nSÓ O QUE TAMBÉM CONSEGUIRIAS MEMORIZAR.",
+		"memory_aid_desc": "MOSTRA QUANTAS MUNIÇÕES REAIS E SEM BALA RESTAM.\nAS MUNIÇÕES VISTAS COM TELEFONE OU LUPA FICAM A CORES.\nSÓ O QUE TAMBÉM CONSEGUIRIAS MEMORIZAR.",
 		"cheat": "MODO TRAPAÇA",
 		"cheat_desc": "MOSTRA TAMBÉM A ORDEM EXATA, O TEMPO TODO.",
 		"duel": "MODO DUELO",
@@ -2140,6 +2320,7 @@ const STRINGS := {
 		"live": "REAIS %d",
 		"blank": "SEM BALA %d",
 		"hud_yellow": "AMARELO = NA CÂMARA",
+		"hud_gray": "CINZENTO = DESCONHECIDA",
 		"hud_flipped": "NA CÂMARA: INVERTIDA, DESCONHECIDA",
 		"hud_duel": "DUELO",
 		"hud_no_protect": "TRAPAÇAS DESLIGADAS: FALTA A PROTEÇÃO",
@@ -2151,7 +2332,9 @@ const STRINGS := {
 		"graphics_desc": "RESOLUÇÃO 3D, ANTIALIASING, TEXTURAS, FILTRO RETRÔ, FPS.",
 		"gfx_hint": "CLIQUE = PRÓXIMO VALOR - CLIQUE DIREITO = VALOR ANTERIOR",
 		"gfx_res": "RESOLUÇÃO 3D",
-		"gfx_res_desc": "ORIGINAL = 960X540. 150% / 200% = SUPERAMOSTRAGEM (PESADO).",
+		"gfx_res_desc": "ORIGINAL = 960X540, NATIVA = O TEU ECRÃ. MAIS ALTA = PESADO.",
+		"gfx_ss": "SUPERAMOSTRAGEM",
+		"gfx_ss_desc": "MULTIPLICA A RESOLUÇÃO 3D ATÉ AO LIMITE DO MOTOR. PESADO.",
 		"gfx_upscale": "UPSCALING",
 		"gfx_upscale_desc": "SÓ ABAIXO DA RESOLUÇÃO NATIVA. FSR 1.0 É MAIS NÍTIDO.",
 		"gfx_msaa": "MSAA",
@@ -2170,6 +2353,7 @@ const STRINGS := {
 		"back": "[ VOLTAR ]",
 		"v_original": "ORIGINAL",
 		"v_native": "NATIVA",
+		"v_max": "MÁX",
 		"v_custom": "PERSONALIZADO",
 		"v_on": "LIGADO",
 		"v_off": "DESLIGADO",
@@ -2185,7 +2369,7 @@ const STRINGS := {
 		"unofficial": "INOFFIZIELLE FAN-MOD - NICHT VOM ENTWICKLER DES SPIELS",
 		"credit": "MOD VON RHEINWOLF - SPIEL VON MIKE KLUBNIKA",
 		"memory_aid": "MERKHILFE",
-		"memory_aid_desc": "ZEIGT, WIE VIELE SCHARFE UND LEERE NOCH ÜBRIG SIND.\nNUR DAS, WAS DU DIR AUCH SELBST MERKEN KÖNNTEST.",
+		"memory_aid_desc": "ZEIGT, WIE VIELE SCHARFE UND LEERE NOCH ÜBRIG SIND.\nVON TELEFON ODER LUPE GEZEIGTE PATRONEN SIND FARBIG.\nNUR DAS, WAS DU DIR AUCH SELBST MERKEN KÖNNTEST.",
 		"cheat": "CHEAT-MODUS",
 		"cheat_desc": "ZEIGT ZUSÄTZLICH DAUERHAFT DIE GENAUE REIHENFOLGE.",
 		"duel": "DUELL-MODUS",
@@ -2210,6 +2394,7 @@ const STRINGS := {
 		"live": "%d SCHARF",
 		"blank": "%d LEER",
 		"hud_yellow": "GELB = LIEGT IM LAUF",
+		"hud_gray": "GRAU = UNBEKANNT",
 		"hud_flipped": "IM LAUF: UMGEDREHT, UNBEKANNT",
 		"hud_duel": "DUELL",
 		"hud_no_protect": "CHEATS AUS: LEADERBOARD-SCHUTZ FEHLT",
@@ -2221,7 +2406,9 @@ const STRINGS := {
 		"graphics_desc": "3D-AUFLÖSUNG, KANTENGLÄTTUNG, TEXTUREN, RETRO-FILTER, FPS.",
 		"gfx_hint": "KLICK = NÄCHSTER WERT - RECHTSKLICK = VORHERIGER WERT",
 		"gfx_res": "3D-AUFLÖSUNG",
-		"gfx_res_desc": "ORIGINAL = 960X540. 150% / 200% = SUPERSAMPLING (FORDERND).",
+		"gfx_res_desc": "ORIGINAL = 960X540, NATIV = DEIN BILDSCHIRM. HÖHER = FORDERND.",
+		"gfx_ss": "SUPERSAMPLING",
+		"gfx_ss_desc": "VERVIELFACHT DIE 3D-AUFLÖSUNG BIS ZUM ENGINE-LIMIT. FORDERND.",
 		"gfx_upscale": "HOCHSKALIEREN",
 		"gfx_upscale_desc": "NUR UNTER NATIVER AUFLÖSUNG. FSR 1.0 IST SCHÄRFER.",
 		"gfx_msaa": "MSAA",
@@ -2240,6 +2427,7 @@ const STRINGS := {
 		"back": "[ ZURÜCK ]",
 		"v_original": "ORIGINAL",
 		"v_native": "NATIV",
+		"v_max": "MAX",
 		"v_custom": "ANGEPASST",
 		"v_on": "AN",
 		"v_off": "AUS",
@@ -2255,7 +2443,7 @@ const STRINGS := {
 		"unofficial": "RESMİ OLMAYAN HAYRAN MODU - OYUNUN GELİŞTİRİCİSİNDEN DEĞİL",
 		"credit": "MODU YAPAN: RHEINWOLF - OYUNU YAPAN: MIKE KLUBNIKA",
 		"memory_aid": "HAFIZA YARDIMI",
-		"memory_aid_desc": "KAÇ GERÇEK FİŞEK VE KURUSIKI KALDIĞINI GÖSTERİR.\nSADECE KENDİN DE AKLINDA TUTABİLECEĞİN BİLGİ.",
+		"memory_aid_desc": "KAÇ GERÇEK FİŞEK VE KURUSIKI KALDIĞINI GÖSTERİR.\nTELEFON VEYA BÜYÜTEÇLE GÖRÜLEN FİŞEKLER RENKLİ.\nSADECE KENDİN DE AKLINDA TUTABİLECEĞİN BİLGİ.",
 		"cheat": "HİLE MODU",
 		"cheat_desc": "EK OLARAK TAM SIRAYI SÜREKLİ GÖSTERİR.",
 		"duel": "DÜELLO MODU",
@@ -2280,6 +2468,7 @@ const STRINGS := {
 		"live": "GERÇEK %d",
 		"blank": "KURUSIKI %d",
 		"hud_yellow": "SARI = NAMLUDA",
+		"hud_gray": "GRİ = BİLİNMİYOR",
 		"hud_flipped": "NAMLUDA: TERS ÇEVRİLDİ, BİLİNMİYOR",
 		"hud_duel": "DÜELLO",
 		"hud_no_protect": "HİLELER KAPALI: SKOR KORUMASI YOK",
@@ -2291,7 +2480,9 @@ const STRINGS := {
 		"graphics_desc": "3D ÇÖZÜNÜRLÜK, KENAR YUMUŞATMA, DOKULAR, RETRO FİLTRE, FPS.",
 		"gfx_hint": "TIKLA = SONRAKİ DEĞER - SAĞ TIK = ÖNCEKİ DEĞER",
 		"gfx_res": "3D ÇÖZÜNÜRLÜK",
-		"gfx_res_desc": "ORİJİNAL = 960X540. 150% / 200% = SÜPER ÖRNEKLEME (AĞIR).",
+		"gfx_res_desc": "ORİJİNAL = 960X540, YEREL = EKRANIN. DAHA YÜKSEK = AĞIR.",
+		"gfx_ss": "SÜPER ÖRNEKLEME",
+		"gfx_ss_desc": "3D ÇÖZÜNÜRLÜĞÜ MOTOR SINIRINA KADAR KATLAR. AĞIR.",
 		"gfx_upscale": "ÖLÇEKLEME",
 		"gfx_upscale_desc": "YALNIZCA YEREL ÇÖZÜNÜRLÜĞÜN ALTINDA. FSR 1.0 DAHA NET.",
 		"gfx_msaa": "MSAA",
@@ -2310,6 +2501,7 @@ const STRINGS := {
 		"back": "[ GERİ ]",
 		"v_original": "ORİJİNAL",
 		"v_native": "YEREL",
+		"v_max": "MAKS",
 		"v_custom": "ÖZEL",
 		"v_on": "AÇIK",
 		"v_off": "KAPALI",
@@ -2325,7 +2517,7 @@ const STRINGS := {
 		"unofficial": "НЕОФІЦІЙНИЙ ФАНАТСЬКИЙ МОД - НЕ ВІД РОЗРОБНИКА ГРИ",
 		"credit": "АВТОР МОДУ: RHEINWOLF - АВТОР ГРИ: MIKE KLUBNIKA",
 		"memory_aid": "ПІДКАЗКА",
-		"memory_aid_desc": "ПОКАЗУЄ, СКІЛЬКИ ЛИШИЛОСЯ БОЙОВИХ І ХОЛОСТИХ.\nЛИШЕ ТЕ, ЩО МОЖНА ЗАПАМ'ЯТАТИ САМОСТІЙНО.",
+		"memory_aid_desc": "ПОКАЗУЄ, СКІЛЬКИ ЛИШИЛОСЯ БОЙОВИХ І ХОЛОСТИХ.\nНАБОЇ, ПОКАЗАНІ ТЕЛЕФОНОМ АБО ЛУПОЮ, КОЛЬОРОВІ.\nЛИШЕ ТЕ, ЩО МОЖНА ЗАПАМ'ЯТАТИ САМОСТІЙНО.",
 		"cheat": "РЕЖИМ ЧИТІВ",
 		"cheat_desc": "ДОДАТКОВО ЗАВЖДИ ПОКАЗУЄ ТОЧНИЙ ПОРЯДОК.",
 		"duel": "РЕЖИМ ДУЕЛІ",
@@ -2350,6 +2542,7 @@ const STRINGS := {
 		"live": "БОЙОВИХ %d",
 		"blank": "ХОЛОСТИХ %d",
 		"hud_yellow": "ЖОВТИЙ = У СТВОЛІ",
+		"hud_gray": "СІРИЙ = НЕВІДОМО",
 		"hud_flipped": "У СТВОЛІ: ІНВЕРТОВАНО, НЕВІДОМО",
 		"hud_duel": "ДУЕЛЬ",
 		"hud_no_protect": "ЧИТИ ВИМК.: НЕМАЄ ЗАХИСТУ ТАБЛИЦІ",
@@ -2361,7 +2554,9 @@ const STRINGS := {
 		"graphics_desc": "3D-РОЗДІЛЬНІСТЬ, ЗГЛАДЖУВАННЯ, ТЕКСТУРИ, РЕТРО-ФІЛЬТР, FPS.",
 		"gfx_hint": "КЛІК = НАСТУПНЕ ЗНАЧЕННЯ - ПРАВИЙ КЛІК = ПОПЕРЕДНЄ",
 		"gfx_res": "3D-РОЗДІЛЬНІСТЬ",
-		"gfx_res_desc": "ОРИГІНАЛ = 960X540. 150% / 200% = СУПЕРСЕМПЛІНГ (ВИМОГЛИВО).",
+		"gfx_res_desc": "ОРИГІНАЛ = 960X540, РІДНА = ВАШ ЕКРАН. ВИЩЕ = ВИМОГЛИВО.",
+		"gfx_ss": "СУПЕРСЕМПЛІНГ",
+		"gfx_ss_desc": "МНОЖИТЬ 3D-РОЗДІЛЬНІСТЬ ДО МЕЖІ РУШІЯ. ВИМОГЛИВО.",
 		"gfx_upscale": "МАСШТАБУВАННЯ",
 		"gfx_upscale_desc": "ЛИШЕ НИЖЧЕ РІДНОЇ РОЗДІЛЬНОСТІ. FSR 1.0 ЧІТКІШЕ.",
 		"gfx_msaa": "MSAA",
@@ -2380,6 +2575,7 @@ const STRINGS := {
 		"back": "[ НАЗАД ]",
 		"v_original": "ОРИГІНАЛ",
 		"v_native": "РІДНА",
+		"v_max": "МАКС",
 		"v_custom": "СВОЄ",
 		"v_on": "УВІМК",
 		"v_off": "ВИМК",
@@ -2395,7 +2591,7 @@ const STRINGS := {
 		"unofficial": "非官方粉丝模组 - 并非游戏开发者制作",
 		"credit": "模组作者：RHEINWOLF - 游戏作者：MIKE KLUBNIKA",
 		"memory_aid": "记忆辅助",
-		"memory_aid_desc": "显示剩余的实弹和空包弹数量。\n只显示你自己也能记住的信息。",
+		"memory_aid_desc": "显示剩余的实弹和空包弹数量。\n用电话或放大镜看到的子弹会显示颜色。\n只显示你自己也能记住的信息。",
 		"cheat": "作弊模式",
 		"cheat_desc": "额外始终显示确切的顺序。",
 		"duel": "决斗模式",
@@ -2420,6 +2616,7 @@ const STRINGS := {
 		"live": "实弹 %d",
 		"blank": "空包弹 %d",
 		"hud_yellow": "黄色 = 在膛内",
+		"hud_gray": "灰色 = 未知",
 		"hud_flipped": "膛内：已反转，未知",
 		"hud_duel": "决斗",
 		"hud_no_protect": "作弊已关闭：缺少排行榜保护",
@@ -2431,7 +2628,9 @@ const STRINGS := {
 		"graphics_desc": "3D分辨率、抗锯齿、纹理、复古滤镜、FPS。",
 		"gfx_hint": "点击 = 下一个值 - 右键 = 上一个值",
 		"gfx_res": "3D分辨率",
-		"gfx_res_desc": "原版 = 960X540。150% / 200% = 超采样（负担很重）。",
+		"gfx_res_desc": "原版 = 960X540，原生 = 你的屏幕。越高负担越重。",
+		"gfx_ss": "超采样",
+		"gfx_ss_desc": "将3D分辨率倍增，直到引擎上限。负担很重。",
 		"gfx_upscale": "放大方式",
 		"gfx_upscale_desc": "仅在低于原生分辨率时生效。FSR 1.0 更清晰。",
 		"gfx_msaa": "MSAA",
@@ -2450,6 +2649,7 @@ const STRINGS := {
 		"back": "[ 返回 ]",
 		"v_original": "原版",
 		"v_native": "原生",
+		"v_max": "最大",
 		"v_custom": "自定义",
 		"v_on": "开",
 		"v_off": "关",
@@ -2465,7 +2665,7 @@ const STRINGS := {
 		"unofficial": "非官方粉絲模組 - 並非遊戲開發者製作",
 		"credit": "模組作者：RHEINWOLF - 遊戲作者：MIKE KLUBNIKA",
 		"memory_aid": "記憶輔助",
-		"memory_aid_desc": "顯示剩餘的實彈和空包彈數量。\n只顯示你自己也能記住的資訊。",
+		"memory_aid_desc": "顯示剩餘的實彈和空包彈數量。\n用電話或放大鏡看到的子彈會顯示顏色。\n只顯示你自己也能記住的資訊。",
 		"cheat": "作弊模式",
 		"cheat_desc": "額外始終顯示確切的次序。",
 		"duel": "決鬥模式",
@@ -2490,6 +2690,7 @@ const STRINGS := {
 		"live": "實彈 %d",
 		"blank": "空包彈 %d",
 		"hud_yellow": "黃色 = 在膛內",
+		"hud_gray": "灰色 = 未知",
 		"hud_flipped": "膛內：已反轉，未知",
 		"hud_duel": "決鬥",
 		"hud_no_protect": "作弊已關閉：缺少排行榜保護",
@@ -2501,7 +2702,9 @@ const STRINGS := {
 		"graphics_desc": "3D解析度、反鋸齒、材質、復古濾鏡、FPS。",
 		"gfx_hint": "點擊 = 下一個值 - 右鍵 = 上一個值",
 		"gfx_res": "3D解析度",
-		"gfx_res_desc": "原版 = 960X540。150% / 200% = 超取樣（負擔很重）。",
+		"gfx_res_desc": "原版 = 960X540，原生 = 你的螢幕。越高負擔越重。",
+		"gfx_ss": "超取樣",
+		"gfx_ss_desc": "將3D解析度倍增，直到引擎上限。負擔很重。",
 		"gfx_upscale": "放大方式",
 		"gfx_upscale_desc": "僅在低於原生解析度時生效。FSR 1.0 更清晰。",
 		"gfx_msaa": "MSAA",
@@ -2520,6 +2723,7 @@ const STRINGS := {
 		"back": "[ 返回 ]",
 		"v_original": "原版",
 		"v_native": "原生",
+		"v_max": "最大",
 		"v_custom": "自訂",
 		"v_on": "開",
 		"v_off": "關",

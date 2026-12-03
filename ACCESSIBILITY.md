@@ -7,6 +7,12 @@ what its known limits are and how to report a barrier.
 
 - **Text, not only color:** the memory aid shows the numbers as text ("3 LIVE", "2 BLANK"), and the
   leaderboard status is written out ("LEADERBOARD: YES / NO"), not only shown as a color.
+- **Shape, not only color:** in the shell row, a shell you have not seen is a hollow gray outline, a shell
+  you know is a filled block with a brass base. So known and unknown shells differ by shape too.
+- **Colorblind setting:** if the game's own colorblind option is on, the shells use the game's colorblind
+  colors (white = live, dark gray = blank).
+- **Calm display:** the numbers and the shell row stay on screen for the whole match, also between two
+  loads ("0 LIVE 0 BLANK"), instead of appearing and disappearing.
 - **Large display:** the "Large display" option doubles the size of the display in the top left.
 - **Graphics page:** the game's retro filter (its color reduction) can be turned off for smooth color
   gradients, and any 3D resolution other than *Original* also draws texts and menus at window
@@ -31,8 +37,9 @@ what its known limits are and how to report a barrier.
 - **Small pixel font.** The mod uses the game's pixel font, laid out for the game's 960×540 resolution.
   The menu itself cannot be made bigger, only the display in the top left (with "Large display"). A
   higher 3D resolution on the graphics page makes the font sharper, but not larger.
-- **Colors in cheat mode.** The shell order in cheat mode is shown as red (live) and blue (blank) blocks,
-  with a yellow mark under the shell in the chamber. This part has no text alternative yet.
+- **Colors in the shell row.** Known shells (all of them in cheat mode, otherwise the ones you saw with
+  the burner phone or magnifier) are shown as red (live) and blue (blank) blocks, with a yellow mark
+  under the shell in the chamber. The row has no text alternative yet; the numbers above it do.
 - **No screen reader support.** The game itself does not expose its interface to screen readers, and
   the mod cannot either.
 

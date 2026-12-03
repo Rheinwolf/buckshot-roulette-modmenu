@@ -12,7 +12,7 @@ body:
     attributes:
       label: Mod version
       description: Shown in the top right of the mod menu.
-      placeholder: v1.1.0
+      placeholder: v1.2.0
     validations:
       required: true
   - type: input
@@ -62,7 +62,7 @@ body:
     attributes:
       label: Graphics settings (optional)
       description: If the problem is about graphics or performance, which values did you set on the graphics page?
-      placeholder: "3D resolution: native, MSAA: 4x, texture filter: anisotropic 16x, retro filter: off"
+      placeholder: "3D resolution: native, supersampling: off, MSAA: 4x, texture filter: anisotropic 16x, retro filter: off"
     validations:
       required: false
   - type: textarea

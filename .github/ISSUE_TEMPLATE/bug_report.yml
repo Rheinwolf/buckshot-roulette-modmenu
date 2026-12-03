@@ -12,7 +12,7 @@ body:
     attributes:
       label: Mod version
       description: Shown in the top right of the mod menu.
-      placeholder: v1.0.1
+      placeholder: v1.0.2
     validations:
       required: true
   - type: input
@@ -80,5 +80,5 @@ body:
           required: true
         - label: I'm playing the Steam version of the game on Windows.
           required: false
-        - label: The problem goes away when I uninstall the mod (`uninstall.bat`).
+        - label: The problem goes away when I uninstall the mod with uninstall.bat.
           required: false

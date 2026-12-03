@@ -24,13 +24,43 @@ a short intro plays:
 | **Cheat mode** | off | Also shows the exact order of the shells, all the time. The shell in the chamber is marked yellow. | blocked |
 | **Duel mode** | off | The dealer knows every shell too. Cards on the table on both sides. | blocked |
 | **Large display** | off | Doubles the size of the display in the top left. | no effect |
-| **Sharp graphics** | off | *Experimental:* renders the game at your full monitor resolution instead of 960×540. Changes the look. | no effect |
+| **Graphics** | original | Opens the graphics page: 3D resolution up to 4K and beyond, MSAA, FXAA, TAA, texture filters up to 16x anisotropic, the retro filter and an FPS display. See [Graphics](#graphics). | no effect |
 
 While you play, the top left always shows whether the current run would still count for the leaderboard:
 
 ![Display in the top left](docs/hud.png)
 
 *Left: memory aid only. Right: with cheat mode and duel mode.*
+
+## Graphics
+
+The **Graphics** row opens a page of its own. **Click** a setting to switch to the next value and
+**right-click** to go back to the previous one. Every setting starts at the game's original look, and
+**[ RESET ]** brings all of it back at any time.
+
+![Graphics page](docs/graphics.png)
+
+*Example values.*
+
+| Setting | Values | What it does |
+|---|---|---|
+| **3D resolution** | **Original**, 720p, 1080p, Native, 150 %, 200 % | The resolution the 3D scene is rendered at. *Original* is the game's 960×540. *Native* is your window size. 150 % and 200 % render above it and scale down (supersampling, very demanding). On a 1080p monitor, 200 % renders the 3D scene in 4K. As soon as this is not *Original*, texts and menus are drawn sharp at window resolution too. |
+| **Upscaling** | **Bilinear**, FSR 1.0 | How the 3D picture is scaled up when it is smaller than the window (for example 720p on a 1440p monitor). FSR 1.0 is sharper. No effect at native resolution or above. |
+| **MSAA** | **Off**, 2x, 4x, 8x | Smooths the edges of 3D objects. Costs a lot of performance. |
+| **FXAA** | **Off**, On | Smooths edges as a post effect. Barely costs anything, the picture gets a little softer. |
+| **TAA** | **Off**, On | Smooths edges and flickering over several frames. Can smear in motion. |
+| **Texture filter** | **Original**, Bilinear, Trilinear, Anisotropic 2x, 4x, 8x, 16x | *Original* keeps the game's mix of pixel-sharp and smooth textures. The other values apply one filter to all 3D textures. Anisotropic filtering keeps textures sharp at flat angles, for example the table. Takes effect immediately, no restart. |
+| **Retro filter** | **On**, Off | The game's own color reduction. It is on by default, like in the original. Turn it off for smooth color gradients. |
+| **FPS display** | **Off**, On | Shows the frame rate and the current 3D resolution in the top right. |
+
+**Bold** = the game's original look and the default.
+
+- The settings are saved and applied again at the next start.
+- They only change how the game is drawn on your own screen. They never affect the leaderboard.
+- **Performance:** the game is already demanding in some rooms. On weak or integrated graphics, *Native*
+  or more can cut the frame rate in half. If it stutters, try 720p or 1080p with FSR 1.0 and FXAA.
+- The game runs on Godot 4.1, which limits the 3D resolution to 200 % (four times the pixels) and has no
+  SMAA. For even smoother edges, combine 200 % with MSAA, FXAA or TAA.
 
 ## Languages
 
@@ -85,6 +115,8 @@ If an `override.cfg` already exists, add the `[autoload]` entry to it.
   whole text, the next one opens the menu.
 - Click an option to toggle it. To turn on cheat mode or duel mode in the middle of a clean run, you have
   to click a second time within 4 seconds, so you don't lock yourself out of the leaderboard by accident.
+- On the graphics page, a click switches to the next value and a right-click to the previous one.
+  **[ BACK ]** returns to the main page.
 - While the menu is open, the game receives no input.
 - Settings are saved to `%APPDATA%\Godot\app_userdata\Buckshot Roulette\buckshot_modmenu.cfg`.
 
@@ -100,7 +132,8 @@ If an `override.cfg` already exists, add the `[autoload]` entry to it.
   A new run starts clean.
 - If the upload cannot be blocked safely (for example after a game update), cheat mode and duel mode have
   no effect in Double or Nothing. So the mod never uploads a cheated score.
-- In **multiplayer** the mod is completely off.
+- In **multiplayer** the menu and all gameplay features are off. Only the graphics settings you chose
+  stay active, because they just change how the game is drawn on your own screen.
 
 Whether the memory aid counts as fair on a leaderboard is ultimately up to the developer and the community.
 The mod only shows information the game announces itself.
@@ -119,12 +152,14 @@ and through its `[autoload]` section the game loads the mod script as well. This
 - **No game file is changed:** no patching of the exe, no unpacking of the game archive, no DLL,
   no memory hacking.
 - At runtime, the mod reads the state of the running match, just like the game's own scripts do.
+- The graphics page uses Godot's own render settings (render scale, anti-aliasing, texture filters) and
+  shows or hides the game's own color reduction filter. It does not touch the game's settings file.
 - For its display it uses the pixel font that comes with the installed game. The font is not included here.
 
 ## Compatibility
 
 - Tested with **Buckshot Roulette V2.2.0 (Steam)** on Windows.
-- Single-player only.
+- Menu and gameplay features: single-player only. The graphics settings also apply in multiplayer.
 - Game updates can break the mod. If that happens, just run `uninstall.bat` or wait for an update.
 
 ## Help and community

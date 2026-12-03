@@ -14,12 +14,15 @@ extends CanvasLayer
 ##   CHEAT MODE      Default: off. Also shows the exact shell order, all the time.
 ##   DUEL MODE       Default: off. The dealer knows every shell too.
 ##   LARGE DISPLAY   Doubles the size of the display in the top left.
-##   SHARP GRAPHICS  Experimental: 3D at full monitor resolution instead of 960x540.
+##   GRAPHICS        Own page: 3D resolution (up to 200% supersampling), FSR 1.0 upscaling,
+##                   MSAA, FXAA, TAA, texture filter (up to 16x anisotropic), the game's
+##                   retro color filter, FPS display. Default: everything like the original.
 ##
 ## Leaderboard: the game only uploads scores in Double or Nothing. If cheat or duel mode was
 ## on at any point during a run, the mod blocks the upload for that run. If the upload cannot
-## be blocked safely, cheat and duel mode have no effect in Double or Nothing. In multiplayer
-## the mod is completely off.
+## be blocked safely, cheat and duel mode have no effect in Double or Nothing. The graphics
+## settings never affect the leaderboard. In multiplayer the menu and all gameplay features
+## are off; only the graphics settings stay active (they only change your own screen).
 ##
 ## Language: follows the game's own language setting automatically (all 16 game languages,
 ## also when it is changed while the game is running). Log output stays in English.
@@ -27,7 +30,7 @@ extends CanvasLayer
 ## Settings: user://buckshot_modmenu.cfg
 
 const MENU_KEY := KEY_F1
-const VERSION := "1.0.5"
+const VERSION := "1.1.0"
 const SETTINGS_PATH := "user://buckshot_modmenu.cfg"
 const TAG := "[ModMenu] "
 const FONT_PATH := "res://fonts/fake receipt.otf"   # the game's own pixel font
@@ -47,12 +50,40 @@ const COL_DIM := Color(0.52, 0.52, 0.52)
 const COL_OK := Color(0.45, 0.85, 0.4)
 const COL_BAD := Color(1, 0.38, 0.33)
 
+# Graphics page: each setting cycles through its values. The first value is the game's own
+# setting. Godot 4.1 caps the 3D render scale at 2x per axis, so 200% is the most
+# supersampling there is; SMAA only exists in later Godot versions.
+const GFX_CHOICES := {
+	"gfx_res": ["original", "720p", "1080p", "native", "150", "200"],
+	"gfx_upscale": ["bilinear", "fsr"],
+	"gfx_msaa": ["off", "2", "4", "8"],
+	"gfx_fxaa": ["off", "on"],
+	"gfx_taa": ["off", "on"],
+	"gfx_filter": ["original", "bilinear", "trilinear", "aniso2", "aniso4", "aniso8", "aniso16"],
+	"gfx_retro": ["on", "off"],
+	"gfx_fps": ["off", "on"],
+}
+const MSAA_LEVELS := {"off": Viewport.MSAA_DISABLED, "2": Viewport.MSAA_2X, "4": Viewport.MSAA_4X, "8": Viewport.MSAA_8X}
+const ANISO_KEY := "rendering/textures/default_filters/anisotropic_filtering_level"
+const ANISO_LEVELS := {"aniso2": 1, "aniso4": 2, "aniso8": 3, "aniso16": 4}
+# The game's color reduction screen shaders. Only "posterization test" is switched on by the
+# game itself; the other two are in its scenes but hidden.
+const RETRO_SHADERS := [
+	"res://main player/posterization test.gdshader",
+	"res://GodotRetro/Screen Shaders/Aditional Shaders/ColorPrecission.gdshader",
+	"res://GodotRetro/Screen Shaders/Aditional Shaders/Dithering.gdshader",
+]
+const META_FILTER := "bmm_texture_filter"   # original texture filter of a changed material
+const META_VISIBLE := "bmm_visible"         # original visibility of a hidden retro filter
+const BACKDROP_MENU := 0.92
+const BACKDROP_GFX := 0.45                  # lighter, so graphics changes can be seen behind it
+
 # Settings (saved)
 var _memory_aid := true
 var _cheat := false
 var _duel := false
 var _size := 1
-var _sharp := false
+var _gfx := {}                 # graphics: id -> value from GFX_CHOICES
 
 # Game state
 var _scene: Node = null
@@ -74,7 +105,16 @@ var _last_seq_log := ""
 var _hint_until := 0
 var _prev_seq: Array = []
 var _chamber_flipped := false  # inverter used, chambered shell not ejected since
+
+# Graphics state
 var _orig_scale_mode: Window.ContentScaleMode = Window.CONTENT_SCALE_MODE_VIEWPORT
+var _orig_3d_scale := 1.0
+var _orig_bias := 0.0
+var _orig_aniso := 2
+var _base_size := Vector2(960, 540)
+var _filters_used := false     # texture filters were changed at some point in this session
+var _retro_used := false       # retro filter was switched off at some point in this session
+var _fps_next := 0
 
 # Language
 var _lang := "EN"
@@ -108,6 +148,10 @@ var _intro_question: Label
 var _intro_prompt: Label
 var _menu_panel: PanelContainer
 var _menu_status: Label
+var _gfx_panel: PanelContainer
+var _gfx_status: Label
+var _fps_box: PanelContainer
+var _fps_label: Label
 var _options := {}
 var _style_box_on: StyleBoxFlat
 var _style_box_off: StyleBoxFlat
@@ -126,10 +170,11 @@ func _ready() -> void:
 	_build_hud()
 	_build_toast()
 	_build_menu()
-	_orig_scale_mode = get_tree().root.content_scale_mode
-	if _sharp:
-		_apply_sharp()
+	_build_fps()
+	_init_graphics()
 	print(TAG + "v%s loaded - F1 = mod menu (language: %s)" % [VERSION, _lang])
+	if not _gfx_is_default():
+		print(TAG + "graphics: " + _gfx_summary())
 
 
 func _exit_tree() -> void:
@@ -159,6 +204,9 @@ func _process(delta: float) -> void:
 	_toast.visible = now < _toast_until
 	if _menu_open:
 		_update_menu(delta, now)
+	if now >= _fps_next and (_fps_box.visible or _gfx_panel.is_visible_in_tree()):
+		_fps_next = now + 500
+		_update_perf()
 
 	if not _in_game:
 		_hud.visible = false
@@ -275,7 +323,7 @@ func _on_scene_changed(scene: Node) -> void:
 	_free_blocker()
 	_hud.visible = false
 	if _is_multiplayer():
-		print(TAG + "multiplayer detected - mod stays off")
+		print(TAG + "multiplayer detected - menu and gameplay features stay off (graphics settings stay)")
 
 
 func _free_blocker() -> void:
@@ -616,6 +664,8 @@ func _update_menu(delta: float, now: int) -> void:
 func _show_intro() -> void:
 	_intro_box.visible = true
 	_menu_panel.visible = false
+	_gfx_panel.visible = false
+	_menu_root.color = Color(0, 0, 0, BACKDROP_MENU)
 	_intro_t = 0.0
 	_update_intro()
 
@@ -646,12 +696,36 @@ func _on_backdrop_input(event: InputEvent) -> void:
 
 func _show_menu_page() -> void:
 	_intro_box.visible = false
+	_gfx_panel.visible = false
 	_menu_panel.visible = true
+	_menu_root.color = Color(0, 0, 0, BACKDROP_MENU)
+	_reset_hover()
 	_refresh_menu()
 
 
+func _show_gfx_page() -> void:
+	_intro_box.visible = false
+	_menu_panel.visible = false
+	_gfx_panel.visible = true
+	_menu_root.color = Color(0, 0, 0, BACKDROP_GFX)
+	_reset_hover()
+	_refresh_menu()
+	_update_perf()
+
+
+# A row hidden under the mouse gets no mouse_exited, so clear all hover marks on a page switch.
+func _reset_hover() -> void:
+	for id in _options:
+		var row: PanelContainer = _options[id]["row"]
+		row.add_theme_stylebox_override("panel", _style_row)
+
+
 func _on_option_input(event: InputEvent, id: String) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+	if not (event is InputEventMouseButton and event.pressed):
+		return
+	if GFX_CHOICES.has(id) and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+		_step_gfx(id, 1 if event.button_index == MOUSE_BUTTON_LEFT else -1)
+	elif event.button_index == MOUSE_BUTTON_LEFT:
 		_toggle_option(id)
 
 
@@ -666,7 +740,6 @@ func _option_value(id: String) -> bool:
 		"cheat": return _cheat
 		"duel": return _duel
 		"size": return _size == 2
-		"sharp": return _sharp
 	return false
 
 
@@ -674,6 +747,15 @@ func _toggle_option(id: String) -> void:
 	match id:
 		"close":
 			_close_menu()
+			return
+		"graphics":
+			_show_gfx_page()
+			return
+		"back":
+			_show_menu_page()
+			return
+		"gfx_reset":
+			_reset_graphics()
 			return
 		"memory_aid":
 			_memory_aid = not _memory_aid
@@ -695,9 +777,6 @@ func _toggle_option(id: String) -> void:
 		"size":
 			_size = 2 if _size == 1 else 1
 			_hud.scale = Vector2(_size, _size)
-		"sharp":
-			_sharp = not _sharp
-			_apply_sharp()
 	_confirm_id = ""
 	_save_settings()
 	_refresh_menu()
@@ -715,16 +794,27 @@ func _refresh_menu() -> void:
 		else:
 			_set_option(id, _option_value(id), _t("eff_block"), COL_BAD)
 	_set_option("size", _size == 2, "", COL_DIM)
-	_set_option("sharp", _sharp, _t("eff_exp"), COL_DIM)
+	var custom := not _gfx_is_default()
+	_set_option("graphics", false, (_t("v_custom") if custom else _t("v_original")) + "  >", COL_MARK if custom else COL_DIM)
 	var st := _board_status()
 	_menu_status.text = st[0]
 	_menu_status.add_theme_color_override("font_color", st[1])
+	for id in GFX_CHOICES:
+		var o: Dictionary = _options[id]
+		var changed: bool = _gfx[id] != GFX_CHOICES[id][0]
+		var val: Label = o["value"]
+		val.text = _gfx_label(_gfx[id])
+		val.add_theme_color_override("font_color", COL_MARK if changed else COL_TEXT)
+		var title: Label = o["title"]
+		title.add_theme_color_override("font_color", Color.WHITE if changed else COL_TEXT)
+	_gfx_status.text = _perf_text()
 
 
 func _set_option(id: String, on: bool, effect: String, col: Color) -> void:
 	var o: Dictionary = _options[id]
 	var box: Panel = o["box"]
-	box.add_theme_stylebox_override("panel", _style_box_on if on else _style_box_off)
+	if box != null:
+		box.add_theme_stylebox_override("panel", _style_box_on if on else _style_box_off)
 	var title: Label = o["title"]
 	title.add_theme_color_override("font_color", Color.WHITE if on else COL_TEXT)
 	var eff: Label = o["effect"]
@@ -744,9 +834,210 @@ func _board_status() -> Array:
 	return [_t("next_ok"), COL_OK]
 
 
-# Experimental: render 3D at full window resolution instead of upscaling 960x540.
-func _apply_sharp() -> void:
-	get_tree().root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS if _sharp else _orig_scale_mode
+# ---------------------------------------------------------------- Graphics
+#
+# Everything here only changes how the game is drawn on your own screen. The game renders at
+# 960x540 and stretches that picture to the window. For any other 3D resolution the window
+# draws 2D content scaled ("canvas items") and 3D at window size times scaling_3d_scale.
+
+func _init_graphics() -> void:
+	var root := get_tree().root
+	_orig_scale_mode = root.content_scale_mode
+	_orig_3d_scale = root.scaling_3d_scale
+	_orig_bias = root.texture_mipmap_bias
+	_orig_aniso = int(ProjectSettings.get_setting(ANISO_KEY, 2))
+	_base_size = Vector2(ProjectSettings.get_setting("display/window/size/viewport_width", 960),
+		ProjectSettings.get_setting("display/window/size/viewport_height", 540))
+	root.size_changed.connect(_on_window_resized)
+	get_tree().node_added.connect(_on_node_added)
+	if not _gfx_is_default():
+		_apply_graphics()
+
+
+func _gfx_defaults() -> void:
+	for id in GFX_CHOICES:
+		_gfx[id] = GFX_CHOICES[id][0]
+
+
+func _gfx_is_default() -> bool:
+	for id in GFX_CHOICES:
+		if _gfx[id] != GFX_CHOICES[id][0]:
+			return false
+	return true
+
+
+func _gfx_summary() -> String:
+	var parts := PackedStringArray()
+	for id in GFX_CHOICES:
+		parts.append("%s=%s" % [id.trim_prefix("gfx_"), _gfx[id]])
+	return " ".join(parts)
+
+
+func _gfx_label(v: String) -> String:
+	match v:
+		"original": return _t("v_original")
+		"native": return _t("v_native")
+		"on": return _t("v_on")
+		"off": return _t("v_off")
+		"bilinear": return _t("v_bilinear")
+		"trilinear": return _t("v_trilinear")
+		"fsr": return "FSR 1.0"
+		"720p", "1080p": return v.to_upper()
+		"150", "200": return v + "%"
+		"2", "4", "8": return v + "X"
+	if v.begins_with("aniso"):
+		return _t("v_aniso") % int(v.trim_prefix("aniso"))
+	return v.to_upper()
+
+
+func _step_gfx(id: String, dir: int) -> void:
+	var list: Array = GFX_CHOICES[id]
+	_gfx[id] = list[(list.find(_gfx[id]) + dir + list.size()) % list.size()]
+	_apply_graphics()
+	_save_settings()
+	_refresh_menu()
+	print(TAG + "graphics %s: %s" % [id.trim_prefix("gfx_"), _gfx[id]])
+
+
+func _reset_graphics() -> void:
+	_gfx_defaults()
+	_apply_graphics()
+	_save_settings()
+	_refresh_menu()
+	print(TAG + "graphics: back to the game's original")
+
+
+func _apply_graphics() -> void:
+	var root := get_tree().root
+	if _gfx["gfx_res"] == "original":
+		root.content_scale_mode = _orig_scale_mode
+		root.scaling_3d_scale = _orig_3d_scale
+	else:
+		root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+		root.scaling_3d_scale = _res_scale()
+	root.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if _gfx["gfx_upscale"] == "fsr" else Viewport.SCALING_3D_MODE_BILINEAR
+	root.msaa_3d = MSAA_LEVELS[_gfx["gfx_msaa"]]
+	root.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if _gfx["gfx_fxaa"] == "on" else Viewport.SCREEN_SPACE_AA_DISABLED
+	root.use_taa = _gfx["gfx_taa"] == "on"
+	_apply_aniso()
+	if _gfx["gfx_filter"] != "original":
+		_filters_used = true
+	if _filters_used:
+		for n in root.find_children("*", "GeometryInstance3D", true, false):
+			_filter_node(n)
+	if _gfx["gfx_retro"] != "on":
+		_retro_used = true
+	if _retro_used:
+		for n in root.find_children("*", "ColorRect", true, false):
+			_retro_node(n)
+	_fps_box.visible = _gfx["gfx_fps"] == "on"
+	_fps_next = 0
+
+
+# Size of the picture on screen without black bars, when 3D is drawn at window resolution.
+func _screen_area() -> Vector2:
+	var s := Vector2(get_tree().root.size)
+	return _base_size * minf(s.x / _base_size.x, s.y / _base_size.y)
+
+
+func _res_scale() -> float:
+	var h := _screen_area().y
+	var target: float = {"720p": 720.0, "1080p": 1080.0}.get(_gfx["gfx_res"], 0.0)
+	if target > 0.0 and h > 0.0:
+		return clampf(target / h, 0.25, 2.0)
+	return {"150": 1.5, "200": 2.0}.get(_gfx["gfx_res"], 1.0)
+
+
+func _render_size() -> Vector2i:
+	var root := get_tree().root
+	var area := _base_size if root.content_scale_mode == Window.CONTENT_SCALE_MODE_VIEWPORT else _screen_area()
+	return Vector2i((area * root.scaling_3d_scale).round())
+
+
+func _on_window_resized() -> void:
+	if _gfx["gfx_res"] in ["720p", "1080p"]:
+		get_tree().root.scaling_3d_scale = _res_scale()
+
+
+# The renderer reads the anisotropic level when it creates its texture samplers. A change of
+# the mipmap bias makes it create them again (tested in this Godot 4.1 build), so no restart
+# is needed. The bias ends up unchanged.
+func _apply_aniso() -> void:
+	var level: int = ANISO_LEVELS.get(_gfx["gfx_filter"], _orig_aniso)
+	if int(ProjectSettings.get_setting(ANISO_KEY, _orig_aniso)) == level:
+		return
+	ProjectSettings.set_setting(ANISO_KEY, level)
+	var root := get_tree().root
+	root.texture_mipmap_bias = _orig_bias + 0.001
+	root.texture_mipmap_bias = _orig_bias
+
+
+# New nodes (next scene, items, shells) get the current texture filter and retro setting.
+func _on_node_added(n: Node) -> void:
+	if _filters_used and n is GeometryInstance3D:
+		_filter_node(n)
+	elif _retro_used and n is ColorRect:
+		_retro_node(n)
+
+
+func _filter_node(n) -> void:
+	_filter_material(n.material_override)
+	if n is MeshInstance3D and n.mesh != null:
+		for i in n.mesh.get_surface_count():
+			_filter_material(n.get_surface_override_material(i))
+			_filter_material(n.mesh.surface_get_material(i))
+
+
+# The original filter is kept in the material itself, so "original" can restore it later.
+func _filter_material(m) -> void:
+	if not m is BaseMaterial3D:
+		return
+	var mode: String = _gfx["gfx_filter"]
+	if mode == "original":
+		if m.has_meta(META_FILTER):
+			m.texture_filter = m.get_meta(META_FILTER)
+			m.remove_meta(META_FILTER)
+		return
+	if not m.has_meta(META_FILTER):
+		m.set_meta(META_FILTER, m.texture_filter)
+	var want := BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	if mode == "bilinear":
+		want = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	elif mode == "trilinear":
+		want = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	if m.texture_filter != want:
+		m.texture_filter = want
+
+
+# The retro filter is a full-screen ColorRect with a screen shader. "Off" hides it, "on"
+# brings back the visibility the game gave it.
+func _retro_node(n) -> void:
+	var m = n.material
+	if not (m is ShaderMaterial and m.shader != null and m.shader.resource_path in RETRO_SHADERS):
+		return
+	if _gfx["gfx_retro"] == "on":
+		if n.has_meta(META_VISIBLE):
+			n.visible = n.get_meta(META_VISIBLE)
+			n.remove_meta(META_VISIBLE)
+	else:
+		if not n.has_meta(META_VISIBLE):
+			n.set_meta(META_VISIBLE, n.visible)
+		n.visible = false
+
+
+func _perf_text() -> String:
+	var s := _render_size()
+	return "%d FPS   3D %dX%d" % [Engine.get_frames_per_second(), s.x, s.y]
+
+
+func _update_perf() -> void:
+	var t := _perf_text()
+	_gfx_status.text = t
+	if _fps_box.visible:
+		_fps_label.text = t
+		_fps_box.reset_size()
+		var vp := get_viewport().get_visible_rect().size
+		_fps_box.position = Vector2(floorf(vp.x - _fps_box.size.x - 6), 6)
 
 
 # ---------------------------------------------------------------- Building the UI
@@ -874,7 +1165,7 @@ func _build_menu() -> void:
 	_add_option(vb, "cheat")
 	_add_option(vb, "duel")
 	_add_option(vb, "size")
-	_add_option(vb, "sharp")
+	_add_option(vb, "graphics", false)
 
 	vb.add_child(_separator())
 	_menu_status = _make_label("", COL_OK)
@@ -886,14 +1177,67 @@ func _build_menu() -> void:
 	f1.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	foot.add_child(f1)
 	foot.add_child(_spacer())
-	var close := _clickable_row("close")
-	close.add_child(_tl("close", COL_MARK))
-	foot.add_child(close)
-	_options["close"] = {"row": close}
+	_add_button(foot, "close")
+
+	# Graphics page
+	_gfx_panel = PanelContainer.new()
+	_gfx_panel.custom_minimum_size = Vector2(470, 0)
+	_gfx_panel.add_theme_stylebox_override("panel", sb)
+	_gfx_panel.visible = false
+	center.add_child(_gfx_panel)
+	var gv := _vbox(4)
+	_gfx_panel.add_child(gv)
+	var ghead := _hbox(6)
+	gv.add_child(ghead)
+	ghead.add_child(_tl("graphics", COL_BRASS, FONT_SIZE * 2))
+	ghead.add_child(_spacer())
+	var gver := _make_label("V" + VERSION, COL_DIM)
+	gver.size_flags_vertical = Control.SIZE_SHRINK_END
+	ghead.add_child(gver)
+	gv.add_child(_tl("gfx_hint", COL_DIM))
+	gv.add_child(_separator())
+	for id in GFX_CHOICES:
+		_add_choice(gv, id)
+	gv.add_child(_separator())
+	_gfx_status = _make_label("", COL_DIM)
+	gv.add_child(_gfx_status)
+	var gfoot := _hbox(6)
+	gv.add_child(gfoot)
+	var gf1 := _tl("f1_close", COL_DIM)
+	gf1.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	gfoot.add_child(gf1)
+	gfoot.add_child(_spacer())
+	_add_button(gfoot, "gfx_reset")
+	_add_button(gfoot, "back")
+
+
+# Small panel in the top right: FPS and the 3D resolution.
+func _build_fps() -> void:
+	_fps_box = PanelContainer.new()
+	_fps_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := _flat(Color(0, 0, 0, 0.6), Color(0, 0, 0, 0), 0)
+	sb.content_margin_left = 5
+	sb.content_margin_right = 5
+	sb.content_margin_top = 3
+	sb.content_margin_bottom = 4
+	_fps_box.add_theme_stylebox_override("panel", sb)
+	_fps_label = _make_label("", COL_TEXT)
+	_fps_box.add_child(_fps_label)
+	_fps_box.visible = false
+	add_child(_fps_box)   # added last: stays visible above the menu
+
+
+# Clickable text like "[ CLOSE ]" (string key = id).
+func _add_button(parent: Control, id: String) -> void:
+	var b := _clickable_row(id)
+	b.add_child(_tl(id, COL_MARK))
+	parent.add_child(b)
+	_options[id] = {"row": b}
 
 
 # One menu row: check box, title (string key = id), effect tag on the right, description below.
-func _add_option(parent: Control, id: String) -> void:
+# Without a box (a link to another page) the title stays in line with the other rows.
+func _add_option(parent: Control, id: String, with_box := true) -> void:
 	var row := _clickable_row(id)
 	parent.add_child(row)
 	var hb := _hbox(7)
@@ -904,10 +1248,14 @@ func _add_option(parent: Control, id: String) -> void:
 	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pad.custom_minimum_size = Vector2(0, 2)
 	box_col.add_child(pad)
-	var box := Panel.new()
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.custom_minimum_size = Vector2(7, 7)
-	box_col.add_child(box)
+	var box: Panel = null
+	if with_box:
+		box = Panel.new()
+		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.custom_minimum_size = Vector2(7, 7)
+		box_col.add_child(box)
+	else:
+		pad.custom_minimum_size = Vector2(7, 2)
 	hb.add_child(box_col)
 
 	var vb := _vbox(1)
@@ -922,6 +1270,24 @@ func _add_option(parent: Control, id: String) -> void:
 	top.add_child(eff)
 	vb.add_child(_tl(id + "_desc", COL_DIM))
 	_options[id] = {"row": row, "box": box, "title": t, "effect": eff}
+
+
+# One graphics row: title, current value on the right, description below. Left click = next
+# value, right click = previous value.
+func _add_choice(parent: Control, id: String) -> void:
+	var row := _clickable_row(id)
+	parent.add_child(row)
+	var vb := _vbox(1)
+	row.add_child(vb)
+	var top := _hbox(6)
+	vb.add_child(top)
+	var t := _tl(id, COL_TEXT)
+	top.add_child(t)
+	top.add_child(_spacer())
+	var val := _make_label("", COL_TEXT)
+	top.add_child(val)
+	vb.add_child(_tl(id + "_desc", COL_DIM))
+	_options[id] = {"row": row, "title": t, "value": val}
 
 
 func _clickable_row(id: String) -> PanelContainer:
@@ -1000,14 +1366,20 @@ func _load_font() -> Font:
 # ---------------------------------------------------------------- Settings
 
 func _load_settings() -> void:
+	_gfx_defaults()
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS_PATH) != OK:
-		return   # first start: only the memory aid is on
+		return   # first start: only the memory aid is on, graphics like the original
 	_memory_aid = bool(cfg.get_value("mod", "memory_aid", true))
 	_cheat = bool(cfg.get_value("mod", "cheat_order", false))
 	_duel = bool(cfg.get_value("mod", "duel", false))
 	_size = 2 if int(cfg.get_value("mod", "hud_size", 1)) == 2 else 1
-	_sharp = bool(cfg.get_value("mod", "sharp_graphics", false))
+	for id in GFX_CHOICES:
+		var v := str(cfg.get_value("graphics", id.trim_prefix("gfx_"), GFX_CHOICES[id][0]))
+		_gfx[id] = v if v in GFX_CHOICES[id] else GFX_CHOICES[id][0]
+	# Up to v1.0.5 there was only "sharp graphics": 3D at window resolution.
+	if not cfg.has_section_key("graphics", "res") and bool(cfg.get_value("mod", "sharp_graphics", false)):
+		_gfx["gfx_res"] = "native"
 
 
 func _save_settings() -> void:
@@ -1016,7 +1388,8 @@ func _save_settings() -> void:
 	cfg.set_value("mod", "cheat_order", _cheat)
 	cfg.set_value("mod", "duel", _duel)
 	cfg.set_value("mod", "hud_size", _size)
-	cfg.set_value("mod", "sharp_graphics", _sharp)
+	for id in GFX_CHOICES:
+		cfg.set_value("graphics", id.trim_prefix("gfx_"), _gfx[id])
 	cfg.save(SETTINGS_PATH)
 
 
@@ -1049,11 +1422,8 @@ const STRINGS := {
 		"duel_desc": "THE DEALER KNOWS EVERY SHELL TOO. CARDS ON THE TABLE.",
 		"size": "LARGE DISPLAY",
 		"size_desc": "DOUBLES THE SIZE OF THE DISPLAY IN THE TOP LEFT.",
-		"sharp": "SHARP GRAPHICS",
-		"sharp_desc": "3D AT FULL RESOLUTION INSTEAD OF 960X540. CHANGES THE LOOK.",
 		"eff_open": "LEADERBOARD STAYS OPEN",
 		"eff_block": "BLOCKS LEADERBOARD",
-		"eff_exp": "EXPERIMENTAL",
 		"eff_confirm": "CLICK AGAIN TO CONFIRM",
 		"this_ok": "THIS RUN: LEADERBOARD POSSIBLE",
 		"this_no": "THIS RUN: NO LEADERBOARD - %s",
@@ -1077,6 +1447,35 @@ const STRINGS := {
 		"board_yes": "LEADERBOARD: YES",
 		"board_no": "LEADERBOARD: NO",
 		"mp_off": "MOD MENU IS OFF IN MULTIPLAYER",
+		"graphics": "GRAPHICS",
+		"graphics_desc": "3D RESOLUTION, ANTI-ALIASING, TEXTURES, RETRO FILTER, FPS.",
+		"gfx_hint": "CLICK = NEXT VALUE - RIGHT CLICK = PREVIOUS VALUE",
+		"gfx_res": "3D RESOLUTION",
+		"gfx_res_desc": "ORIGINAL = 960X540. 150% / 200% = SUPERSAMPLING (DEMANDING).",
+		"gfx_upscale": "UPSCALING",
+		"gfx_upscale_desc": "ONLY BELOW NATIVE RESOLUTION. FSR 1.0 IS SHARPER.",
+		"gfx_msaa": "MSAA",
+		"gfx_msaa_desc": "SMOOTHS 3D EDGES. COSTS A LOT OF PERFORMANCE.",
+		"gfx_fxaa": "FXAA",
+		"gfx_fxaa_desc": "SMOOTHS EDGES. BARELY COSTS ANYTHING, A LITTLE SOFTER.",
+		"gfx_taa": "TAA",
+		"gfx_taa_desc": "SMOOTHS EDGES AND FLICKER. CAN SMEAR IN MOTION.",
+		"gfx_filter": "TEXTURE FILTER",
+		"gfx_filter_desc": "ORIGINAL = PIXEL LOOK. ANISOTROPIC = SHARP EVEN AT AN ANGLE.",
+		"gfx_retro": "RETRO FILTER",
+		"gfx_retro_desc": "THE GAME'S COLOR REDUCTION. OFF = SMOOTH COLORS.",
+		"gfx_fps": "FPS DISPLAY",
+		"gfx_fps_desc": "SHOWS FPS AND 3D RESOLUTION IN THE TOP RIGHT.",
+		"gfx_reset": "[ RESET ]",
+		"back": "[ BACK ]",
+		"v_original": "ORIGINAL",
+		"v_native": "NATIVE",
+		"v_custom": "CUSTOM",
+		"v_on": "ON",
+		"v_off": "OFF",
+		"v_bilinear": "BILINEAR",
+		"v_trilinear": "TRILINEAR",
+		"v_aniso": "ANISOTROPIC %dX",
 	},
 	"EE": {
 		"poem": "NEOON SUMISEB. UKS LÖÖB KINNI. EES ON LAUD.\nSEAL DIILER. VASTAS SINA - JA SU HAUD.\nPUNANE ON SURM JA SININE ON PÄÄS -\nMIS RAUAS ON, SEE ON SAATUSE KÄES.",
@@ -1093,11 +1492,8 @@ const STRINGS := {
 		"duel_desc": "KA DIILER TEAB IGAT PADRUNIT. KAARDID LAUAL.",
 		"size": "SUUR NÄIDIK",
 		"size_desc": "KAHEKORDISTAB NÄIDIKU ÜLEVAL VASAKUL.",
-		"sharp": "TERAV GRAAFIKA",
-		"sharp_desc": "3D TÄISRESOLUTSIOONIS 960X540 ASEMEL. MUUDAB VÄLIMUST.",
 		"eff_open": "EDETABEL JÄÄB AVATUKS",
 		"eff_block": "LUKUSTAB EDETABELI",
-		"eff_exp": "EKSPERIMENTAALNE",
 		"eff_confirm": "KINNITAMISEKS KLÕPSA UUESTI",
 		"this_ok": "SEE MÄNG: EDETABEL VÕIMALIK",
 		"this_no": "SEE MÄNG: EDETABELIT POLE - %s",
@@ -1121,6 +1517,35 @@ const STRINGS := {
 		"board_yes": "EDETABEL: JAH",
 		"board_no": "EDETABEL: EI",
 		"mp_off": "MODIMENÜÜ ON MITMIKMÄNGUS VÄLJAS",
+		"graphics": "GRAAFIKA",
+		"graphics_desc": "3D RESOLUTSIOON, SILUMINE, TEKSTUURID, RETROFILTER, FPS.",
+		"gfx_hint": "KLÕPS = JÄRGMINE VÄÄRTUS - PAREM KLÕPS = EELMINE VÄÄRTUS",
+		"gfx_res": "3D RESOLUTSIOON",
+		"gfx_res_desc": "ORIGINAAL = 960X540. 150% / 200% = SUPERSAMPLING (NÕUDLIK).",
+		"gfx_upscale": "SKALEERIMINE",
+		"gfx_upscale_desc": "AINULT ALLPOOL NATIIVSET RESOLUTSIOONI. FSR 1.0 ON TERAVAM.",
+		"gfx_msaa": "MSAA",
+		"gfx_msaa_desc": "SILUB 3D SERVI. NÕUAB PALJU JÕUDLUST.",
+		"gfx_fxaa": "FXAA",
+		"gfx_fxaa_desc": "SILUB SERVI. PEAAEGU TASUTA, VEIDI PEHMEM.",
+		"gfx_taa": "TAA",
+		"gfx_taa_desc": "SILUB SERVI JA VIRVENDUST. LIIKUMISEL VÕIB HÄGUSTADA.",
+		"gfx_filter": "TEKSTUURIFILTER",
+		"gfx_filter_desc": "ORIGINAAL = PIKSLISTIIL. ANISOTROOPNE = TERAV KA NURGA ALT.",
+		"gfx_retro": "RETROFILTER",
+		"gfx_retro_desc": "MÄNGU VÄRVIDE VÄHENDAMINE. VÄLJAS = SUJUVAD VÄRVID.",
+		"gfx_fps": "FPS NÄIDIK",
+		"gfx_fps_desc": "NÄITAB ÜLEVAL PAREMAL FPS-I JA 3D RESOLUTSIOONI.",
+		"gfx_reset": "[ LÄHTESTA ]",
+		"back": "[ TAGASI ]",
+		"v_original": "ORIGINAAL",
+		"v_native": "NATIIVNE",
+		"v_custom": "KOHANDATUD",
+		"v_on": "SEES",
+		"v_off": "VÄLJAS",
+		"v_bilinear": "BILINEAARNE",
+		"v_trilinear": "TRILINEAARNE",
+		"v_aniso": "ANISOTROOPNE %dX",
 	},
 	"RU": {
 		"poem": "ГУДИТ НЕОН. ДВЕРЬ ЗАХЛОПНУЛАСЬ ВДРУГ.\nЗА СТОЛОМ - ДИЛЕР. НАПРОТИВ - ТЫ, МОЙ ДРУГ.\nКРАСНЫЙ - СМЕРТЬ, А СИНИЙ - ПОВЕЗЁТ.\nЧТО ЛЕЖИТ В СТВОЛЕ - НИКТО НЕ ЗАБЕРЁТ.",
@@ -1137,11 +1562,8 @@ const STRINGS := {
 		"duel_desc": "ДИЛЕР ТОЖЕ ЗНАЕТ КАЖДЫЙ ПАТРОН. КАРТЫ НА СТОЛ.",
 		"size": "КРУПНАЯ ПАНЕЛЬ",
 		"size_desc": "УВЕЛИЧИВАЕТ ПАНЕЛЬ СЛЕВА ВВЕРХУ ВДВОЕ.",
-		"sharp": "ЧЁТКАЯ ГРАФИКА",
-		"sharp_desc": "3D В ПОЛНОМ РАЗРЕШЕНИИ ВМЕСТО 960X540. МЕНЯЕТ ВИД.",
 		"eff_open": "ТАБЛИЦА ЛИДЕРОВ ОТКРЫТА",
 		"eff_block": "БЛОКИРУЕТ ТАБЛИЦУ ЛИДЕРОВ",
-		"eff_exp": "ЭКСПЕРИМЕНТАЛЬНО",
 		"eff_confirm": "НАЖМИ ЕЩЁ РАЗ ДЛЯ ПОДТВЕРЖДЕНИЯ",
 		"this_ok": "ЭТОТ ЗАБЕГ: ТАБЛИЦА ЛИДЕРОВ ДОСТУПНА",
 		"this_no": "ЭТОТ ЗАБЕГ: БЕЗ ТАБЛИЦЫ ЛИДЕРОВ - %s",
@@ -1165,6 +1587,35 @@ const STRINGS := {
 		"board_yes": "ТАБЛИЦА ЛИДЕРОВ: ДА",
 		"board_no": "ТАБЛИЦА ЛИДЕРОВ: НЕТ",
 		"mp_off": "МОД-МЕНЮ ОТКЛЮЧЕНО В МУЛЬТИПЛЕЕРЕ",
+		"graphics": "ГРАФИКА",
+		"graphics_desc": "3D-РАЗРЕШЕНИЕ, СГЛАЖИВАНИЕ, ТЕКСТУРЫ, РЕТРО-ФИЛЬТР, FPS.",
+		"gfx_hint": "КЛИК = СЛЕДУЮЩЕЕ ЗНАЧЕНИЕ - ПРАВЫЙ КЛИК = ПРЕДЫДУЩЕЕ",
+		"gfx_res": "3D-РАЗРЕШЕНИЕ",
+		"gfx_res_desc": "ОРИГИНАЛ = 960X540. 150% / 200% = СУПЕРСЭМПЛИНГ (ТЯЖЕЛО).",
+		"gfx_upscale": "МАСШТАБИРОВАНИЕ",
+		"gfx_upscale_desc": "ТОЛЬКО НИЖЕ РОДНОГО РАЗРЕШЕНИЯ. FSR 1.0 ЧЁТЧЕ.",
+		"gfx_msaa": "MSAA",
+		"gfx_msaa_desc": "СГЛАЖИВАЕТ 3D-КРАЯ. СИЛЬНО НАГРУЖАЕТ.",
+		"gfx_fxaa": "FXAA",
+		"gfx_fxaa_desc": "СГЛАЖИВАЕТ КРАЯ. ПОЧТИ БЕСПЛАТНО, ЧУТЬ МЯГЧЕ.",
+		"gfx_taa": "TAA",
+		"gfx_taa_desc": "СГЛАЖИВАЕТ КРАЯ И МЕРЦАНИЕ. В ДВИЖЕНИИ МОЖЕТ СМАЗЫВАТЬ.",
+		"gfx_filter": "ФИЛЬТР ТЕКСТУР",
+		"gfx_filter_desc": "ОРИГИНАЛ = ПИКСЕЛЬНЫЙ ВИД. АНИЗОТРОПНЫЙ = ЧЁТКО ПОД УГЛОМ.",
+		"gfx_retro": "РЕТРО-ФИЛЬТР",
+		"gfx_retro_desc": "УМЕНЬШЕНИЕ ЦВЕТОВ В ИГРЕ. ВЫКЛ = ПЛАВНЫЕ ЦВЕТА.",
+		"gfx_fps": "ПОКАЗ FPS",
+		"gfx_fps_desc": "ПОКАЗЫВАЕТ FPS И 3D-РАЗРЕШЕНИЕ СПРАВА ВВЕРХУ.",
+		"gfx_reset": "[ СБРОС ]",
+		"back": "[ НАЗАД ]",
+		"v_original": "ОРИГИНАЛ",
+		"v_native": "РОДНОЕ",
+		"v_custom": "СВОЁ",
+		"v_on": "ВКЛ",
+		"v_off": "ВЫКЛ",
+		"v_bilinear": "БИЛИНЕЙНЫЙ",
+		"v_trilinear": "ТРИЛИНЕЙНЫЙ",
+		"v_aniso": "АНИЗОТРОПНЫЙ %dX",
 	},
 	"ES LATAM": {
 		"poem": "ZUMBA EL NEÓN. PARPADEA LA LUZ.\nEN LA MESA, EL DEALER. ENFRENTE: TÚ.\nROJO ES LA MUERTE, Y AZUL ES LA SUERTE -\nLO QUE HAY EN EL CAÑÓN, NADIE LO REVIERTE.",
@@ -1181,11 +1632,8 @@ const STRINGS := {
 		"duel_desc": "EL DEALER TAMBIÉN CONOCE CADA BALA. CARTAS SOBRE LA MESA.",
 		"size": "PANEL GRANDE",
 		"size_desc": "DUPLICA EL PANEL DE ARRIBA A LA IZQUIERDA.",
-		"sharp": "GRÁFICOS NÍTIDOS",
-		"sharp_desc": "3D A RESOLUCIÓN COMPLETA EN VEZ DE 960X540. CAMBIA EL ASPECTO.",
 		"eff_open": "CLASIFICACIÓN ABIERTA",
 		"eff_block": "BLOQUEA LA CLASIFICACIÓN",
-		"eff_exp": "EXPERIMENTAL",
 		"eff_confirm": "HAZ CLIC OTRA VEZ PARA CONFIRMAR",
 		"this_ok": "ESTA PARTIDA: CLASIFICACIÓN POSIBLE",
 		"this_no": "ESTA PARTIDA: SIN CLASIFICACIÓN - %s",
@@ -1209,6 +1657,35 @@ const STRINGS := {
 		"board_yes": "CLASIFICACIÓN: SÍ",
 		"board_no": "CLASIFICACIÓN: NO",
 		"mp_off": "EL MENÚ DE MODS ESTÁ DESACTIVADO EN MULTIJUGADOR",
+		"graphics": "GRÁFICOS",
+		"graphics_desc": "RESOLUCIÓN 3D, ANTIALIASING, TEXTURAS, FILTRO RETRO, FPS.",
+		"gfx_hint": "CLIC = SIGUIENTE VALOR - CLIC DERECHO = VALOR ANTERIOR",
+		"gfx_res": "RESOLUCIÓN 3D",
+		"gfx_res_desc": "ORIGINAL = 960X540. 150% / 200% = SUPERMUESTREO (EXIGENTE).",
+		"gfx_upscale": "ESCALADO",
+		"gfx_upscale_desc": "SOLO BAJO LA RESOLUCIÓN NATIVA. FSR 1.0 ES MÁS NÍTIDO.",
+		"gfx_msaa": "MSAA",
+		"gfx_msaa_desc": "SUAVIZA LOS BORDES 3D. CUESTA MUCHO RENDIMIENTO.",
+		"gfx_fxaa": "FXAA",
+		"gfx_fxaa_desc": "SUAVIZA BORDES. CASI NO CUESTA NADA, ALGO MÁS SUAVE.",
+		"gfx_taa": "TAA",
+		"gfx_taa_desc": "SUAVIZA BORDES Y PARPADEO. PUEDE EMBORRONAR EN MOVIMIENTO.",
+		"gfx_filter": "FILTRO DE TEXTURAS",
+		"gfx_filter_desc": "ORIGINAL = ASPECTO PIXELADO. ANISOTRÓPICO = NÍTIDO EN ÁNGULO.",
+		"gfx_retro": "FILTRO RETRO",
+		"gfx_retro_desc": "LA REDUCCIÓN DE COLOR DEL JUEGO. NO = COLORES SUAVES.",
+		"gfx_fps": "MOSTRAR FPS",
+		"gfx_fps_desc": "MUESTRA FPS Y RESOLUCIÓN 3D ARRIBA A LA DERECHA.",
+		"gfx_reset": "[ RESTABLECER ]",
+		"back": "[ VOLVER ]",
+		"v_original": "ORIGINAL",
+		"v_native": "NATIVA",
+		"v_custom": "PERSONALIZADO",
+		"v_on": "SÍ",
+		"v_off": "NO",
+		"v_bilinear": "BILINEAL",
+		"v_trilinear": "TRILINEAL",
+		"v_aniso": "ANISOTRÓPICO %dX",
 	},
 	"ES": {
 		"poem": "ZUMBA EL NEÓN. PARPADEA LA LUZ.\nEN LA MESA, EL REPARTIDOR. ENFRENTE: TÚ.\nROJO ES LA MUERTE, Y AZUL ES LA SUERTE -\nLO QUE HAY EN EL CAÑÓN, NADIE LO REVIERTE.",
@@ -1225,11 +1702,8 @@ const STRINGS := {
 		"duel_desc": "EL REPARTIDOR TAMBIÉN CONOCE CADA BALA. CARTAS SOBRE LA MESA.",
 		"size": "PANEL GRANDE",
 		"size_desc": "DUPLICA EL PANEL DE ARRIBA A LA IZQUIERDA.",
-		"sharp": "GRÁFICOS NÍTIDOS",
-		"sharp_desc": "3D A RESOLUCIÓN COMPLETA EN VEZ DE 960X540. CAMBIA EL ASPECTO.",
 		"eff_open": "CLASIFICACIÓN ABIERTA",
 		"eff_block": "BLOQUEA LA CLASIFICACIÓN",
-		"eff_exp": "EXPERIMENTAL",
 		"eff_confirm": "HAZ CLIC OTRA VEZ PARA CONFIRMAR",
 		"this_ok": "ESTA PARTIDA: CLASIFICACIÓN POSIBLE",
 		"this_no": "ESTA PARTIDA: SIN CLASIFICACIÓN - %s",
@@ -1253,6 +1727,35 @@ const STRINGS := {
 		"board_yes": "CLASIFICACIÓN: SÍ",
 		"board_no": "CLASIFICACIÓN: NO",
 		"mp_off": "EL MENÚ DE MODS ESTÁ DESACTIVADO EN MULTIJUGADOR",
+		"graphics": "GRÁFICOS",
+		"graphics_desc": "RESOLUCIÓN 3D, ANTIALIASING, TEXTURAS, FILTRO RETRO, FPS.",
+		"gfx_hint": "CLIC = SIGUIENTE VALOR - CLIC DERECHO = VALOR ANTERIOR",
+		"gfx_res": "RESOLUCIÓN 3D",
+		"gfx_res_desc": "ORIGINAL = 960X540. 150% / 200% = SUPERMUESTREO (EXIGENTE).",
+		"gfx_upscale": "ESCALADO",
+		"gfx_upscale_desc": "SOLO BAJO LA RESOLUCIÓN NATIVA. FSR 1.0 ES MÁS NÍTIDO.",
+		"gfx_msaa": "MSAA",
+		"gfx_msaa_desc": "SUAVIZA LOS BORDES 3D. CUESTA MUCHO RENDIMIENTO.",
+		"gfx_fxaa": "FXAA",
+		"gfx_fxaa_desc": "SUAVIZA BORDES. CASI NO CUESTA NADA, ALGO MÁS SUAVE.",
+		"gfx_taa": "TAA",
+		"gfx_taa_desc": "SUAVIZA BORDES Y PARPADEO. PUEDE EMBORRONAR EN MOVIMIENTO.",
+		"gfx_filter": "FILTRO DE TEXTURAS",
+		"gfx_filter_desc": "ORIGINAL = ASPECTO PIXELADO. ANISOTRÓPICO = NÍTIDO EN ÁNGULO.",
+		"gfx_retro": "FILTRO RETRO",
+		"gfx_retro_desc": "LA REDUCCIÓN DE COLOR DEL JUEGO. NO = COLORES SUAVES.",
+		"gfx_fps": "MOSTRAR FPS",
+		"gfx_fps_desc": "MUESTRA FPS Y RESOLUCIÓN 3D ARRIBA A LA DERECHA.",
+		"gfx_reset": "[ RESTABLECER ]",
+		"back": "[ VOLVER ]",
+		"v_original": "ORIGINAL",
+		"v_native": "NATIVA",
+		"v_custom": "PERSONALIZADO",
+		"v_on": "SÍ",
+		"v_off": "NO",
+		"v_bilinear": "BILINEAL",
+		"v_trilinear": "TRILINEAL",
+		"v_aniso": "ANISOTRÓPICO %dX",
 	},
 	"FR": {
 		"poem": "LE NÉON BOURDONNE. LA PORTE EST CLOSE.\nÀ LA TABLE, LE DONNEUR. EN FACE : TOI. ON OSE ?\nLE ROUGE, C'EST LA MORT, ET LE BLEU, LA CHANCE -\nCE QUI EST DANS LE CANON, NUL N'EN CHANGE LA SENTENCE.",
@@ -1269,11 +1772,8 @@ const STRINGS := {
 		"duel_desc": "LE DONNEUR CONNAÎT AUSSI CHAQUE CARTOUCHE. CARTES SUR TABLE.",
 		"size": "GRAND AFFICHAGE",
 		"size_desc": "DOUBLE LA TAILLE DE L'AFFICHAGE EN HAUT À GAUCHE.",
-		"sharp": "GRAPHISMES NETS",
-		"sharp_desc": "3D EN PLEINE RÉSOLUTION AU LIEU DE 960X540. CHANGE LE RENDU.",
 		"eff_open": "CLASSEMENT OUVERT",
 		"eff_block": "BLOQUE LE CLASSEMENT",
-		"eff_exp": "EXPÉRIMENTAL",
 		"eff_confirm": "CLIQUE ENCORE POUR CONFIRMER",
 		"this_ok": "CETTE PARTIE : CLASSEMENT POSSIBLE",
 		"this_no": "CETTE PARTIE : PAS DE CLASSEMENT - %s",
@@ -1297,6 +1797,35 @@ const STRINGS := {
 		"board_yes": "CLASSEMENT : OUI",
 		"board_no": "CLASSEMENT : NON",
 		"mp_off": "LE MENU MOD EST DÉSACTIVÉ EN MULTIJOUEUR",
+		"graphics": "GRAPHISMES",
+		"graphics_desc": "RÉSOLUTION 3D, ANTICRÉNELAGE, TEXTURES, FILTRE RÉTRO, FPS.",
+		"gfx_hint": "CLIC = VALEUR SUIVANTE - CLIC DROIT = VALEUR PRÉCÉDENTE",
+		"gfx_res": "RÉSOLUTION 3D",
+		"gfx_res_desc": "ORIGINAL = 960X540. 150% / 200% = SURÉCHANTILLONNAGE (LOURD).",
+		"gfx_upscale": "MISE À L'ÉCHELLE",
+		"gfx_upscale_desc": "SEULEMENT SOUS LA RÉSOLUTION NATIVE. FSR 1.0 EST PLUS NET.",
+		"gfx_msaa": "MSAA",
+		"gfx_msaa_desc": "LISSE LES BORDS 3D. TRÈS GOURMAND.",
+		"gfx_fxaa": "FXAA",
+		"gfx_fxaa_desc": "LISSE LES BORDS. PRESQUE GRATUIT, UN PEU PLUS FLOU.",
+		"gfx_taa": "TAA",
+		"gfx_taa_desc": "LISSE LES BORDS ET LE SCINTILLEMENT. PEUT BAVER EN MOUVEMENT.",
+		"gfx_filter": "FILTRE DE TEXTURES",
+		"gfx_filter_desc": "ORIGINAL = ASPECT PIXELISÉ. ANISOTROPE = NET MÊME EN BIAIS.",
+		"gfx_retro": "FILTRE RÉTRO",
+		"gfx_retro_desc": "LA RÉDUCTION DES COULEURS DU JEU. NON = COULEURS DOUCES.",
+		"gfx_fps": "AFFICHAGE FPS",
+		"gfx_fps_desc": "AFFICHE LES FPS ET LA RÉSOLUTION 3D EN HAUT À DROITE.",
+		"gfx_reset": "[ RÉINITIALISER ]",
+		"back": "[ RETOUR ]",
+		"v_original": "ORIGINAL",
+		"v_native": "NATIVE",
+		"v_custom": "PERSONNALISÉ",
+		"v_on": "OUI",
+		"v_off": "NON",
+		"v_bilinear": "BILINÉAIRE",
+		"v_trilinear": "TRILINÉAIRE",
+		"v_aniso": "ANISOTROPE %dX",
 	},
 	"IT": {
 		"poem": "RONZA IL NEON. LA PORTA NON SI APRE PIÙ.\nAL TAVOLO, IL BANCO. DI FRONTE: TU.\nIL ROSSO È LA MORTE, IL BLU LA SORTE -\nQUEL CHE È IN CANNA, NESSUNO LO RIPORTA.",
@@ -1313,11 +1842,8 @@ const STRINGS := {
 		"duel_desc": "ANCHE IL BANCO CONOSCE OGNI COLPO. CARTE IN TAVOLA.",
 		"size": "INDICATORE GRANDE",
 		"size_desc": "RADDOPPIA L'INDICATORE IN ALTO A SINISTRA.",
-		"sharp": "GRAFICA NITIDA",
-		"sharp_desc": "3D A PIENA RISOLUZIONE INVECE DI 960X540. CAMBIA L'ASPETTO.",
 		"eff_open": "CLASSIFICA APERTA",
 		"eff_block": "BLOCCA LA CLASSIFICA",
-		"eff_exp": "SPERIMENTALE",
 		"eff_confirm": "CLICCA ANCORA PER CONFERMARE",
 		"this_ok": "QUESTA PARTITA: CLASSIFICA POSSIBILE",
 		"this_no": "QUESTA PARTITA: NIENTE CLASSIFICA - %s",
@@ -1341,6 +1867,35 @@ const STRINGS := {
 		"board_yes": "CLASSIFICA: SÌ",
 		"board_no": "CLASSIFICA: NO",
 		"mp_off": "IL MENU MOD È DISATTIVATO IN MULTIGIOCATORE",
+		"graphics": "GRAFICA",
+		"graphics_desc": "RISOLUZIONE 3D, ANTI-ALIASING, TEXTURE, FILTRO RETRÒ, FPS.",
+		"gfx_hint": "CLIC = VALORE SUCCESSIVO - CLIC DESTRO = VALORE PRECEDENTE",
+		"gfx_res": "RISOLUZIONE 3D",
+		"gfx_res_desc": "ORIGINALE = 960X540. 150% / 200% = SUPERSAMPLING (PESANTE).",
+		"gfx_upscale": "UPSCALING",
+		"gfx_upscale_desc": "SOLO SOTTO LA RISOLUZIONE NATIVA. FSR 1.0 È PIÙ NITIDO.",
+		"gfx_msaa": "MSAA",
+		"gfx_msaa_desc": "AMMORBIDISCE I BORDI 3D. COSTA MOLTE PRESTAZIONI.",
+		"gfx_fxaa": "FXAA",
+		"gfx_fxaa_desc": "AMMORBIDISCE I BORDI. QUASI GRATIS, UN PO' PIÙ MORBIDO.",
+		"gfx_taa": "TAA",
+		"gfx_taa_desc": "AMMORBIDISCE BORDI E SFARFALLIO. PUÒ SBAVARE IN MOVIMENTO.",
+		"gfx_filter": "FILTRO TEXTURE",
+		"gfx_filter_desc": "ORIGINALE = LOOK PIXELATO. ANISOTROPICO = NITIDO ANCHE DI LATO.",
+		"gfx_retro": "FILTRO RETRÒ",
+		"gfx_retro_desc": "LA RIDUZIONE DEI COLORI DEL GIOCO. NO = COLORI MORBIDI.",
+		"gfx_fps": "MOSTRA FPS",
+		"gfx_fps_desc": "MOSTRA FPS E RISOLUZIONE 3D IN ALTO A DESTRA.",
+		"gfx_reset": "[ RIPRISTINA ]",
+		"back": "[ INDIETRO ]",
+		"v_original": "ORIGINALE",
+		"v_native": "NATIVA",
+		"v_custom": "PERSONALIZZATO",
+		"v_on": "SÌ",
+		"v_off": "NO",
+		"v_bilinear": "BILINEARE",
+		"v_trilinear": "TRILINEARE",
+		"v_aniso": "ANISOTROPICO %dX",
 	},
 	"JA": {
 		"poem": "ネオンが唸る。扉が閉まる。\nテーブルにディーラー。向かいに、あなた。\n赤は死。青は幸運。\n装填されたものは、もう戻らない。",
@@ -1357,11 +1912,8 @@ const STRINGS := {
 		"duel_desc": "ディーラーも全ての弾を知っている。手の内は公開。",
 		"size": "大きい表示",
 		"size_desc": "左上の表示を2倍にする。",
-		"sharp": "高精細グラフィック",
-		"sharp_desc": "3Dを960X540ではなくフル解像度で描画。見た目が変わる。",
 		"eff_open": "リーダーボード有効のまま",
 		"eff_block": "リーダーボード無効",
-		"eff_exp": "実験的",
 		"eff_confirm": "もう一度クリックで確定",
 		"this_ok": "このラン：リーダーボード対象",
 		"this_no": "このラン：リーダーボード対象外 - %s",
@@ -1385,6 +1937,35 @@ const STRINGS := {
 		"board_yes": "リーダーボード：対象",
 		"board_no": "リーダーボード：対象外",
 		"mp_off": "MODメニューはマルチプレイでは無効",
+		"graphics": "グラフィック",
+		"graphics_desc": "3D解像度、アンチエイリアス、テクスチャ、レトロフィルター、FPS。",
+		"gfx_hint": "クリック = 次の値 - 右クリック = 前の値",
+		"gfx_res": "3D解像度",
+		"gfx_res_desc": "オリジナル = 960X540。150% / 200% = スーパーサンプリング（高負荷）。",
+		"gfx_upscale": "アップスケール",
+		"gfx_upscale_desc": "ネイティブ解像度未満のときのみ。FSR 1.0の方がシャープ。",
+		"gfx_msaa": "MSAA",
+		"gfx_msaa_desc": "3Dの輪郭を滑らかにする。負荷が大きい。",
+		"gfx_fxaa": "FXAA",
+		"gfx_fxaa_desc": "輪郭を滑らかにする。ほぼ負荷なし、少しぼやける。",
+		"gfx_taa": "TAA",
+		"gfx_taa_desc": "輪郭とちらつきを滑らかにする。動くとにじむことがある。",
+		"gfx_filter": "テクスチャフィルター",
+		"gfx_filter_desc": "オリジナル = ドット感そのまま。異方性 = 斜めでもくっきり。",
+		"gfx_retro": "レトロフィルター",
+		"gfx_retro_desc": "ゲームの減色処理。オフ = なめらかな色。",
+		"gfx_fps": "FPS表示",
+		"gfx_fps_desc": "右上にFPSと3D解像度を表示する。",
+		"gfx_reset": "[ リセット ]",
+		"back": "[ 戻る ]",
+		"v_original": "オリジナル",
+		"v_native": "ネイティブ",
+		"v_custom": "カスタム",
+		"v_on": "オン",
+		"v_off": "オフ",
+		"v_bilinear": "バイリニア",
+		"v_trilinear": "トライリニア",
+		"v_aniso": "異方性 %dX",
 	},
 	"KO": {
 		"poem": "네온이 웅웅댄다. 문이 닫힌다.\n테이블엔 딜러. 맞은편엔 당신.\n빨강은 죽음, 파랑은 행운.\n장전된 것은 되돌릴 수 없다.",
@@ -1401,11 +1982,8 @@ const STRINGS := {
 		"duel_desc": "딜러도 모든 탄을 안다. 패를 모두 공개.",
 		"size": "큰 표시",
 		"size_desc": "왼쪽 위 표시를 2배로 키움.",
-		"sharp": "선명한 그래픽",
-		"sharp_desc": "3D를 960X540 대신 전체 해상도로. 분위기가 달라짐.",
 		"eff_open": "리더보드 유지",
 		"eff_block": "리더보드 차단",
-		"eff_exp": "실험적",
 		"eff_confirm": "확인하려면 다시 클릭",
 		"this_ok": "이번 판: 리더보드 가능",
 		"this_no": "이번 판: 리더보드 불가 - %s",
@@ -1429,6 +2007,35 @@ const STRINGS := {
 		"board_yes": "리더보드: 가능",
 		"board_no": "리더보드: 불가",
 		"mp_off": "멀티플레이에서는 모드 메뉴가 꺼져 있음",
+		"graphics": "그래픽",
+		"graphics_desc": "3D 해상도, 안티에일리어싱, 텍스처, 레트로 필터, FPS.",
+		"gfx_hint": "클릭 = 다음 값 - 우클릭 = 이전 값",
+		"gfx_res": "3D 해상도",
+		"gfx_res_desc": "원본 = 960X540. 150% / 200% = 슈퍼샘플링 (부하 큼).",
+		"gfx_upscale": "업스케일링",
+		"gfx_upscale_desc": "네이티브 해상도보다 낮을 때만. FSR 1.0이 더 선명함.",
+		"gfx_msaa": "MSAA",
+		"gfx_msaa_desc": "3D 가장자리를 부드럽게. 성능 부담이 큼.",
+		"gfx_fxaa": "FXAA",
+		"gfx_fxaa_desc": "가장자리를 부드럽게. 부담이 거의 없고 약간 흐림.",
+		"gfx_taa": "TAA",
+		"gfx_taa_desc": "가장자리와 깜빡임을 부드럽게. 움직일 때 번질 수 있음.",
+		"gfx_filter": "텍스처 필터",
+		"gfx_filter_desc": "원본 = 픽셀 느낌 유지. 이방성 = 비스듬해도 선명함.",
+		"gfx_retro": "레트로 필터",
+		"gfx_retro_desc": "게임의 색상 감소 효과. 끔 = 부드러운 색.",
+		"gfx_fps": "FPS 표시",
+		"gfx_fps_desc": "오른쪽 위에 FPS와 3D 해상도를 표시.",
+		"gfx_reset": "[ 초기화 ]",
+		"back": "[ 뒤로 ]",
+		"v_original": "원본",
+		"v_native": "네이티브",
+		"v_custom": "사용자 지정",
+		"v_on": "켬",
+		"v_off": "끔",
+		"v_bilinear": "이중선형",
+		"v_trilinear": "삼중선형",
+		"v_aniso": "이방성 %dX",
 	},
 	"PL": {
 		"poem": "BRZĘCZY NEON. ZA TOBĄ ZAMKNĘŁY SIĘ DRZWI.\nPRZY STOLE KRUPIER, A NAPRZECIW - TY.\nCZERWONY TO ŚMIERĆ, A NIEBIESKI SZCZĘŚCIE -\nCO W LUFIE, NIE WRÓCI NA SWOJE MIEJSCE.",
@@ -1445,11 +2052,8 @@ const STRINGS := {
 		"duel_desc": "KRUPIER TEŻ ZNA KAŻDY NABÓJ. KARTY NA STÓŁ.",
 		"size": "DUŻY WSKAŹNIK",
 		"size_desc": "PODWAJA WSKAŹNIK W LEWYM GÓRNYM ROGU.",
-		"sharp": "OSTRA GRAFIKA",
-		"sharp_desc": "3D W PEŁNEJ ROZDZIELCZOŚCI ZAMIAST 960X540. ZMIENIA WYGLĄD.",
 		"eff_open": "RANKING POZOSTAJE OTWARTY",
 		"eff_block": "BLOKUJE RANKING",
-		"eff_exp": "EKSPERYMENTALNE",
 		"eff_confirm": "KLIKNIJ PONOWNIE, BY POTWIERDZIĆ",
 		"this_ok": "TA ROZGRYWKA: RANKING MOŻLIWY",
 		"this_no": "TA ROZGRYWKA: BEZ RANKINGU - %s",
@@ -1473,6 +2077,35 @@ const STRINGS := {
 		"board_yes": "RANKING: TAK",
 		"board_no": "RANKING: NIE",
 		"mp_off": "MENU MODA JEST WYŁĄCZONE W TRYBIE WIELOOSOBOWYM",
+		"graphics": "GRAFIKA",
+		"graphics_desc": "ROZDZIELCZOŚĆ 3D, WYGŁADZANIE, TEKSTURY, FILTR RETRO, FPS.",
+		"gfx_hint": "KLIK = NASTĘPNA WARTOŚĆ - PRAWY KLIK = POPRZEDNIA WARTOŚĆ",
+		"gfx_res": "ROZDZIELCZOŚĆ 3D",
+		"gfx_res_desc": "ORYGINAŁ = 960X540. 150% / 200% = SUPERSAMPLING (WYMAGAJĄCE).",
+		"gfx_upscale": "SKALOWANIE",
+		"gfx_upscale_desc": "TYLKO PONIŻEJ ROZDZIELCZOŚCI NATYWNEJ.\nFSR 1.0 JEST OSTRZEJSZE.",
+		"gfx_msaa": "MSAA",
+		"gfx_msaa_desc": "WYGŁADZA KRAWĘDZIE 3D. KOSZTUJE DUŻO WYDAJNOŚCI.",
+		"gfx_fxaa": "FXAA",
+		"gfx_fxaa_desc": "WYGŁADZA KRAWĘDZIE. PRAWIE DARMOWE, TROCHĘ MIĘKSZE.",
+		"gfx_taa": "TAA",
+		"gfx_taa_desc": "WYGŁADZA KRAWĘDZIE I MIGOTANIE. W RUCHU MOŻE SMUŻYĆ.",
+		"gfx_filter": "FILTR TEKSTUR",
+		"gfx_filter_desc": "ORYGINAŁ = PIKSELOWY WYGLĄD. ANIZOTROPOWY = OSTRO POD KĄTEM.",
+		"gfx_retro": "FILTR RETRO",
+		"gfx_retro_desc": "REDUKCJA KOLORÓW W GRZE. WYŁ. = PŁYNNE KOLORY.",
+		"gfx_fps": "WYŚWIETLANIE FPS",
+		"gfx_fps_desc": "POKAZUJE FPS I ROZDZIELCZOŚĆ 3D W PRAWYM GÓRNYM ROGU.",
+		"gfx_reset": "[ RESETUJ ]",
+		"back": "[ WSTECZ ]",
+		"v_original": "ORYGINAŁ",
+		"v_native": "NATYWNA",
+		"v_custom": "WŁASNE",
+		"v_on": "WŁ.",
+		"v_off": "WYŁ.",
+		"v_bilinear": "DWULINIOWY",
+		"v_trilinear": "TRÓJLINIOWY",
+		"v_aniso": "ANIZOTROPOWY %dX",
 	},
 	"PT": {
 		"poem": "O NÉON ZUMBE. A PORTA FECHA-SE ATRÁS.\nÀ MESA, O DEALER. EM FRENTE, TU ESTÁS.\nVERMELHO É A MORTE, AZUL É A SORTE -\nO QUE ESTÁ NO CANO NÃO VOLTA, POR MAIS FORTE.",
@@ -1489,11 +2122,8 @@ const STRINGS := {
 		"duel_desc": "O DEALER TAMBÉM CONHECE CADA MUNIÇÃO. CARTAS NA MESA.",
 		"size": "PAINEL GRANDE",
 		"size_desc": "DUPLICA O PAINEL NO CANTO SUPERIOR ESQUERDO.",
-		"sharp": "GRÁFICOS NÍTIDOS",
-		"sharp_desc": "3D EM RESOLUÇÃO TOTAL EM VEZ DE 960X540. MUDA O VISUAL.",
 		"eff_open": "CLASSIFICAÇÃO ABERTA",
 		"eff_block": "BLOQUEIA A CLASSIFICAÇÃO",
-		"eff_exp": "EXPERIMENTAL",
 		"eff_confirm": "CLICA OUTRA VEZ PARA CONFIRMAR",
 		"this_ok": "ESTA PARTIDA: CLASSIFICAÇÃO POSSÍVEL",
 		"this_no": "ESTA PARTIDA: SEM CLASSIFICAÇÃO - %s",
@@ -1517,6 +2147,35 @@ const STRINGS := {
 		"board_yes": "CLASSIFICAÇÃO: SIM",
 		"board_no": "CLASSIFICAÇÃO: NÃO",
 		"mp_off": "O MENU DE MODS ESTÁ DESLIGADO NO MULTIJOGADOR",
+		"graphics": "GRÁFICOS",
+		"graphics_desc": "RESOLUÇÃO 3D, ANTIALIASING, TEXTURAS, FILTRO RETRÔ, FPS.",
+		"gfx_hint": "CLIQUE = PRÓXIMO VALOR - CLIQUE DIREITO = VALOR ANTERIOR",
+		"gfx_res": "RESOLUÇÃO 3D",
+		"gfx_res_desc": "ORIGINAL = 960X540. 150% / 200% = SUPERAMOSTRAGEM (PESADO).",
+		"gfx_upscale": "UPSCALING",
+		"gfx_upscale_desc": "SÓ ABAIXO DA RESOLUÇÃO NATIVA. FSR 1.0 É MAIS NÍTIDO.",
+		"gfx_msaa": "MSAA",
+		"gfx_msaa_desc": "SUAVIZA AS BORDAS 3D. CUSTA MUITO DESEMPENHO.",
+		"gfx_fxaa": "FXAA",
+		"gfx_fxaa_desc": "SUAVIZA BORDAS. QUASE NÃO PESA, UM POUCO MAIS SUAVE.",
+		"gfx_taa": "TAA",
+		"gfx_taa_desc": "SUAVIZA BORDAS E CINTILAÇÃO. PODE BORRAR EM MOVIMENTO.",
+		"gfx_filter": "FILTRO DE TEXTURA",
+		"gfx_filter_desc": "ORIGINAL = VISUAL PIXELADO. ANISOTRÓPICO = NÍTIDO EM ÂNGULO.",
+		"gfx_retro": "FILTRO RETRÔ",
+		"gfx_retro_desc": "A REDUÇÃO DE CORES DO JOGO. DESLIGADO = CORES SUAVES.",
+		"gfx_fps": "MOSTRAR FPS",
+		"gfx_fps_desc": "MOSTRA FPS E RESOLUÇÃO 3D NO CANTO SUPERIOR DIREITO.",
+		"gfx_reset": "[ REDEFINIR ]",
+		"back": "[ VOLTAR ]",
+		"v_original": "ORIGINAL",
+		"v_native": "NATIVA",
+		"v_custom": "PERSONALIZADO",
+		"v_on": "LIGADO",
+		"v_off": "DESLIGADO",
+		"v_bilinear": "BILINEAR",
+		"v_trilinear": "TRILINEAR",
+		"v_aniso": "ANISOTRÓPICO %dX",
 	},
 	"DE": {
 		"poem": "DAS NEONLICHT SUMMT. DIE TÜR FÄLLT ZU.\nAM TISCH DER DEALER. GEGENÜBER: DU.\nROT IST DER TOD, UND BLAU IST DAS GLÜCK -\nWAS IM LAUF LIEGT, NIMMT KEINER ZURÜCK.",
@@ -1533,11 +2192,8 @@ const STRINGS := {
 		"duel_desc": "AUCH DER DEALER KENNT JEDE PATRONE. OFFENE KARTEN.",
 		"size": "GROSSE ANZEIGE",
 		"size_desc": "VERDOPPELT DIE ANZEIGE OBEN LINKS.",
-		"sharp": "SCHARFE GRAFIK",
-		"sharp_desc": "3D IN VOLLER AUFLÖSUNG STATT 960X540. ÄNDERT DEN LOOK.",
 		"eff_open": "LEADERBOARD BLEIBT OFFEN",
 		"eff_block": "SPERRT LEADERBOARD",
-		"eff_exp": "EXPERIMENTELL",
 		"eff_confirm": "NOCHMAL KLICKEN = BESTÄTIGEN",
 		"this_ok": "DIESER LAUF: LEADERBOARD MÖGLICH",
 		"this_no": "DIESER LAUF: KEIN LEADERBOARD - %s",
@@ -1561,6 +2217,35 @@ const STRINGS := {
 		"board_yes": "LEADERBOARD: JA",
 		"board_no": "LEADERBOARD: NEIN",
 		"mp_off": "MOD-MENÜ IST IM MULTIPLAYER AUS",
+		"graphics": "GRAFIK",
+		"graphics_desc": "3D-AUFLÖSUNG, KANTENGLÄTTUNG, TEXTUREN, RETRO-FILTER, FPS.",
+		"gfx_hint": "KLICK = NÄCHSTER WERT - RECHTSKLICK = VORHERIGER WERT",
+		"gfx_res": "3D-AUFLÖSUNG",
+		"gfx_res_desc": "ORIGINAL = 960X540. 150% / 200% = SUPERSAMPLING (FORDERND).",
+		"gfx_upscale": "HOCHSKALIEREN",
+		"gfx_upscale_desc": "NUR UNTER NATIVER AUFLÖSUNG. FSR 1.0 IST SCHÄRFER.",
+		"gfx_msaa": "MSAA",
+		"gfx_msaa_desc": "GLÄTTET 3D-KANTEN. KOSTET VIEL LEISTUNG.",
+		"gfx_fxaa": "FXAA",
+		"gfx_fxaa_desc": "GLÄTTET KANTEN. KOSTET KAUM LEISTUNG, ETWAS WEICHER.",
+		"gfx_taa": "TAA",
+		"gfx_taa_desc": "GLÄTTET KANTEN UND FLIMMERN. KANN BEI BEWEGUNG SCHMIEREN.",
+		"gfx_filter": "TEXTURFILTER",
+		"gfx_filter_desc": "ORIGINAL = PIXEL-LOOK. ANISOTROP = AUCH SCHRÄG SCHARF.",
+		"gfx_retro": "RETRO-FILTER",
+		"gfx_retro_desc": "DIE FARBREDUZIERUNG DES SPIELS. AUS = WEICHE FARBEN.",
+		"gfx_fps": "FPS-ANZEIGE",
+		"gfx_fps_desc": "ZEIGT FPS UND 3D-AUFLÖSUNG OBEN RECHTS.",
+		"gfx_reset": "[ ZURÜCKSETZEN ]",
+		"back": "[ ZURÜCK ]",
+		"v_original": "ORIGINAL",
+		"v_native": "NATIV",
+		"v_custom": "ANGEPASST",
+		"v_on": "AN",
+		"v_off": "AUS",
+		"v_bilinear": "BILINEAR",
+		"v_trilinear": "TRILINEAR",
+		"v_aniso": "ANISOTROP %dX",
 	},
 	"TR": {
 		"poem": "NEON VIZILDIYOR. KAPI ARKANDAN KAPANDI.\nMASADA KRUPİYE. KARŞISINDA SEN, OYUN BAŞLADI.\nKIRMIZI ÖLÜMDÜR, MAVİ İSE ŞANS -\nNAMLUDAKİ GERİ DÖNMEZ. BU, ÖLÜMLE DANS.",
@@ -1577,11 +2262,8 @@ const STRINGS := {
 		"duel_desc": "KRUPİYE DE HER FİŞEĞİ BİLİR. KARTLAR AÇIK.",
 		"size": "BÜYÜK GÖSTERGE",
 		"size_desc": "SOL ÜSTTEKİ GÖSTERGEYİ İKİ KATINA ÇIKARIR.",
-		"sharp": "NET GRAFİK",
-		"sharp_desc": "3D, 960X540 YERİNE TAM ÇÖZÜNÜRLÜKTE. GÖRÜNÜMÜ DEĞİŞTİRİR.",
 		"eff_open": "SKOR TABLOSU AÇIK KALIR",
 		"eff_block": "SKOR TABLOSUNU KAPATIR",
-		"eff_exp": "DENEYSEL",
 		"eff_confirm": "ONAYLAMAK İÇİN TEKRAR TIKLA",
 		"this_ok": "BU OYUN: SKOR TABLOSU MÜMKÜN",
 		"this_no": "BU OYUN: SKOR TABLOSU YOK - %s",
@@ -1605,6 +2287,35 @@ const STRINGS := {
 		"board_yes": "SKOR TABLOSU: EVET",
 		"board_no": "SKOR TABLOSU: HAYIR",
 		"mp_off": "MOD MENÜSÜ ÇOK OYUNCULUDA KAPALI",
+		"graphics": "GRAFİK",
+		"graphics_desc": "3D ÇÖZÜNÜRLÜK, KENAR YUMUŞATMA, DOKULAR, RETRO FİLTRE, FPS.",
+		"gfx_hint": "TIKLA = SONRAKİ DEĞER - SAĞ TIK = ÖNCEKİ DEĞER",
+		"gfx_res": "3D ÇÖZÜNÜRLÜK",
+		"gfx_res_desc": "ORİJİNAL = 960X540. 150% / 200% = SÜPER ÖRNEKLEME (AĞIR).",
+		"gfx_upscale": "ÖLÇEKLEME",
+		"gfx_upscale_desc": "YALNIZCA YEREL ÇÖZÜNÜRLÜĞÜN ALTINDA. FSR 1.0 DAHA NET.",
+		"gfx_msaa": "MSAA",
+		"gfx_msaa_desc": "3D KENARLARI YUMUŞATIR. ÇOK PERFORMANS İSTER.",
+		"gfx_fxaa": "FXAA",
+		"gfx_fxaa_desc": "KENARLARI YUMUŞATIR. NEREDEYSE BEDAVA, BİRAZ DAHA YUMUŞAK.",
+		"gfx_taa": "TAA",
+		"gfx_taa_desc": "KENARLARI VE TİTREMEYİ YUMUŞATIR. HAREKETTE BULANIKLAŞABİLİR.",
+		"gfx_filter": "DOKU FİLTRESİ",
+		"gfx_filter_desc": "ORİJİNAL = PİKSEL GÖRÜNÜM. ANİZOTROPİK = AÇIDA DA NET.",
+		"gfx_retro": "RETRO FİLTRE",
+		"gfx_retro_desc": "OYUNUN RENK AZALTMASI. KAPALI = YUMUŞAK RENKLER.",
+		"gfx_fps": "FPS GÖSTERGESİ",
+		"gfx_fps_desc": "SAĞ ÜSTTE FPS VE 3D ÇÖZÜNÜRLÜĞÜ GÖSTERİR.",
+		"gfx_reset": "[ SIFIRLA ]",
+		"back": "[ GERİ ]",
+		"v_original": "ORİJİNAL",
+		"v_native": "YEREL",
+		"v_custom": "ÖZEL",
+		"v_on": "AÇIK",
+		"v_off": "KAPALI",
+		"v_bilinear": "BİLİNEER",
+		"v_trilinear": "TRİLİNEER",
+		"v_aniso": "ANİZOTROPİK %dX",
 	},
 	"UA": {
 		"poem": "ГУДЕ НЕОН. ГРЮКНУЛИ ДВЕРІ НАРАЗ.\nЗА СТОЛОМ - КРУП'Є. НАВПРОТИ - ТИ. ЦЕ ТВІЙ ЧАС.\nЧЕРВОНИЙ - СМЕРТЬ, А СИНІЙ - ЦЕ ФАРТ.\nЩО В СТВОЛІ - ТОГО НЕ ВЕРНЕШ. ТАКИЙ АЗАРТ.",
@@ -1621,11 +2332,8 @@ const STRINGS := {
 		"duel_desc": "КРУП'Є ТЕЖ ЗНАЄ КОЖЕН ПАТРОН. КАРТИ НА СТІЛ.",
 		"size": "ВЕЛИКА ПАНЕЛЬ",
 		"size_desc": "ЗБІЛЬШУЄ ПАНЕЛЬ ЗЛІВА ВГОРІ ВДВІЧІ.",
-		"sharp": "ЧІТКА ГРАФІКА",
-		"sharp_desc": "3D У ПОВНІЙ РОЗДІЛЬНОСТІ ЗАМІСТЬ 960X540. ЗМІНЮЄ ВИГЛЯД.",
 		"eff_open": "ТАБЛИЦЯ ЛІДЕРІВ ВІДКРИТА",
 		"eff_block": "БЛОКУЄ ТАБЛИЦЮ ЛІДЕРІВ",
-		"eff_exp": "ЕКСПЕРИМЕНТАЛЬНО",
 		"eff_confirm": "НАТИСНИ ЩЕ РАЗ, ЩОБ ПІДТВЕРДИТИ",
 		"this_ok": "ЦЕЙ ЗАБІГ: ТАБЛИЦЯ ЛІДЕРІВ ДОСТУПНА",
 		"this_no": "ЦЕЙ ЗАБІГ: БЕЗ ТАБЛИЦІ ЛІДЕРІВ - %s",
@@ -1649,6 +2357,35 @@ const STRINGS := {
 		"board_yes": "ТАБЛИЦЯ ЛІДЕРІВ: ТАК",
 		"board_no": "ТАБЛИЦЯ ЛІДЕРІВ: НІ",
 		"mp_off": "МОД-МЕНЮ ВИМКНЕНО В МУЛЬТИПЛЕЄРІ",
+		"graphics": "ГРАФІКА",
+		"graphics_desc": "3D-РОЗДІЛЬНІСТЬ, ЗГЛАДЖУВАННЯ, ТЕКСТУРИ, РЕТРО-ФІЛЬТР, FPS.",
+		"gfx_hint": "КЛІК = НАСТУПНЕ ЗНАЧЕННЯ - ПРАВИЙ КЛІК = ПОПЕРЕДНЄ",
+		"gfx_res": "3D-РОЗДІЛЬНІСТЬ",
+		"gfx_res_desc": "ОРИГІНАЛ = 960X540. 150% / 200% = СУПЕРСЕМПЛІНГ (ВИМОГЛИВО).",
+		"gfx_upscale": "МАСШТАБУВАННЯ",
+		"gfx_upscale_desc": "ЛИШЕ НИЖЧЕ РІДНОЇ РОЗДІЛЬНОСТІ. FSR 1.0 ЧІТКІШЕ.",
+		"gfx_msaa": "MSAA",
+		"gfx_msaa_desc": "ЗГЛАДЖУЄ 3D-КРАЇ. СИЛЬНО НАВАНТАЖУЄ.",
+		"gfx_fxaa": "FXAA",
+		"gfx_fxaa_desc": "ЗГЛАДЖУЄ КРАЇ. МАЙЖЕ БЕЗКОШТОВНО, ТРОХИ М'ЯКШЕ.",
+		"gfx_taa": "TAA",
+		"gfx_taa_desc": "ЗГЛАДЖУЄ КРАЇ ТА МЕРЕХТІННЯ. У РУСІ МОЖЕ РОЗМАЗУВАТИ.",
+		"gfx_filter": "ФІЛЬТР ТЕКСТУР",
+		"gfx_filter_desc": "ОРИГІНАЛ = ПІКСЕЛЬНИЙ ВИГЛЯД. АНІЗОТРОПНИЙ = ЧІТКО ПІД КУТОМ.",
+		"gfx_retro": "РЕТРО-ФІЛЬТР",
+		"gfx_retro_desc": "ЗМЕНШЕННЯ КОЛЬОРІВ У ГРІ. ВИМК = ПЛАВНІ КОЛЬОРИ.",
+		"gfx_fps": "ПОКАЗ FPS",
+		"gfx_fps_desc": "ПОКАЗУЄ FPS І 3D-РОЗДІЛЬНІСТЬ СПРАВА ВГОРІ.",
+		"gfx_reset": "[ СКИНУТИ ]",
+		"back": "[ НАЗАД ]",
+		"v_original": "ОРИГІНАЛ",
+		"v_native": "РІДНА",
+		"v_custom": "СВОЄ",
+		"v_on": "УВІМК",
+		"v_off": "ВИМК",
+		"v_bilinear": "БІЛІНІЙНИЙ",
+		"v_trilinear": "ТРИЛІНІЙНИЙ",
+		"v_aniso": "АНІЗОТРОПНИЙ %dX",
 	},
 	"ZHS": {
 		"poem": "霓虹嗡嗡作响，铁门紧闭。\n桌边是庄家，对面是你。\n红色是死亡，蓝色是运气——\n上了膛的那一发，谁也收不回去。",
@@ -1665,11 +2402,8 @@ const STRINGS := {
 		"duel_desc": "庄家也知道每一发子弹。明牌对决。",
 		"size": "放大显示",
 		"size_desc": "将左上角的显示放大一倍。",
-		"sharp": "清晰画面",
-		"sharp_desc": "3D以全分辨率渲染，而非960X540。会改变画面风格。",
 		"eff_open": "排行榜保持开放",
 		"eff_block": "禁用排行榜",
-		"eff_exp": "实验性",
 		"eff_confirm": "再次点击以确认",
 		"this_ok": "本局：可上排行榜",
 		"this_no": "本局：不计入排行榜 - %s",
@@ -1693,6 +2427,35 @@ const STRINGS := {
 		"board_yes": "排行榜：是",
 		"board_no": "排行榜：否",
 		"mp_off": "多人模式下模组菜单已关闭",
+		"graphics": "画面",
+		"graphics_desc": "3D分辨率、抗锯齿、纹理、复古滤镜、FPS。",
+		"gfx_hint": "点击 = 下一个值 - 右键 = 上一个值",
+		"gfx_res": "3D分辨率",
+		"gfx_res_desc": "原版 = 960X540。150% / 200% = 超采样（负担很重）。",
+		"gfx_upscale": "放大方式",
+		"gfx_upscale_desc": "仅在低于原生分辨率时生效。FSR 1.0 更清晰。",
+		"gfx_msaa": "MSAA",
+		"gfx_msaa_desc": "平滑3D边缘。非常吃性能。",
+		"gfx_fxaa": "FXAA",
+		"gfx_fxaa_desc": "平滑边缘。几乎不吃性能，稍微变软。",
+		"gfx_taa": "TAA",
+		"gfx_taa_desc": "平滑边缘和闪烁。移动时可能拖影。",
+		"gfx_filter": "纹理过滤",
+		"gfx_filter_desc": "原版 = 保留像素风格。各向异性 = 斜看也清晰。",
+		"gfx_retro": "复古滤镜",
+		"gfx_retro_desc": "游戏的减色效果。关 = 色彩平滑。",
+		"gfx_fps": "FPS显示",
+		"gfx_fps_desc": "在右上角显示FPS和3D分辨率。",
+		"gfx_reset": "[ 重置 ]",
+		"back": "[ 返回 ]",
+		"v_original": "原版",
+		"v_native": "原生",
+		"v_custom": "自定义",
+		"v_on": "开",
+		"v_off": "关",
+		"v_bilinear": "双线性",
+		"v_trilinear": "三线性",
+		"v_aniso": "各向异性 %dX",
 	},
 	"ZHT": {
 		"poem": "霓虹嗡嗡作響，鐵門緊閉。\n桌邊是莊家，對面是你。\n紅色是死亡，藍色是運氣——\n上了膛的那一發，誰也收不回去。",
@@ -1709,11 +2472,8 @@ const STRINGS := {
 		"duel_desc": "莊家也知道每一發子彈。明牌對決。",
 		"size": "放大顯示",
 		"size_desc": "將左上角的顯示放大一倍。",
-		"sharp": "清晰畫面",
-		"sharp_desc": "3D以全解析度渲染，而非960X540。會改變畫面風格。",
 		"eff_open": "排行榜保持開放",
 		"eff_block": "停用排行榜",
-		"eff_exp": "實驗性",
 		"eff_confirm": "再次點擊以確認",
 		"this_ok": "本局：可上排行榜",
 		"this_no": "本局：不計入排行榜 - %s",
@@ -1737,5 +2497,34 @@ const STRINGS := {
 		"board_yes": "排行榜：是",
 		"board_no": "排行榜：否",
 		"mp_off": "多人模式下模組選單已關閉",
+		"graphics": "畫面",
+		"graphics_desc": "3D解析度、反鋸齒、材質、復古濾鏡、FPS。",
+		"gfx_hint": "點擊 = 下一個值 - 右鍵 = 上一個值",
+		"gfx_res": "3D解析度",
+		"gfx_res_desc": "原版 = 960X540。150% / 200% = 超取樣（負擔很重）。",
+		"gfx_upscale": "放大方式",
+		"gfx_upscale_desc": "僅在低於原生解析度時生效。FSR 1.0 更清晰。",
+		"gfx_msaa": "MSAA",
+		"gfx_msaa_desc": "平滑3D邊緣。非常吃效能。",
+		"gfx_fxaa": "FXAA",
+		"gfx_fxaa_desc": "平滑邊緣。幾乎不吃效能，稍微變柔。",
+		"gfx_taa": "TAA",
+		"gfx_taa_desc": "平滑邊緣和閃爍。移動時可能拖影。",
+		"gfx_filter": "材質過濾",
+		"gfx_filter_desc": "原版 = 保留像素風格。各向異性 = 斜看也清晰。",
+		"gfx_retro": "復古濾鏡",
+		"gfx_retro_desc": "遊戲的減色效果。關 = 色彩平滑。",
+		"gfx_fps": "FPS顯示",
+		"gfx_fps_desc": "在右上角顯示FPS和3D解析度。",
+		"gfx_reset": "[ 重設 ]",
+		"back": "[ 返回 ]",
+		"v_original": "原版",
+		"v_native": "原生",
+		"v_custom": "自訂",
+		"v_on": "開",
+		"v_off": "關",
+		"v_bilinear": "雙線性",
+		"v_trilinear": "三線性",
+		"v_aniso": "各向異性 %dX",
 	},
 }

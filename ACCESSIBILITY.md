@@ -8,6 +8,10 @@ what its known limits are and how to report a barrier.
 - **Text, not only color:** the memory aid shows the numbers as text ("3 LIVE", "2 BLANK"), and the
   leaderboard status is written out ("LEADERBOARD: YES / NO"), not only shown as a color.
 - **Large display:** the "Large display" option doubles the size of the display in the top left.
+- **Graphics page:** the game's retro filter (its color reduction) can be turned off for smooth color
+  gradients, and any 3D resolution other than *Original* also draws texts and menus at window
+  resolution, so the pixel font gets sharper edges. Every value can be reached with the left mouse button
+  alone, because the values repeat in a circle. Right-click (previous value) is only a shortcut.
 - **16 languages:** the mod follows the game's own language setting automatically.
 - **Settings are remembered** between game sessions, so you only set things up once.
 - **No accidental input:** while the menu is open, the game receives no input. The only timed action is
@@ -24,8 +28,9 @@ what its known limits are and how to report a barrier.
 - **Mouse needed for the menu.** F1 opens and closes the menu, but the options can only be changed with
   a mouse click. There is no keyboard or controller navigation inside the menu yet.
 - **F1 cannot be changed** to another key.
-- **Small pixel font.** The mod uses the game's pixel font at the game's 960×540 resolution. The menu
-  itself cannot be scaled, only the display in the top left (with "Large display").
+- **Small pixel font.** The mod uses the game's pixel font, laid out for the game's 960×540 resolution.
+  The menu itself cannot be made bigger, only the display in the top left (with "Large display"). A
+  higher 3D resolution on the graphics page makes the font sharper, but not larger.
 - **Colors in cheat mode.** The shell order in cheat mode is shown as red (live) and blue (blank) blocks,
   with a yellow mark under the shell in the chamber. This part has no text alternative yet.
 - **No screen reader support.** The game itself does not expose its interface to screen readers, and

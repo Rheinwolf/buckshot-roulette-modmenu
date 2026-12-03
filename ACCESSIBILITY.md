@@ -18,6 +18,9 @@ what its known limits are and how to report a barrier.
   gradients, and any 3D resolution other than *Original* also draws texts and menus at window
   resolution, so the pixel font gets sharper edges. Every value can be reached with the left mouse button
   alone, because the values repeat in a circle. Right-click (previous value) is only a shortcut.
+- **Safe way back from the graphics beta:** the beta render limit warns on the page itself that MSAA and
+  TAA should be off first. If the game still does not end cleanly while the beta is on, the next start
+  goes back to the engine's 2x, so the game and the menu stay reachable.
 - **16 languages:** the mod follows the game's own language setting automatically.
 - **Settings are remembered** between game sessions, so you only set things up once.
 - **No accidental input:** while the menu is open, the game receives no input. The only timed action is

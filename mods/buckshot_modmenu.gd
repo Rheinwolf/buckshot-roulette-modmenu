@@ -14,9 +14,11 @@ extends CanvasLayer
 ##   CHEAT MODE      Default: off. Also shows the exact shell order, all the time.
 ##   DUEL MODE       Default: off. The dealer knows every shell too.
 ##   LARGE DISPLAY   Doubles the size of the display in the top left.
-##   GRAPHICS        Own page: 3D resolution (up to 200% supersampling), FSR 1.0 upscaling,
-##                   MSAA, FXAA, TAA, texture filter (up to 16x anisotropic), the game's
-##                   retro color filter, FPS display. Default: everything like the original.
+##   GRAPHICS        Own page: 3D resolution (up to 8K, plus up to 200% supersampling), a beta
+##                   render limit of 4x, 8x or 16x instead of the engine's 2x (at most 16384
+##                   pixels per side), FSR 1.0 upscaling, MSAA, FXAA, TAA, texture filter (up to
+##                   16x anisotropic), the game's retro color filter, FPS display. Default:
+##                   everything like the original.
 ##
 ## Leaderboard: the game only uploads scores in Double or Nothing. If cheat or duel mode was
 ## on at any point during a run, the mod blocks the upload for that run. If the upload cannot
@@ -30,7 +32,7 @@ extends CanvasLayer
 ## Settings: user://buckshot_modmenu.cfg
 
 const MENU_KEY := KEY_F1
-const VERSION := "1.2.0"
+const VERSION := "1.3.0"
 const SETTINGS_PATH := "user://buckshot_modmenu.cfg"
 const TAG := "[ModMenu] "
 const FONT_PATH := "res://fonts/fake receipt.otf"   # the game's own pixel font
@@ -55,9 +57,13 @@ const COL_BAD := Color(1, 0.38, 0.33)
 # Graphics page: each setting cycles through its values. The first value is the game's own
 # setting. Supersampling multiplies the 3D resolution, but Godot 4.1 caps the 3D render scale
 # at 2x the picture per axis (MAX_3D_SCALE); SMAA only exists in later Godot versions.
+# Render limits above 2x are a beta: the 3D scene is drawn through a SubViewport 2, 4 or 8
+# times the size of the picture that itself renders at up to 2x, then scaled down into the
+# window.
 const GFX_CHOICES := {
-	"gfx_res": ["original", "720p", "1080p", "1440p", "2160p", "native"],
+	"gfx_res": ["original", "720p", "1080p", "1440p", "2160p", "2880p", "3240p", "4320p", "native"],
 	"gfx_ss": ["off", "125", "150", "200"],
+	"gfx_limit": ["2x", "4x", "8x", "16x"],
 	"gfx_upscale": ["bilinear", "fsr"],
 	"gfx_msaa": ["off", "2", "4", "8"],
 	"gfx_fxaa": ["off", "on"],
@@ -66,9 +72,16 @@ const GFX_CHOICES := {
 	"gfx_retro": ["on", "off"],
 	"gfx_fps": ["off", "on"],
 }
-const RES_HEIGHTS := {"720p": 720.0, "1080p": 1080.0, "1440p": 1440.0, "2160p": 2160.0}
+const RES_HEIGHTS := {"720p": 720.0, "1080p": 1080.0, "1440p": 1440.0, "2160p": 2160.0,
+	"2880p": 2880.0, "3240p": 3240.0, "4320p": 4320.0}
+const RES_NAMES := {"2160p": "4K", "2880p": "5K", "3240p": "6K", "4320p": "8K"}
 const SS_FACTORS := {"125": 1.25, "150": 1.5, "200": 2.0}
 const MAX_3D_SCALE := 2.0   # the engine clamps scaling_3d_scale to this (tested)
+const LIMIT_SCALES := {"2x": 2.0, "4x": 4.0, "8x": 8.0, "16x": 16.0}
+# The engine clamps every 3D picture to 16384 pixels per side, on every graphics card
+# (Godot 4.1, renderer_viewport.cpp). That is the absolute maximum of the beta: 6.4x on a 1440p
+# screen, 8.5x on 1080p, 4.3x on 4K; 16x only for a picture up to 1024 pixels wide.
+const MAX_RENDER_SIZE := 16384.0
 const MSAA_LEVELS := {"off": Viewport.MSAA_DISABLED, "2": Viewport.MSAA_2X, "4": Viewport.MSAA_4X, "8": Viewport.MSAA_8X}
 const ANISO_KEY := "rendering/textures/default_filters/anisotropic_filtering_level"
 const ANISO_LEVELS := {"aniso2": 1, "aniso4": 2, "aniso8": 3, "aniso16": 4}
@@ -127,6 +140,12 @@ var _base_size := Vector2(960, 540)
 var _filters_used := false     # texture filters were changed at some point in this session
 var _retro_used := false       # retro filter was switched off at some point in this session
 var _fps_next := 0
+var _beta_vp: SubViewport = null     # beta render limit: renders the 3D scene above 2x
+var _beta_cam: Camera3D = null
+var _beta_layer: CanvasLayer = null
+var _beta_rect: TextureRect = null
+var _beta_running := false     # saved: the beta was active and the game has not ended cleanly yet
+var _beta_crashed := false     # the last game ended while the beta was active
 
 # Language
 var _lang := "EN"
@@ -186,6 +205,9 @@ func _ready() -> void:
 	_build_fps()
 	_init_graphics()
 	print(TAG + "v%s loaded - F1 = mod menu (language: %s)" % [VERSION, _lang])
+	if _beta_crashed:
+		print(TAG + "graphics: render limit back to 2x - the last game ended while the beta was on")
+		_show_toast(_t("beta_crash"))
 	if not _gfx_is_default():
 		print(TAG + "graphics: " + _gfx_summary())
 
@@ -194,6 +216,8 @@ func _exit_tree() -> void:
 	# The blocker is deliberately kept out of the scene tree (otherwise the _ready of the
 	# game's leaderboard class would run) - so free it here, or it leaks on exit.
 	_free_blocker()
+	# A clean exit: the beta did not crash the game. Also gives the window its 3D back.
+	_beta_stop()
 
 
 func _input(event: InputEvent) -> void:
@@ -999,9 +1023,12 @@ func _gfx_label(v: String) -> String:
 		"bilinear": return _t("v_bilinear")
 		"trilinear": return _t("v_trilinear")
 		"fsr": return "FSR 1.0"
-		"720p", "1080p", "1440p", "2160p": return v.to_upper()
+		"2x": return "2X"
+		"4x", "8x", "16x": return v.to_upper() + " (" + _t("v_beta") + ")"
 		"125", "150", "200": return v + "%"
 		"2", "4", "8": return v + "X"
+	if RES_HEIGHTS.has(v):
+		return v.to_upper() + (" (" + RES_NAMES[v] + ")" if RES_NAMES.has(v) else "")
 	if v.begins_with("aniso"):
 		return _t("v_aniso") % int(v.trim_prefix("aniso"))
 	return v.to_upper()
@@ -1030,11 +1057,7 @@ func _apply_graphics() -> void:
 		root.content_scale_mode = _orig_scale_mode
 	else:
 		root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
-	root.scaling_3d_scale = _res_scale()
-	root.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if _gfx["gfx_upscale"] == "fsr" else Viewport.SCALING_3D_MODE_BILINEAR
-	root.msaa_3d = MSAA_LEVELS[_gfx["gfx_msaa"]]
-	root.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if _gfx["gfx_fxaa"] == "on" else Viewport.SCREEN_SPACE_AA_DISABLED
-	root.use_taa = _gfx["gfx_taa"] == "on"
+	_apply_scale()
 	_apply_aniso()
 	if _gfx["gfx_filter"] != "original":
 		_filters_used = true
@@ -1070,22 +1093,226 @@ func _wanted_scale() -> float:
 	return ss
 
 
+# Highest 3D scale for the current window: the engine's 2x, or with the beta more. The beta
+# only works with a resolution other than "original" (there, 200% supersampling is the most).
+func _max_scale() -> float:
+	var lim: float = LIMIT_SCALES.get(_gfx["gfx_limit"], MAX_3D_SCALE)
+	if lim <= MAX_3D_SCALE or _gfx["gfx_res"] == "original":
+		return MAX_3D_SCALE
+	return _beta_limit(_screen_area(), lim)
+
+
+# Highest beta scale for a picture size: the chosen limit, as long as the 3D picture stays
+# within the engine's 16384 pixels per side.
+func _beta_limit(a: Vector2, lim: float) -> float:
+	var side := maxf(a.x, a.y)
+	if side <= 0.0:
+		return MAX_3D_SCALE
+	return clampf(MAX_RENDER_SIZE / side, MAX_3D_SCALE, lim)
+
+
+# Size of the beta SubViewport as a multiple of the picture: 2, 4 or 8, the smallest that
+# keeps its own 3D scale within the engine's 2x.
+func _beta_factor(total: float) -> int:
+	var k := 2
+	while k < 8 and total / k > MAX_3D_SCALE + 0.001:
+		k *= 2
+	return k
+
+
+func _total_scale() -> float:
+	return clampf(_wanted_scale(), 0.25, _max_scale())
+
+
 func _res_scale() -> float:
-	return clampf(_wanted_scale(), 0.25, MAX_3D_SCALE)
+	return minf(_total_scale(), MAX_3D_SCALE)
 
 
 func _scale_capped() -> bool:
-	return _wanted_scale() > MAX_3D_SCALE + 0.001
+	return _wanted_scale() > _max_scale() + 0.001
+
+
+func _beta_needed() -> bool:
+	return _total_scale() > MAX_3D_SCALE + 0.001
 
 
 func _render_size() -> Vector2i:
+	if _beta_vp != null:
+		return Vector2i((Vector2(_beta_vp.size) * _beta_vp.scaling_3d_scale).round())
 	var root := get_tree().root
 	var area := _base_size if root.content_scale_mode == Window.CONTENT_SCALE_MODE_VIEWPORT else _screen_area()
 	return Vector2i((area * root.scaling_3d_scale).round())
 
 
 func _on_window_resized() -> void:
-	get_tree().root.scaling_3d_scale = _res_scale()
+	_apply_scale()
+
+
+# MSAA, FXAA, TAA and the upscaler of a viewport that draws the 3D scene (the window, or the
+# beta's SubViewport).
+func _apply_3d_settings(vp: Viewport) -> void:
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if _gfx["gfx_upscale"] == "fsr" else Viewport.SCALING_3D_MODE_BILINEAR
+	vp.msaa_3d = MSAA_LEVELS[_gfx["gfx_msaa"]]
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if _gfx["gfx_fxaa"] == "on" else Viewport.SCREEN_SPACE_AA_DISABLED
+	vp.use_taa = _gfx["gfx_taa"] == "on"
+
+
+func _apply_scale() -> void:
+	if _beta_needed():
+		_beta_update()
+		return
+	_beta_stop()
+	var root := get_tree().root
+	_apply_3d_settings(root)
+	root.scaling_3d_scale = _res_scale()
+
+
+# ---- Beta render limit
+#
+# Above 2x, the window stops drawing 3D itself (disable_3d). A SubViewport that shares the
+# window's 3D world and is 2, 4 or 8 times the size of the picture renders it at up to 2x
+# again, so up to 16x per side (the engine stops at 16384 pixels per side). A shader averages
+# its pixels back down into the window. Its camera copies the window's camera right before
+# every frame is drawn. The picture is shown at the very bottom of the 2D layers, so the
+# game's own screen effects (retro filter, overlays) still lie on top of it. Mouse clicks are
+# unaffected: the game casts its rays from its own camera into the physics world.
+# MSAA and TAA work here too, but multiply the graphics memory (8x MSAA keeps eight samples of
+# every pixel). Running out of graphics memory cannot be caught from a script: the game hangs
+# (7680x4320 with 8x MSAA did that on an integrated GPU in a test). Hence the hint in the menu,
+# and the crash guard (beta_running in the settings) for the next start.
+
+# Shrinks the beta picture into the window: every screen pixel becomes the exact average of the
+# k x k beta pixels behind it (k = 2 * half_k). A linear-filtered tap at a pixel corner already
+# averages 2x2 pixels, so half_k x half_k taps cover them all.
+const BETA_SHADER := """
+shader_type canvas_item;
+
+uniform int half_k = 1;
+
+void fragment() {
+	vec4 sum = vec4(0.0);
+	float start = 1.0 - float(half_k);
+	for (int y = 0; y < half_k; y++) {
+		for (int x = 0; x < half_k; x++) {
+			sum += texture(TEXTURE, UV + (vec2(float(x), float(y)) * 2.0 + start) * TEXTURE_PIXEL_SIZE);
+		}
+	}
+	COLOR = sum / float(half_k * half_k);
+}
+"""
+
+
+func _beta_update() -> void:
+	var root := get_tree().root
+	# The window draws no 3D now: shrink its own 3D buffers before the big ones are made.
+	root.msaa_3d = Viewport.MSAA_DISABLED
+	root.use_taa = false
+	root.scaling_3d_scale = 1.0
+	if _beta_vp == null:
+		_beta_start()
+	_apply_3d_settings(_beta_vp)
+	# Every change of size or scale makes new buffers. Change first what keeps the size in
+	# between smaller, so it never goes past the limit on the way (e.g. a bigger window that
+	# needs a lower scale).
+	var total := _total_scale()
+	var k := _beta_factor(total)
+	var new_size := Vector2i((_screen_area() * k).round())
+	var new_scale := total / k
+	var old_px := float(_beta_vp.size.x) * _beta_vp.size.y
+	var old_scale := _beta_vp.scaling_3d_scale
+	if float(new_size.x) * new_size.y * old_scale * old_scale <= old_px * new_scale * new_scale:
+		_beta_vp.size = new_size
+		_beta_vp.scaling_3d_scale = new_scale
+	else:
+		_beta_vp.scaling_3d_scale = new_scale
+		_beta_vp.size = new_size
+	_beta_rect.size = root.get_visible_rect().size
+	_beta_rect.material.set_shader_parameter("half_k", int(k * 0.5))
+
+
+func _beta_start() -> void:
+	var root := get_tree().root
+	_beta_vp = SubViewport.new()
+	_beta_vp.name = "BetaRender"
+	_beta_vp.world_3d = root.find_world_3d()
+	_beta_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_beta_vp.use_debanding = root.use_debanding
+	_beta_vp.mesh_lod_threshold = root.mesh_lod_threshold
+	_beta_vp.texture_mipmap_bias = root.texture_mipmap_bias
+	_beta_vp.fsr_sharpness = root.fsr_sharpness
+	# Same shadow quality as the window (a SubViewport starts with a smaller shadow atlas).
+	_beta_vp.positional_shadow_atlas_size = root.positional_shadow_atlas_size
+	_beta_vp.positional_shadow_atlas_16_bits = root.positional_shadow_atlas_16_bits
+	for q in 4:
+		_beta_vp.set_positional_shadow_atlas_quadrant_subdiv(q, root.get_positional_shadow_atlas_quadrant_subdiv(q))
+	add_child(_beta_vp)
+	_beta_cam = Camera3D.new()
+	_beta_vp.add_child(_beta_cam)
+	_beta_sync()
+	_beta_cam.current = true
+	_beta_layer = CanvasLayer.new()
+	_beta_layer.name = "BetaPicture"
+	_beta_layer.layer = -128
+	_beta_rect = TextureRect.new()
+	_beta_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_beta_rect.texture = _beta_vp.get_texture()
+	_beta_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_beta_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	_beta_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR   # needed by BETA_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = Shader.new()
+	mat.shader.code = BETA_SHADER
+	_beta_rect.material = mat
+	_beta_layer.add_child(_beta_rect)
+	add_child(_beta_layer)
+	RenderingServer.frame_pre_draw.connect(_beta_sync)
+	root.disable_3d = true
+	_beta_running = true
+	_save_settings()   # if the game crashes now, the next start switches the beta off
+	print(TAG + "graphics: beta render on")
+
+
+func _beta_stop() -> void:
+	if _beta_vp == null:
+		return
+	if RenderingServer.frame_pre_draw.is_connected(_beta_sync):
+		RenderingServer.frame_pre_draw.disconnect(_beta_sync)
+	# Free the big buffers first, then give the window its own 3D back.
+	_beta_layer.free()
+	_beta_vp.free()
+	_beta_vp = null
+	_beta_cam = null
+	_beta_layer = null
+	_beta_rect = null
+	var root := get_tree().root
+	root.disable_3d = false
+	_apply_3d_settings(root)
+	root.scaling_3d_scale = _res_scale()
+	_beta_running = false
+	_save_settings()
+	print(TAG + "graphics: beta render off")
+
+
+# Right before a frame is drawn, after all scripts, animations and tweens have moved the
+# camera: copy the window's camera. The transform goes straight to the renderer, otherwise
+# it would only arrive one frame late.
+func _beta_sync() -> void:
+	if _beta_cam == null:
+		return
+	var root := get_tree().root
+	var world := root.find_world_3d()
+	if _beta_vp.world_3d != world:
+		_beta_vp.world_3d = world
+	var cam := root.get_camera_3d()
+	if cam == null or cam == _beta_cam:
+		return
+	_beta_cam.global_transform = cam.global_transform
+	RenderingServer.camera_set_transform(_beta_cam.get_camera_rid(), cam.get_camera_transform())
+	for p in ["projection", "fov", "size", "frustum_offset", "near", "far", "keep_aspect",
+			"h_offset", "v_offset", "cull_mask", "environment", "attributes"]:
+		var v = cam.get(p)
+		if _beta_cam.get(p) != v:
+			_beta_cam.set(p, v)
 
 
 # The renderer reads the anisotropic level when it creates its texture samplers. A change of
@@ -1096,9 +1323,10 @@ func _apply_aniso() -> void:
 	if int(ProjectSettings.get_setting(ANISO_KEY, _orig_aniso)) == level:
 		return
 	ProjectSettings.set_setting(ANISO_KEY, level)
-	var root := get_tree().root
-	root.texture_mipmap_bias = _orig_bias + 0.001
-	root.texture_mipmap_bias = _orig_bias
+	for vp in [get_tree().root, _beta_vp]:
+		if vp != null:
+			vp.texture_mipmap_bias = _orig_bias + 0.001
+			vp.texture_mipmap_bias = _orig_bias
 
 
 # New nodes (next scene, items, shells) get the current texture filter and retro setting.
@@ -1157,6 +1385,8 @@ func _retro_node(n) -> void:
 func _perf_text() -> String:
 	var s := _render_size()
 	var t := "%d FPS   3D %dX%d" % [Engine.get_frames_per_second(), s.x, s.y]
+	if _beta_vp != null:
+		t += " (" + _t("v_beta") + ")"
 	if _scale_capped():
 		t += " (" + _t("v_max") + ")"
 	return t
@@ -1320,7 +1550,7 @@ func _build_menu() -> void:
 	_gfx_panel.add_theme_stylebox_override("panel", sb)
 	_gfx_panel.visible = false
 	center.add_child(_gfx_panel)
-	var gv := _vbox(4)
+	var gv := _vbox(3)   # a little tighter than the main page: ten rows have to fit into 540
 	_gfx_panel.add_child(gv)
 	var ghead := _hbox(6)
 	gv.add_child(ghead)
@@ -1520,6 +1750,14 @@ func _load_settings() -> void:
 	if old_res in ["150", "200"] and not cfg.has_section_key("graphics", "ss"):
 		_gfx["gfx_res"] = "native"
 		_gfx["gfx_ss"] = old_res
+	# The beta was active when the last game ended without a clean exit (a crash, perhaps from
+	# too little video memory): start with the engine's 2x instead, or it could crash at every
+	# start before the menu can be opened.
+	if bool(cfg.get_value("graphics", "beta_running", false)):
+		if _gfx["gfx_limit"] != "2x":
+			_gfx["gfx_limit"] = "2x"
+			_beta_crashed = true
+		_save_settings()
 
 
 func _save_settings() -> void:
@@ -1530,6 +1768,8 @@ func _save_settings() -> void:
 	cfg.set_value("mod", "hud_size", _size)
 	for id in GFX_CHOICES:
 		cfg.set_value("graphics", id.trim_prefix("gfx_"), _gfx[id])
+	if _beta_running:
+		cfg.set_value("graphics", "beta_running", true)
 	cfg.save(SETTINGS_PATH)
 
 
@@ -1588,13 +1828,16 @@ const STRINGS := {
 		"board_yes": "LEADERBOARD: YES",
 		"board_no": "LEADERBOARD: NO",
 		"mp_off": "MOD MENU IS OFF IN MULTIPLAYER",
+		"beta_crash": "RENDER LIMIT BACK TO 2X: THE LAST GAME DID NOT END CLEANLY",
 		"graphics": "GRAPHICS",
 		"graphics_desc": "3D RESOLUTION, ANTI-ALIASING, TEXTURES, RETRO FILTER, FPS.",
 		"gfx_hint": "CLICK = NEXT VALUE - RIGHT CLICK = PREVIOUS VALUE",
 		"gfx_res": "3D RESOLUTION",
 		"gfx_res_desc": "ORIGINAL = 960X540, NATIVE = YOUR SCREEN. HIGHER = DEMANDING.",
 		"gfx_ss": "SUPERSAMPLING",
-		"gfx_ss_desc": "MULTIPLIES THE 3D RESOLUTION, UP TO THE ENGINE LIMIT. DEMANDING.",
+		"gfx_ss_desc": "MULTIPLIES THE 3D RESOLUTION, UP TO THE RENDER LIMIT. DEMANDING.",
+		"gfx_limit": "RENDER LIMIT",
+		"gfx_limit_desc": "ABOVE 2X = BETA. TURN OFF MSAA/TAA FIRST, OR THE GAME MAY HANG.",
 		"gfx_upscale": "UPSCALING",
 		"gfx_upscale_desc": "ONLY BELOW NATIVE RESOLUTION. FSR 1.0 IS SHARPER.",
 		"gfx_msaa": "MSAA",
@@ -1614,6 +1857,7 @@ const STRINGS := {
 		"v_original": "ORIGINAL",
 		"v_native": "NATIVE",
 		"v_max": "MAX",
+		"v_beta": "BETA",
 		"v_custom": "CUSTOM",
 		"v_on": "ON",
 		"v_off": "OFF",
@@ -1662,13 +1906,16 @@ const STRINGS := {
 		"board_yes": "EDETABEL: JAH",
 		"board_no": "EDETABEL: EI",
 		"mp_off": "MODIMENÜÜ ON MITMIKMÄNGUS VÄLJAS",
+		"beta_crash": "RENDERDUSE PIIR TAGASI 2X: EELMINE MÄNG EI LÕPPENUD KORRALIKULT",
 		"graphics": "GRAAFIKA",
 		"graphics_desc": "3D RESOLUTSIOON, SILUMINE, TEKSTUURID, RETROFILTER, FPS.",
 		"gfx_hint": "KLÕPS = JÄRGMINE VÄÄRTUS - PAREM KLÕPS = EELMINE VÄÄRTUS",
 		"gfx_res": "3D RESOLUTSIOON",
 		"gfx_res_desc": "ORIGINAAL = 960X540, NATIIVNE = SINU EKRAAN. KÕRGEM = NÕUDLIK.",
 		"gfx_ss": "SUPERSAMPLING",
-		"gfx_ss_desc": "KORRUTAB 3D RESOLUTSIOONI MOOTORI PIIRINI. NÕUDLIK.",
+		"gfx_ss_desc": "KORRUTAB 3D RESOLUTSIOONI RENDERDUSE PIIRINI. NÕUDLIK.",
+		"gfx_limit": "RENDERDUSE PIIR",
+		"gfx_limit_desc": "ÜLE 2X = BETA. LÜLITA ENNE MSAA/TAA VÄLJA: MÄNG VÕIB HANGUDA.",
 		"gfx_upscale": "SKALEERIMINE",
 		"gfx_upscale_desc": "AINULT ALLPOOL NATIIVSET RESOLUTSIOONI. FSR 1.0 ON TERAVAM.",
 		"gfx_msaa": "MSAA",
@@ -1688,6 +1935,7 @@ const STRINGS := {
 		"v_original": "ORIGINAAL",
 		"v_native": "NATIIVNE",
 		"v_max": "MAKS",
+		"v_beta": "BETA",
 		"v_custom": "KOHANDATUD",
 		"v_on": "SEES",
 		"v_off": "VÄLJAS",
@@ -1736,13 +1984,16 @@ const STRINGS := {
 		"board_yes": "ТАБЛИЦА ЛИДЕРОВ: ДА",
 		"board_no": "ТАБЛИЦА ЛИДЕРОВ: НЕТ",
 		"mp_off": "МОД-МЕНЮ ОТКЛЮЧЕНО В МУЛЬТИПЛЕЕРЕ",
+		"beta_crash": "ПРЕДЕЛ РЕНДЕРИНГА СНОВА 2X: ПРОШЛАЯ ИГРА ЗАВЕРШИЛАСЬ НЕКОРРЕКТНО",
 		"graphics": "ГРАФИКА",
 		"graphics_desc": "3D-РАЗРЕШЕНИЕ, СГЛАЖИВАНИЕ, ТЕКСТУРЫ, РЕТРО-ФИЛЬТР, FPS.",
 		"gfx_hint": "КЛИК = СЛЕДУЮЩЕЕ ЗНАЧЕНИЕ - ПРАВЫЙ КЛИК = ПРЕДЫДУЩЕЕ",
 		"gfx_res": "3D-РАЗРЕШЕНИЕ",
 		"gfx_res_desc": "ОРИГИНАЛ = 960X540, РОДНОЕ = ВАШ ЭКРАН. ВЫШЕ = ТЯЖЕЛО.",
 		"gfx_ss": "СУПЕРСЭМПЛИНГ",
-		"gfx_ss_desc": "УМНОЖАЕТ 3D-РАЗРЕШЕНИЕ ДО ПРЕДЕЛА ДВИЖКА. ТЯЖЕЛО.",
+		"gfx_ss_desc": "УМНОЖАЕТ 3D-РАЗРЕШЕНИЕ ДО ПРЕДЕЛА РЕНДЕРИНГА. ТЯЖЕЛО.",
+		"gfx_limit": "ПРЕДЕЛ РЕНДЕРИНГА",
+		"gfx_limit_desc": "ВЫШЕ 2X = БЕТА. СНАЧАЛА ВЫКЛЮЧИТЕ MSAA/TAA: ИГРА МОЖЕТ ЗАВИСНУТЬ.",
 		"gfx_upscale": "МАСШТАБИРОВАНИЕ",
 		"gfx_upscale_desc": "ТОЛЬКО НИЖЕ РОДНОГО РАЗРЕШЕНИЯ. FSR 1.0 ЧЁТЧЕ.",
 		"gfx_msaa": "MSAA",
@@ -1762,6 +2013,7 @@ const STRINGS := {
 		"v_original": "ОРИГИНАЛ",
 		"v_native": "РОДНОЕ",
 		"v_max": "МАКС",
+		"v_beta": "БЕТА",
 		"v_custom": "СВОЁ",
 		"v_on": "ВКЛ",
 		"v_off": "ВЫКЛ",
@@ -1810,13 +2062,16 @@ const STRINGS := {
 		"board_yes": "CLASIFICACIÓN: SÍ",
 		"board_no": "CLASIFICACIÓN: NO",
 		"mp_off": "EL MENÚ DE MODS ESTÁ DESACTIVADO EN MULTIJUGADOR",
+		"beta_crash": "LÍMITE DE RENDER DE VUELTA A 2X: LA ÚLTIMA PARTIDA NO SE CERRÓ BIEN",
 		"graphics": "GRÁFICOS",
 		"graphics_desc": "RESOLUCIÓN 3D, ANTIALIASING, TEXTURAS, FILTRO RETRO, FPS.",
 		"gfx_hint": "CLIC = SIGUIENTE VALOR - CLIC DERECHO = VALOR ANTERIOR",
 		"gfx_res": "RESOLUCIÓN 3D",
 		"gfx_res_desc": "ORIGINAL = 960X540, NATIVA = TU PANTALLA. MÁS ALTA = EXIGENTE.",
 		"gfx_ss": "SUPERMUESTREO",
-		"gfx_ss_desc": "MULTIPLICA LA RESOLUCIÓN 3D HASTA EL LÍMITE DEL MOTOR. EXIGENTE.",
+		"gfx_ss_desc": "MULTIPLICA LA RESOLUCIÓN 3D HASTA EL LÍMITE DE RENDER. EXIGENTE.",
+		"gfx_limit": "LÍMITE DE RENDER",
+		"gfx_limit_desc": "MÁS DE 2X = BETA. APAGA ANTES MSAA/TAA O EL JUEGO PUEDE COLGARSE.",
 		"gfx_upscale": "ESCALADO",
 		"gfx_upscale_desc": "SOLO BAJO LA RESOLUCIÓN NATIVA. FSR 1.0 ES MÁS NÍTIDO.",
 		"gfx_msaa": "MSAA",
@@ -1836,6 +2091,7 @@ const STRINGS := {
 		"v_original": "ORIGINAL",
 		"v_native": "NATIVA",
 		"v_max": "MÁX",
+		"v_beta": "BETA",
 		"v_custom": "PERSONALIZADO",
 		"v_on": "SÍ",
 		"v_off": "NO",
@@ -1884,13 +2140,16 @@ const STRINGS := {
 		"board_yes": "CLASIFICACIÓN: SÍ",
 		"board_no": "CLASIFICACIÓN: NO",
 		"mp_off": "EL MENÚ DE MODS ESTÁ DESACTIVADO EN MULTIJUGADOR",
+		"beta_crash": "LÍMITE DE RENDER DE VUELTA A 2X: LA ÚLTIMA PARTIDA NO SE CERRÓ BIEN",
 		"graphics": "GRÁFICOS",
 		"graphics_desc": "RESOLUCIÓN 3D, ANTIALIASING, TEXTURAS, FILTRO RETRO, FPS.",
 		"gfx_hint": "CLIC = SIGUIENTE VALOR - CLIC DERECHO = VALOR ANTERIOR",
 		"gfx_res": "RESOLUCIÓN 3D",
 		"gfx_res_desc": "ORIGINAL = 960X540, NATIVA = TU PANTALLA. MÁS ALTA = EXIGENTE.",
 		"gfx_ss": "SUPERMUESTREO",
-		"gfx_ss_desc": "MULTIPLICA LA RESOLUCIÓN 3D HASTA EL LÍMITE DEL MOTOR. EXIGENTE.",
+		"gfx_ss_desc": "MULTIPLICA LA RESOLUCIÓN 3D HASTA EL LÍMITE DE RENDER. EXIGENTE.",
+		"gfx_limit": "LÍMITE DE RENDER",
+		"gfx_limit_desc": "MÁS DE 2X = BETA. APAGA ANTES MSAA/TAA O EL JUEGO PUEDE COLGARSE.",
 		"gfx_upscale": "ESCALADO",
 		"gfx_upscale_desc": "SOLO BAJO LA RESOLUCIÓN NATIVA. FSR 1.0 ES MÁS NÍTIDO.",
 		"gfx_msaa": "MSAA",
@@ -1910,6 +2169,7 @@ const STRINGS := {
 		"v_original": "ORIGINAL",
 		"v_native": "NATIVA",
 		"v_max": "MÁX",
+		"v_beta": "BETA",
 		"v_custom": "PERSONALIZADO",
 		"v_on": "SÍ",
 		"v_off": "NO",
@@ -1958,13 +2218,16 @@ const STRINGS := {
 		"board_yes": "CLASSEMENT : OUI",
 		"board_no": "CLASSEMENT : NON",
 		"mp_off": "LE MENU MOD EST DÉSACTIVÉ EN MULTIJOUEUR",
+		"beta_crash": "LIMITE DE RENDU REMISE À 2X : LA DERNIÈRE PARTIE NE S'EST PAS BIEN TERMINÉE",
 		"graphics": "GRAPHISMES",
 		"graphics_desc": "RÉSOLUTION 3D, ANTICRÉNELAGE, TEXTURES, FILTRE RÉTRO, FPS.",
 		"gfx_hint": "CLIC = VALEUR SUIVANTE - CLIC DROIT = VALEUR PRÉCÉDENTE",
 		"gfx_res": "RÉSOLUTION 3D",
 		"gfx_res_desc": "ORIGINAL = 960X540, NATIVE = TON ÉCRAN. PLUS HAUT = LOURD.",
 		"gfx_ss": "SURÉCHANTILLONNAGE",
-		"gfx_ss_desc": "MULTIPLIE LA RÉSOLUTION 3D JUSQU'À LA LIMITE DU MOTEUR. LOURD.",
+		"gfx_ss_desc": "MULTIPLIE LA RÉSOLUTION 3D JUSQU'À LA LIMITE DE RENDU. LOURD.",
+		"gfx_limit": "LIMITE DE RENDU",
+		"gfx_limit_desc": "PLUS DE 2X = BÊTA. COUPE MSAA/TAA AVANT, OU LE JEU PEUT SE FIGER.",
 		"gfx_upscale": "MISE À L'ÉCHELLE",
 		"gfx_upscale_desc": "SEULEMENT SOUS LA RÉSOLUTION NATIVE. FSR 1.0 EST PLUS NET.",
 		"gfx_msaa": "MSAA",
@@ -1984,6 +2247,7 @@ const STRINGS := {
 		"v_original": "ORIGINAL",
 		"v_native": "NATIVE",
 		"v_max": "MAX",
+		"v_beta": "BÊTA",
 		"v_custom": "PERSONNALISÉ",
 		"v_on": "OUI",
 		"v_off": "NON",
@@ -2032,13 +2296,16 @@ const STRINGS := {
 		"board_yes": "CLASSIFICA: SÌ",
 		"board_no": "CLASSIFICA: NO",
 		"mp_off": "IL MENU MOD È DISATTIVATO IN MULTIGIOCATORE",
+		"beta_crash": "LIMITE DI RENDERING TORNATO A 2X: L'ULTIMA PARTITA NON SI È CHIUSA BENE",
 		"graphics": "GRAFICA",
 		"graphics_desc": "RISOLUZIONE 3D, ANTI-ALIASING, TEXTURE, FILTRO RETRÒ, FPS.",
 		"gfx_hint": "CLIC = VALORE SUCCESSIVO - CLIC DESTRO = VALORE PRECEDENTE",
 		"gfx_res": "RISOLUZIONE 3D",
 		"gfx_res_desc": "ORIGINALE = 960X540, NATIVA = IL TUO SCHERMO. PIÙ ALTA = PESANTE.",
 		"gfx_ss": "SUPERSAMPLING",
-		"gfx_ss_desc": "MOLTIPLICA LA RISOLUZIONE 3D FINO AL LIMITE DEL MOTORE. PESANTE.",
+		"gfx_ss_desc": "MOLTIPLICA LA RISOLUZIONE 3D FINO AL LIMITE DI RENDER. PESANTE.",
+		"gfx_limit": "LIMITE DI RENDERING",
+		"gfx_limit_desc": "OLTRE 2X = BETA. PRIMA SPEGNI MSAA/TAA, O IL GIOCO PUÒ BLOCCARSI.",
 		"gfx_upscale": "UPSCALING",
 		"gfx_upscale_desc": "SOLO SOTTO LA RISOLUZIONE NATIVA. FSR 1.0 È PIÙ NITIDO.",
 		"gfx_msaa": "MSAA",
@@ -2058,6 +2325,7 @@ const STRINGS := {
 		"v_original": "ORIGINALE",
 		"v_native": "NATIVA",
 		"v_max": "MAX",
+		"v_beta": "BETA",
 		"v_custom": "PERSONALIZZATO",
 		"v_on": "SÌ",
 		"v_off": "NO",
@@ -2106,13 +2374,16 @@ const STRINGS := {
 		"board_yes": "リーダーボード：対象",
 		"board_no": "リーダーボード：対象外",
 		"mp_off": "MODメニューはマルチプレイでは無効",
+		"beta_crash": "レンダリング上限を2Xに戻しました：前回のゲームが正常に終了しませんでした",
 		"graphics": "グラフィック",
 		"graphics_desc": "3D解像度、アンチエイリアス、テクスチャ、レトロフィルター、FPS。",
 		"gfx_hint": "クリック = 次の値 - 右クリック = 前の値",
 		"gfx_res": "3D解像度",
 		"gfx_res_desc": "オリジナル = 960X540、ネイティブ = 画面と同じ。高いほど高負荷。",
 		"gfx_ss": "スーパーサンプリング",
-		"gfx_ss_desc": "3D解像度をエンジンの上限まで倍増。高負荷。",
+		"gfx_ss_desc": "3D解像度をレンダリング上限まで倍増。高負荷。",
+		"gfx_limit": "レンダリング上限",
+		"gfx_limit_desc": "2X超はベータ。先にMSAA/TAAをオフに。ゲームが固まる恐れあり。",
 		"gfx_upscale": "アップスケール",
 		"gfx_upscale_desc": "ネイティブ解像度未満のときのみ。FSR 1.0の方がシャープ。",
 		"gfx_msaa": "MSAA",
@@ -2132,6 +2403,7 @@ const STRINGS := {
 		"v_original": "オリジナル",
 		"v_native": "ネイティブ",
 		"v_max": "最大",
+		"v_beta": "ベータ",
 		"v_custom": "カスタム",
 		"v_on": "オン",
 		"v_off": "オフ",
@@ -2180,13 +2452,16 @@ const STRINGS := {
 		"board_yes": "리더보드: 가능",
 		"board_no": "리더보드: 불가",
 		"mp_off": "멀티플레이에서는 모드 메뉴가 꺼져 있음",
+		"beta_crash": "렌더링 한계를 2X로 되돌림: 지난 게임이 정상적으로 종료되지 않음",
 		"graphics": "그래픽",
 		"graphics_desc": "3D 해상도, 안티에일리어싱, 텍스처, 레트로 필터, FPS.",
 		"gfx_hint": "클릭 = 다음 값 - 우클릭 = 이전 값",
 		"gfx_res": "3D 해상도",
 		"gfx_res_desc": "원본 = 960X540, 네이티브 = 화면 해상도. 높을수록 부하 큼.",
 		"gfx_ss": "슈퍼샘플링",
-		"gfx_ss_desc": "3D 해상도를 엔진 한계까지 배로 높임. 부하 큼.",
+		"gfx_ss_desc": "3D 해상도를 렌더링 한계까지 배로 높임. 부하 큼.",
+		"gfx_limit": "렌더링 한계",
+		"gfx_limit_desc": "2X 초과 = 베타. 먼저 MSAA/TAA를 끄세요. 게임이 멈출 수 있음.",
 		"gfx_upscale": "업스케일링",
 		"gfx_upscale_desc": "네이티브 해상도보다 낮을 때만. FSR 1.0이 더 선명함.",
 		"gfx_msaa": "MSAA",
@@ -2206,6 +2481,7 @@ const STRINGS := {
 		"v_original": "원본",
 		"v_native": "네이티브",
 		"v_max": "최대",
+		"v_beta": "베타",
 		"v_custom": "사용자 지정",
 		"v_on": "켬",
 		"v_off": "끔",
@@ -2254,13 +2530,16 @@ const STRINGS := {
 		"board_yes": "RANKING: TAK",
 		"board_no": "RANKING: NIE",
 		"mp_off": "MENU MODA JEST WYŁĄCZONE W TRYBIE WIELOOSOBOWYM",
+		"beta_crash": "LIMIT RENDEROWANIA ZNÓW 2X: OSTATNIA GRA NIE ZAKOŃCZYŁA SIĘ PRAWIDŁOWO",
 		"graphics": "GRAFIKA",
 		"graphics_desc": "ROZDZIELCZOŚĆ 3D, WYGŁADZANIE, TEKSTURY, FILTR RETRO, FPS.",
 		"gfx_hint": "KLIK = NASTĘPNA WARTOŚĆ - PRAWY KLIK = POPRZEDNIA WARTOŚĆ",
 		"gfx_res": "ROZDZIELCZOŚĆ 3D",
 		"gfx_res_desc": "ORYGINAŁ = 960X540, NATYWNA = TWÓJ EKRAN. WYŻEJ = WYMAGAJĄCE.",
 		"gfx_ss": "SUPERSAMPLING",
-		"gfx_ss_desc": "MNOŻY ROZDZIELCZOŚĆ 3D DO LIMITU SILNIKA. WYMAGAJĄCE.",
+		"gfx_ss_desc": "MNOŻY ROZDZIELCZOŚĆ 3D DO LIMITU RENDEROWANIA. WYMAGAJĄCE.",
+		"gfx_limit": "LIMIT RENDEROWANIA",
+		"gfx_limit_desc": "PONAD 2X = BETA. NAJPIERW WYŁĄCZ MSAA/TAA: GRA MOŻE SIĘ ZAWIESIĆ.",
 		"gfx_upscale": "SKALOWANIE",
 		"gfx_upscale_desc": "TYLKO PONIŻEJ ROZDZIELCZOŚCI NATYWNEJ.\nFSR 1.0 JEST OSTRZEJSZE.",
 		"gfx_msaa": "MSAA",
@@ -2280,6 +2559,7 @@ const STRINGS := {
 		"v_original": "ORYGINAŁ",
 		"v_native": "NATYWNA",
 		"v_max": "MAKS",
+		"v_beta": "BETA",
 		"v_custom": "WŁASNE",
 		"v_on": "WŁ.",
 		"v_off": "WYŁ.",
@@ -2328,13 +2608,16 @@ const STRINGS := {
 		"board_yes": "CLASSIFICAÇÃO: SIM",
 		"board_no": "CLASSIFICAÇÃO: NÃO",
 		"mp_off": "O MENU DE MODS ESTÁ DESLIGADO NO MULTIJOGADOR",
+		"beta_crash": "LIMITE DE RENDER DE VOLTA A 2X: O ÚLTIMO JOGO NÃO TERMINOU CORRETAMENTE",
 		"graphics": "GRÁFICOS",
 		"graphics_desc": "RESOLUÇÃO 3D, ANTIALIASING, TEXTURAS, FILTRO RETRÔ, FPS.",
 		"gfx_hint": "CLIQUE = PRÓXIMO VALOR - CLIQUE DIREITO = VALOR ANTERIOR",
 		"gfx_res": "RESOLUÇÃO 3D",
 		"gfx_res_desc": "ORIGINAL = 960X540, NATIVA = O TEU ECRÃ. MAIS ALTA = PESADO.",
 		"gfx_ss": "SUPERAMOSTRAGEM",
-		"gfx_ss_desc": "MULTIPLICA A RESOLUÇÃO 3D ATÉ AO LIMITE DO MOTOR. PESADO.",
+		"gfx_ss_desc": "MULTIPLICA A RESOLUÇÃO 3D ATÉ AO LIMITE DE RENDER. PESADO.",
+		"gfx_limit": "LIMITE DE RENDER",
+		"gfx_limit_desc": "MAIS DE 2X = BETA. DESLIGA ANTES MSAA/TAA: O JOGO PODE BLOQUEAR.",
 		"gfx_upscale": "UPSCALING",
 		"gfx_upscale_desc": "SÓ ABAIXO DA RESOLUÇÃO NATIVA. FSR 1.0 É MAIS NÍTIDO.",
 		"gfx_msaa": "MSAA",
@@ -2354,6 +2637,7 @@ const STRINGS := {
 		"v_original": "ORIGINAL",
 		"v_native": "NATIVA",
 		"v_max": "MÁX",
+		"v_beta": "BETA",
 		"v_custom": "PERSONALIZADO",
 		"v_on": "LIGADO",
 		"v_off": "DESLIGADO",
@@ -2402,13 +2686,16 @@ const STRINGS := {
 		"board_yes": "LEADERBOARD: JA",
 		"board_no": "LEADERBOARD: NEIN",
 		"mp_off": "MOD-MENÜ IST IM MULTIPLAYER AUS",
+		"beta_crash": "RENDER-LIMIT ZURÜCK AUF 2X: DAS LETZTE SPIEL ENDETE NICHT SAUBER",
 		"graphics": "GRAFIK",
 		"graphics_desc": "3D-AUFLÖSUNG, KANTENGLÄTTUNG, TEXTUREN, RETRO-FILTER, FPS.",
 		"gfx_hint": "KLICK = NÄCHSTER WERT - RECHTSKLICK = VORHERIGER WERT",
 		"gfx_res": "3D-AUFLÖSUNG",
 		"gfx_res_desc": "ORIGINAL = 960X540, NATIV = DEIN BILDSCHIRM. HÖHER = FORDERND.",
 		"gfx_ss": "SUPERSAMPLING",
-		"gfx_ss_desc": "VERVIELFACHT DIE 3D-AUFLÖSUNG BIS ZUM ENGINE-LIMIT. FORDERND.",
+		"gfx_ss_desc": "VERVIELFACHT DIE 3D-AUFLÖSUNG BIS ZUM RENDER-LIMIT. FORDERND.",
+		"gfx_limit": "RENDER-LIMIT",
+		"gfx_limit_desc": "ÜBER 2X = BETA. VORHER MSAA/TAA AUS, SONST KANN DAS SPIEL HÄNGEN.",
 		"gfx_upscale": "HOCHSKALIEREN",
 		"gfx_upscale_desc": "NUR UNTER NATIVER AUFLÖSUNG. FSR 1.0 IST SCHÄRFER.",
 		"gfx_msaa": "MSAA",
@@ -2428,6 +2715,7 @@ const STRINGS := {
 		"v_original": "ORIGINAL",
 		"v_native": "NATIV",
 		"v_max": "MAX",
+		"v_beta": "BETA",
 		"v_custom": "ANGEPASST",
 		"v_on": "AN",
 		"v_off": "AUS",
@@ -2476,13 +2764,16 @@ const STRINGS := {
 		"board_yes": "SKOR TABLOSU: EVET",
 		"board_no": "SKOR TABLOSU: HAYIR",
 		"mp_off": "MOD MENÜSÜ ÇOK OYUNCULUDA KAPALI",
+		"beta_crash": "İŞLEME SINIRI YİNE 2X: SON OYUN DÜZGÜN KAPANMADI",
 		"graphics": "GRAFİK",
 		"graphics_desc": "3D ÇÖZÜNÜRLÜK, KENAR YUMUŞATMA, DOKULAR, RETRO FİLTRE, FPS.",
 		"gfx_hint": "TIKLA = SONRAKİ DEĞER - SAĞ TIK = ÖNCEKİ DEĞER",
 		"gfx_res": "3D ÇÖZÜNÜRLÜK",
 		"gfx_res_desc": "ORİJİNAL = 960X540, YEREL = EKRANIN. DAHA YÜKSEK = AĞIR.",
 		"gfx_ss": "SÜPER ÖRNEKLEME",
-		"gfx_ss_desc": "3D ÇÖZÜNÜRLÜĞÜ MOTOR SINIRINA KADAR KATLAR. AĞIR.",
+		"gfx_ss_desc": "3D ÇÖZÜNÜRLÜĞÜ İŞLEME SINIRINA KADAR KATLAR. AĞIR.",
+		"gfx_limit": "İŞLEME SINIRI",
+		"gfx_limit_desc": "2X ÜSTÜ = BETA. ÖNCE MSAA/TAA'YI KAPAT, YOKSA OYUN DONABİLİR.",
 		"gfx_upscale": "ÖLÇEKLEME",
 		"gfx_upscale_desc": "YALNIZCA YEREL ÇÖZÜNÜRLÜĞÜN ALTINDA. FSR 1.0 DAHA NET.",
 		"gfx_msaa": "MSAA",
@@ -2502,6 +2793,7 @@ const STRINGS := {
 		"v_original": "ORİJİNAL",
 		"v_native": "YEREL",
 		"v_max": "MAKS",
+		"v_beta": "BETA",
 		"v_custom": "ÖZEL",
 		"v_on": "AÇIK",
 		"v_off": "KAPALI",
@@ -2550,13 +2842,16 @@ const STRINGS := {
 		"board_yes": "ТАБЛИЦЯ ЛІДЕРІВ: ТАК",
 		"board_no": "ТАБЛИЦЯ ЛІДЕРІВ: НІ",
 		"mp_off": "МОД-МЕНЮ ВИМКНЕНО В МУЛЬТИПЛЕЄРІ",
+		"beta_crash": "МЕЖА РЕНДЕРИНГУ ЗНОВУ 2X: МИНУЛА ГРА ЗАВЕРШИЛАСЯ НЕКОРЕКТНО",
 		"graphics": "ГРАФІКА",
 		"graphics_desc": "3D-РОЗДІЛЬНІСТЬ, ЗГЛАДЖУВАННЯ, ТЕКСТУРИ, РЕТРО-ФІЛЬТР, FPS.",
 		"gfx_hint": "КЛІК = НАСТУПНЕ ЗНАЧЕННЯ - ПРАВИЙ КЛІК = ПОПЕРЕДНЄ",
 		"gfx_res": "3D-РОЗДІЛЬНІСТЬ",
 		"gfx_res_desc": "ОРИГІНАЛ = 960X540, РІДНА = ВАШ ЕКРАН. ВИЩЕ = ВИМОГЛИВО.",
 		"gfx_ss": "СУПЕРСЕМПЛІНГ",
-		"gfx_ss_desc": "МНОЖИТЬ 3D-РОЗДІЛЬНІСТЬ ДО МЕЖІ РУШІЯ. ВИМОГЛИВО.",
+		"gfx_ss_desc": "МНОЖИТЬ 3D-РОЗДІЛЬНІСТЬ ДО МЕЖІ РЕНДЕРИНГУ. ВИМОГЛИВО.",
+		"gfx_limit": "МЕЖА РЕНДЕРИНГУ",
+		"gfx_limit_desc": "ПОНАД 2X = БЕТА. СПЕРШУ ВИМКНІТЬ MSAA/TAA: ГРА МОЖЕ ЗАВИСНУТИ.",
 		"gfx_upscale": "МАСШТАБУВАННЯ",
 		"gfx_upscale_desc": "ЛИШЕ НИЖЧЕ РІДНОЇ РОЗДІЛЬНОСТІ. FSR 1.0 ЧІТКІШЕ.",
 		"gfx_msaa": "MSAA",
@@ -2576,6 +2871,7 @@ const STRINGS := {
 		"v_original": "ОРИГІНАЛ",
 		"v_native": "РІДНА",
 		"v_max": "МАКС",
+		"v_beta": "БЕТА",
 		"v_custom": "СВОЄ",
 		"v_on": "УВІМК",
 		"v_off": "ВИМК",
@@ -2624,13 +2920,16 @@ const STRINGS := {
 		"board_yes": "排行榜：是",
 		"board_no": "排行榜：否",
 		"mp_off": "多人模式下模组菜单已关闭",
+		"beta_crash": "渲染上限已恢复为2X：上次游戏未正常退出",
 		"graphics": "画面",
 		"graphics_desc": "3D分辨率、抗锯齿、纹理、复古滤镜、FPS。",
 		"gfx_hint": "点击 = 下一个值 - 右键 = 上一个值",
 		"gfx_res": "3D分辨率",
 		"gfx_res_desc": "原版 = 960X540，原生 = 你的屏幕。越高负担越重。",
 		"gfx_ss": "超采样",
-		"gfx_ss_desc": "将3D分辨率倍增，直到引擎上限。负担很重。",
+		"gfx_ss_desc": "将3D分辨率倍增，直到渲染上限。负担很重。",
+		"gfx_limit": "渲染上限",
+		"gfx_limit_desc": "高于2X = 测试版。请先关闭MSAA/TAA，否则游戏可能卡死。",
 		"gfx_upscale": "放大方式",
 		"gfx_upscale_desc": "仅在低于原生分辨率时生效。FSR 1.0 更清晰。",
 		"gfx_msaa": "MSAA",
@@ -2650,6 +2949,7 @@ const STRINGS := {
 		"v_original": "原版",
 		"v_native": "原生",
 		"v_max": "最大",
+		"v_beta": "测试版",
 		"v_custom": "自定义",
 		"v_on": "开",
 		"v_off": "关",
@@ -2698,13 +2998,16 @@ const STRINGS := {
 		"board_yes": "排行榜：是",
 		"board_no": "排行榜：否",
 		"mp_off": "多人模式下模組選單已關閉",
+		"beta_crash": "渲染上限已恢復為2X：上次遊戲未正常結束",
 		"graphics": "畫面",
 		"graphics_desc": "3D解析度、反鋸齒、材質、復古濾鏡、FPS。",
 		"gfx_hint": "點擊 = 下一個值 - 右鍵 = 上一個值",
 		"gfx_res": "3D解析度",
 		"gfx_res_desc": "原版 = 960X540，原生 = 你的螢幕。越高負擔越重。",
 		"gfx_ss": "超取樣",
-		"gfx_ss_desc": "將3D解析度倍增，直到引擎上限。負擔很重。",
+		"gfx_ss_desc": "將3D解析度倍增，直到渲染上限。負擔很重。",
+		"gfx_limit": "渲染上限",
+		"gfx_limit_desc": "高於2X = 測試版。請先關閉MSAA/TAA，否則遊戲可能卡死。",
 		"gfx_upscale": "放大方式",
 		"gfx_upscale_desc": "僅在低於原生解析度時生效。FSR 1.0 更清晰。",
 		"gfx_msaa": "MSAA",
@@ -2724,6 +3027,7 @@ const STRINGS := {
 		"v_original": "原版",
 		"v_native": "原生",
 		"v_max": "最大",
+		"v_beta": "測試版",
 		"v_custom": "自訂",
 		"v_on": "開",
 		"v_off": "關",

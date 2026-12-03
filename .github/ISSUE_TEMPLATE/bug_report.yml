@@ -12,7 +12,7 @@ body:
     attributes:
       label: Mod version
       description: Shown in the top right of the mod menu.
-      placeholder: v1.2.0
+      placeholder: v1.3.0
     validations:
       required: true
   - type: input
@@ -61,8 +61,8 @@ body:
     id: graphics
     attributes:
       label: Graphics settings (optional)
-      description: If the problem is about graphics or performance, which values did you set on the graphics page?
-      placeholder: "3D resolution: native, supersampling: off, MSAA: 4x, texture filter: anisotropic 16x, retro filter: off"
+      description: If the problem is about graphics or performance, which values did you set on the graphics page, and which graphics card do you have?
+      placeholder: "3D resolution: 4320p, supersampling: off, render limit: 4x, MSAA: off, texture filter: anisotropic 16x, retro filter: off, GPU: ..."
     validations:
       required: false
   - type: textarea

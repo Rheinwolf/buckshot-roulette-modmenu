@@ -38,7 +38,7 @@ extends CanvasLayer
 ## Settings: user://buckshot_modmenu.cfg
 
 const MENU_KEY := KEY_F1
-const VERSION := "1.5.0"
+const VERSION := "1.5.1"
 const SETTINGS_PATH := "user://buckshot_modmenu.cfg"
 const TAG := "[ModMenu] "
 const VERSION_LINE := " - V%s MOD MENU LOADED (BY RHEINWOLF)"   # added to the game's version label
@@ -50,6 +50,9 @@ const LOG_PART_BYTES := 64 * 1024 * 1024
 const LOG_PERF_MS := 10000      # how often the debug log notes FPS and memory
 const LOG_STUTTER_MS := 250     # a frame slower than this counts as a stutter
 const LOG_ENGINE_LINES := 200   # at most this many different errors taken from the game's own log
+# How the game's log of a run shows what kind of run it was (the mod's start line, see _ready()).
+const LOG_MARK_GAME := " loaded - F1 = mod menu"
+const LOG_MARK_TEST := " loaded in a test run"
 const FONT_PATH := "res://fonts/fake receipt.otf"   # the game's own pixel font
 const FONT_SIZE := 10
 const HINT_MS := 8000        # how long "F1 = MOD MENU" stays in the display after a run starts
@@ -232,6 +235,7 @@ var _log_worst_ms := 0
 var _log_steam_id: RegEx = null
 var _log_user := ""            # Windows user name, kept out of the log
 var _log_engine_done := false  # the game's log of the previous session was read
+var _log_engine_dir := ""      # empty = the game's log folder (test scripts use a folder of their own)
 
 # Language
 var _lang := "EN"
@@ -295,9 +299,16 @@ func _ready() -> void:
 	_init_graphics()
 	# Test and tool runs (a script started with --script) never write into the player's log.
 	var args := OS.get_cmdline_args()
-	if _debug_log and not (args.has("--script") or args.has("-s")):
+	var test_run := args.has("--script") or args.has("-s")
+	if _debug_log and not test_run:
 		_open_log("game launched", true)
-	_log("v%s loaded - F1 = mod menu (language: %s)" % [VERSION, _lang])
+	# The start line goes out with printerr: the game's log saves it at once, so even the log of a
+	# run that crashed early shows whether it was a game or a test run (see _log_engine_errors()).
+	var loaded := "v%s%s (language: %s)" % [VERSION, LOG_MARK_GAME, _lang]
+	if test_run:
+		loaded = "v%s%s (--script), the debug log stays off" % [VERSION, LOG_MARK_TEST]
+	printerr(TAG + loaded)
+	_dbg("mod", loaded)
 	if _beta_crashed:
 		_log("graphics: render limit back to 2x - the last game ended while the beta was on")
 		_show_toast(_t("beta_crash"))
@@ -2152,8 +2163,8 @@ func _load_font() -> Font:
 # Turned on with DEBUG LOG in the menu. Every line gets a time stamp and is flushed right away,
 # so nothing is lost when the game crashes or freezes. It holds what the mod does, what everyone
 # at the table sees (a new load with its numbers, each shell fired or ejected), the menu and the
-# window, FPS and memory every 10 seconds, stutters, and the error lines of the game's own log
-# from the session before. The hidden shell order only appears while cheat or duel mode is on
+# window, FPS and graphics memory every 10 seconds, stutters, and the error lines of the game's own
+# log from the game session before (test and tool runs skipped). The hidden shell order only appears while cheat or duel mode is on
 # (such a run no longer counts for the leaderboard anyway). Steam IDs and the Windows user name
 # are masked. A start line and an end line frame every session: a start without an end means
 # the game crashed or froze.
@@ -2310,18 +2321,36 @@ func _window_mode_name(mode: int) -> String:
 	return "windowed"
 
 
-# The error lines of the game's own log from the session before. Godot renames that log to
-# godot<date>.log at every start; the current one is only complete once the game has exited.
+# The error lines of the game's own log from the game session before. Godot renames that log to
+# godot<date>.log at every start (also for test and tool runs of the exe); the current one is only
+# complete once the game has exited. Logs of test runs (the mod's start line says so) and of runs
+# without the mod (no start line, e.g. a syntax check) are skipped, so their errors never show up
+# as the player's.
 func _log_engine_errors() -> void:
 	if _log_engine_done:
 		return
 	_log_engine_done = true
-	var dir := str(ProjectSettings.get_setting("debug/file_logging/log_path", "user://logs/godot.log")).get_base_dir()
-	var prev := ""
+	var dir := _log_engine_dir
+	if dir == "":
+		dir = str(ProjectSettings.get_setting("debug/file_logging/log_path", "user://logs/godot.log")).get_base_dir()
+	var logs: Array = []
 	for n in DirAccess.get_files_at(dir):
-		if n.begins_with("godot") and n.ends_with(".log") and n != "godot.log" and n > prev:
+		if n.begins_with("godot") and n.ends_with(".log") and n != "godot.log":
+			logs.append(n)
+	if logs.is_empty():
+		return
+	logs.sort()
+	logs.reverse()   # newest first: the names carry the date and time
+	var prev := ""
+	var skipped := 0
+	for n in logs:
+		if _log_run_kind(dir.path_join(n)) == "game":
 			prev = n
+			break
+		skipped += 1
+	var skip_note := ", skipped %d test or tool runs after it" % skipped if skipped > 0 else ""
 	if prev == "":
+		_dbg("engine", "no game log of a game session before (%d test or tool runs only)" % skipped)
 		return
 	var f := FileAccess.open(dir.path_join(prev), FileAccess.READ)
 	if f == null:
@@ -2350,9 +2379,9 @@ func _log_engine_errors() -> void:
 			index[key] = entries.size()
 			entries.append([e[0], e[1], 1])
 	if entries.is_empty():
-		_dbg("engine", "no errors in the game's log of the session before (%s)" % prev)
+		_dbg("engine", "no errors in the game's log of the session before (%s%s)" % [prev, skip_note])
 		return
-	_dbg("engine", "errors in the game's log of the session before (%s):" % prev)
+	_dbg("engine", "errors in the game's log of the session before (%s%s):" % [prev, skip_note])
 	for i in mini(entries.size(), LOG_ENGINE_LINES):
 		var e: Array = entries[i]
 		_dbg("engine", e[0] + ("  (%dx)" % e[2] if e[2] > 1 else ""))
@@ -2360,6 +2389,21 @@ func _log_engine_errors() -> void:
 			_dbg("engine", e[1])
 	if entries.size() > LOG_ENGINE_LINES:
 		_dbg("engine", "... and %d more" % (entries.size() - LOG_ENGINE_LINES))
+
+
+# "game", "test" (a --script run) or "other" (no start line of the mod: a syntax check, a tool run,
+# or the game without the mod). The start line comes early, so the first 256 KB are enough.
+func _log_run_kind(path: String) -> String:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return "other"
+	# ASCII: a multi-byte character cut at the end must not cause a parsing error in the game's log.
+	var head := f.get_buffer(262144).get_string_from_ascii()
+	if head.contains(TAG + "v") and head.contains(LOG_MARK_TEST):
+		return "test"
+	if head.contains(TAG + "v") and head.contains(LOG_MARK_GAME):
+		return "game"
+	return "other"
 
 
 # Called every frame while the debug log is on.
@@ -2379,11 +2423,14 @@ func _log_frame(delta: float, now: int) -> void:
 
 func _perf_log_text() -> String:
 	var s := _render_size()
-	var t := "%d fps, 3D %dx%d, process %.1f ms, video memory %d MB, memory %d MB, objects %d, draw calls %d" % [
-		Engine.get_frames_per_second(), s.x, s.y, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
-		int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0),
-		int(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0),
-		int(Performance.get_monitor(Performance.OBJECT_COUNT)),
+	var t := "%d fps, 3D %dx%d, process %.1f ms, video memory %d MB" % [Engine.get_frames_per_second(), s.x, s.y,
+		Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+		int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0)]
+	# The game's engine build only counts this memory in debug builds; in the game it stays 0.
+	var mem := int(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0)
+	if mem > 0:
+		t += ", memory %d MB" % mem
+	t += ", objects %d, draw calls %d" % [int(Performance.get_monitor(Performance.OBJECT_COUNT)),
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))]
 	if _beta_vp != null:
 		t += ", beta render"

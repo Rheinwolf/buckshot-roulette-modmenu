@@ -12,7 +12,7 @@ body:
     attributes:
       label: Mod version
       description: Shown on the game's main menu at the bottom left ("V1.5.0 MOD MENU LOADED") and in the top right of the mod menu.
-      placeholder: v1.5.0
+      placeholder: v1.5.1
     validations:
       required: true
   - type: input

@@ -233,8 +233,9 @@ nothing is lost if the game crashes or freezes:
 - what everyone at the table sees anyway: each new load with its numbers and each shell that is fired or
   ejected. The hidden order only appears while cheat mode or duel mode is on, when the run no longer
   counts anyway,
-- FPS, 3D resolution and memory every 10 seconds, and stutters,
-- the error lines of the game's own log from the session before.
+- FPS, 3D resolution and graphics memory every 10 seconds, and stutters,
+- the error lines of the game's own log from your last game session. Other runs of the game exe in
+  between (for example mod tests or tools) are skipped, so their errors never show up as yours.
 
 The log keeps up to 128 MB: when `buckshot_modmenu.log` reaches 64 MB, it becomes
 `buckshot_modmenu.old.log` (replacing the older one) and a new file starts. Steam IDs and your Windows

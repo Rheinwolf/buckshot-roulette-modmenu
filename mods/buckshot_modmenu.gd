@@ -8,19 +8,23 @@ extends CanvasLayer
 ## what the installed game itself provides. License: MIT (see LICENSE).
 ##
 ## F1 opens the mod menu. The first time per game launch, a short intro plays first.
+## The main menu shows that the mod is loaded, right after the game's own version:
+## "V2.2.0 (STEAM) - V1.5.0 MOD MENU LOADED (BY RHEINWOLF)".
 ##
 ##   MEMORY AID      Default: on.  Shows how many live and blank shells are left -
 ##                   only what you could keep track of yourself. Leaderboard stays open.
 ##   CHEAT MODE      Default: off. Also shows the exact shell order, all the time.
 ##   DUEL MODE       Default: off. The dealer knows every shell too.
-##   LARGE DISPLAY   Doubles the size of the display in the top left.
+##   LARGE DISPLAY   Doubles the size of the shell display.
+##   DEBUG LOG       Default: off. Writes what the mod does, FPS and errors, line by line as it
+##                   happens, into mods/buckshot_modmenu.log next to this script (at most 128 MB).
 ##   GRAPHICS        Own page with three tabs. QUALITY: 3D resolution (up to 8K, plus up to 200%
 ##                   supersampling), a beta render limit of 4x, 8x or 16x instead of the engine's
 ##                   2x (at most 16384 pixels per side), FSR 1.0 upscaling, MSAA, FXAA, TAA.
 ##                   DETAILS: texture filter (up to 16x anisotropic), shadow resolution and
-##                   filter, bloom, the game's retro color filter. SCREEN: brightness,
-##                   sharpening, debanding, VSync, FPS limit, FPS display. Default: everything
-##                   like the original.
+##                   filter, bloom. SCREEN: brightness, sharpening, the game's retro color filter,
+##                   debanding, VSync, FPS limit, and where the FPS display and the shell display
+##                   sit. Default: everything like the original.
 ##
 ## Leaderboard: the game only uploads scores in Double or Nothing. If cheat or duel mode was
 ## on at any point during a run, the mod blocks the upload for that run. If the upload cannot
@@ -34,9 +38,18 @@ extends CanvasLayer
 ## Settings: user://buckshot_modmenu.cfg
 
 const MENU_KEY := KEY_F1
-const VERSION := "1.4.0"
+const VERSION := "1.5.0"
 const SETTINGS_PATH := "user://buckshot_modmenu.cfg"
 const TAG := "[ModMenu] "
+const VERSION_LINE := " - V%s MOD MENU LOADED (BY RHEINWOLF)"   # added to the game's version label
+const VERSION_TRIES := 600     # frames to wait for the main menu to write its version (about 10 s)
+# Debug log: two parts of up to 64 MB (the current one and the one before), so at most 128 MB.
+const LOG_NAME := "buckshot_modmenu.log"
+const LOG_OLD_NAME := "buckshot_modmenu.old.log"
+const LOG_PART_BYTES := 64 * 1024 * 1024
+const LOG_PERF_MS := 10000      # how often the debug log notes FPS and memory
+const LOG_STUTTER_MS := 250     # a frame slower than this counts as a stutter
+const LOG_ENGINE_LINES := 200   # at most this many different errors taken from the game's own log
 const FONT_PATH := "res://fonts/fake receipt.otf"   # the game's own pixel font
 const FONT_SIZE := 10
 const HINT_MS := 8000        # how long "F1 = MOD MENU" stays in the display after a run starts
@@ -74,7 +87,14 @@ const GFX_CHOICES := {
 	"gfx_fxaa": ["off", "on"],
 	"gfx_taa": ["off", "on"],
 	"gfx_filter": ["original", "bilinear", "trilinear", "aniso2", "aniso4", "aniso8", "aniso16"],
-	"gfx_shadow_res": ["2048", "4096", "8192", "16384"],
+	# Every power of two, from absurdly blocky to sizes no graphics card allows yet: above the card's
+	# largest texture (_gpu_max_tex, 32768 on every current card) the mod uses that limit and shows
+	# "(MAX)", so a future card with a higher limit gets the bigger maps without a mod update.
+	# 32 is the floor (tested): the game splits the atlas into up to 8 x 8 slots per quarter, and
+	# below 32 a slot gets less than 2 pixels - the engine then fails on every frame and the
+	# picture goes black.
+	"gfx_shadow_res": ["32", "64", "128", "256", "512", "1024", "2048", "4096", "8192", "16384", "32768",
+		"65536", "131072", "262144"],
 	"gfx_shadow_filter": ["hard", "very_low", "low", "medium", "high", "ultra"],
 	"gfx_bloom": ["off", "low", "high"],
 	"gfx_retro": ["on", "off"],
@@ -83,7 +103,10 @@ const GFX_CHOICES := {
 	"gfx_deband": ["off", "on"],
 	"gfx_vsync": ["on", "off", "adaptive", "fast"],
 	"gfx_fpslimit": ["off", "30", "60", "90", "120", "144", "165", "240"],
-	"gfx_fps": ["off", "on"],
+	# Where the FPS display and the shell display sit (clockwise, so clicking walks around the
+	# screen). "off" for the FPS display was "on" (top right) up to v1.4.0.
+	"gfx_fps": ["off", "top_right", "bottom_right", "bottom_center", "bottom_left", "top_left", "top_center"],
+	"gfx_hud_pos": ["top_left", "top_center", "top_right", "bottom_right", "bottom_center", "bottom_left"],
 }
 # The game's own value where it is not the first of the list. The shadow values are the game's
 # project settings (positional shadow atlas 4096, soft shadow filter "low").
@@ -91,9 +114,12 @@ const GFX_DEFAULTS := {"gfx_shadow_res": "4096", "gfx_shadow_filter": "low", "gf
 # The three tabs of the graphics page: string key of the tab, its settings.
 const GFX_TABS := [
 	["tab_quality", ["gfx_res", "gfx_ss", "gfx_limit", "gfx_upscale", "gfx_msaa", "gfx_fxaa", "gfx_taa"]],
-	["tab_details", ["gfx_filter", "gfx_shadow_res", "gfx_shadow_filter", "gfx_bloom", "gfx_retro"]],
-	["tab_screen", ["gfx_bright", "gfx_sharpen", "gfx_deband", "gfx_vsync", "gfx_fpslimit", "gfx_fps"]],
+	["tab_details", ["gfx_filter", "gfx_shadow_res", "gfx_shadow_filter", "gfx_bloom"]],
+	# The retro filter sits right above debanding, which works best with it off.
+	["tab_screen", ["gfx_bright", "gfx_sharpen", "gfx_retro", "gfx_deband", "gfx_vsync", "gfx_fpslimit", "gfx_fps",
+		"gfx_hud_pos"]],
 ]
+const EDGE := 6.0   # distance of the shell display and the FPS display from the screen edge
 const RES_HEIGHTS := {"720p": 720.0, "1080p": 1080.0, "1440p": 1440.0, "2160p": 2160.0,
 	"2880p": 2880.0, "3240p": 3240.0, "4320p": 4320.0}
 const RES_NAMES := {"2160p": "4K", "2880p": "5K", "3240p": "6K", "4320p": "8K"}
@@ -134,7 +160,9 @@ var _memory_aid := true
 var _cheat := false
 var _duel := false
 var _size := 1
+var _debug_log := false
 var _gfx := {}                 # graphics: id -> value from GFX_CHOICES
+var _settings_path := SETTINGS_PATH   # test scripts use a file of their own
 
 # Game state
 var _scene: Node = null
@@ -149,6 +177,8 @@ var _block_failed := false
 var _run_tainted := false      # cheat or duel mode was on during this run
 var _taint_reason := ""        # string key, translated when shown
 var _search_timer := 0.0
+var _version_tries := 0        # > 0 while the main menu's version label still needs the mod line
+var _version_label: Label = null
 var _late_hook: Node = null
 var _last_state := ""
 var _last_dealer_log := ""
@@ -169,6 +199,7 @@ var _orig_3d_scale := 1.0
 var _orig_bias := 0.0
 var _orig_aniso := 2
 var _orig_shadow_size := 4096
+var _gpu_max_tex := 16384   # largest texture side the graphics card allows (limits the shadow maps)
 var _orig_dir_shadow_size := 4096
 var _orig_dir_shadow_16 := true
 var _orig_soft_pos := 2
@@ -190,6 +221,17 @@ var _beta_layer: CanvasLayer = null
 var _beta_rect: TextureRect = null
 var _beta_running := false     # saved: the beta was active and the game has not ended cleanly yet
 var _beta_crashed := false     # the last game ended while the beta was active
+
+# Debug log
+var _log_dir := ""             # empty = the folder of this script (the game's mods folder)
+var _log_file: FileAccess = null
+var _log_path := ""
+var _log_next_perf := 0
+var _log_stutters := 0         # frames slower than LOG_STUTTER_MS since the last FPS line
+var _log_worst_ms := 0
+var _log_steam_id: RegEx = null
+var _log_user := ""            # Windows user name, kept out of the log
+var _log_engine_done := false  # the game's log of the previous session was read
 
 # Language
 var _lang := "EN"
@@ -251,12 +293,16 @@ func _ready() -> void:
 	_build_menu()
 	_build_fps()
 	_init_graphics()
-	print(TAG + "v%s loaded - F1 = mod menu (language: %s)" % [VERSION, _lang])
+	# Test and tool runs (a script started with --script) never write into the player's log.
+	var args := OS.get_cmdline_args()
+	if _debug_log and not (args.has("--script") or args.has("-s")):
+		_open_log("game launched", true)
+	_log("v%s loaded - F1 = mod menu (language: %s)" % [VERSION, _lang])
 	if _beta_crashed:
-		print(TAG + "graphics: render limit back to 2x - the last game ended while the beta was on")
+		_log("graphics: render limit back to 2x - the last game ended while the beta was on")
 		_show_toast(_t("beta_crash"))
 	if not _gfx_is_default():
-		print(TAG + "graphics: " + _gfx_summary())
+		_log("graphics: " + _gfx_summary())
 
 
 func _exit_tree() -> void:
@@ -265,6 +311,7 @@ func _exit_tree() -> void:
 	_free_blocker()
 	# A clean exit: the beta did not crash the game. Also gives the window its 3D back.
 	_beta_stop()
+	_close_log("game closed")
 
 
 func _input(event: InputEvent) -> void:
@@ -294,6 +341,10 @@ func _process(delta: float) -> void:
 	if now >= _fps_next and (_fps_box.visible or _gfx_panel.is_visible_in_tree()):
 		_fps_next = now + 500
 		_update_perf()
+	if _log_file != null:
+		_log_frame(delta, now)
+	if _version_tries > 0:
+		_tag_version()
 
 	if not _in_game:
 		_hud.visible = false
@@ -364,7 +415,7 @@ func _apply_language(code: String) -> void:
 			l.text = _t(pair[1])
 	_refresh_menu()
 	_last_state = ""
-	print(TAG + "language: " + code)
+	_log("language: " + code)
 
 
 func _t(key: String) -> String:
@@ -415,10 +466,43 @@ func _on_scene_changed(scene: Node) -> void:
 	_last_dealer_log = ""
 	_last_seq_log = ""
 	_search_timer = 0.0
+	_version_label = null
+	_version_tries = VERSION_TRIES if scene != null and not _in_game and not _is_multiplayer() else 0
 	_free_blocker()
 	_hud.visible = false
+	_dbg("game", "scene: " + (scene.scene_file_path if scene != null else "none"))
 	if _is_multiplayer():
-		print(TAG + "multiplayer detected - menu and gameplay features stay off (graphics settings stay)")
+		_log("multiplayer detected - menu and gameplay features stay off (graphics settings stay)")
+
+
+# Main menu: writes the mod line right after the game's own version, in the game's own label
+# (same font, size and place): "V2.2.0 (STEAM) - V1.5.0 MOD MENU LOADED (BY RHEINWOLF)".
+# Only this label's text changes. The multiplayer version check never reads it (it compares
+# GlobalVariables.version_to_check), and multiplayer scenes are left alone.
+func _tag_version() -> void:
+	_version_tries -= 1
+	if _scene == null or not is_instance_valid(_scene):
+		_version_tries = 0
+		return
+	if _version_label == null or not is_instance_valid(_version_label):
+		_version_label = null
+		# The game's MenuManager keeps its version label in "version". Searched once every 60 frames.
+		if (VERSION_TRIES - 1 - _version_tries) % 60 != 0:
+			return
+		for n in _scene.find_children("*", "", true, false):
+			if ("version" in n) and n.has_method("SkipIntro") and n.get("version") is Label:
+				_version_label = n.get("version")
+				break
+		if _version_label == null:
+			return
+	var text := _version_label.text
+	# MenuManager._ready() writes the version; before that the label holds a placeholder.
+	if text.strip_edges() == "" or text.begins_with("insert"):
+		return
+	_version_tries = 0
+	if not text.contains("MOD MENU LOADED"):
+		_version_label.text = text + VERSION_LINE % VERSION
+		_dbg("ui", "main menu version line: " + _version_label.text)
 
 
 func _free_blocker() -> void:
@@ -457,7 +541,7 @@ func _find_nodes() -> void:
 	if _round_manager == null:
 		_round_manager = _spawner.roundManager
 		_show_hint()
-		print(TAG + "single-player detected (EndingManager found: %s, phone/magnifier tracking: %s)"
+		_log("single-player detected (EndingManager found: %s, phone/magnifier tracking: %s)"
 			% [str(_ending != null), str(_dialogue != null and _items != null)])
 	if _ending == null or _dialogue == null or _items == null:
 		_ending_tries += 1
@@ -482,16 +566,23 @@ func _track_knowledge(seq: Array) -> void:
 		_seq_ref = seq
 		_known = []
 		_chamber_flipped = false
+		# Only what the game shows everyone: the shells laid out on the table before loading.
+		if not seq.is_empty():
+			_dbg("game", "new load: %d shells, %d live, %d blank" % [seq.size(), seq.count("live"), seq.count("blank")])
 	elif seq.size() == _prev_seq.size() and not seq.is_empty() \
 			and seq[0] != _prev_seq[0] and seq.slice(1) == _prev_seq.slice(1):
 		_chamber_flipped = not _chamber_flipped
-		print(TAG + "inverter detected - chambered shell flipped")
+		_log("inverter detected - chambered shell flipped")
 	elif not _prev_seq.is_empty() and seq == _prev_seq.slice(1):
 		_known = _known.slice(1)
 		_chamber_flipped = false
+		# Fired or ejected: everyone at the table sees what it was.
+		_dbg("game", "shell out: %s, %d left" % [_prev_seq[0], seq.size()])
 	else:
 		_known = []
 		_chamber_flipped = false
+		if _prev_seq.is_empty():   # a load that filled an empty array
+			_dbg("game", "new load: %d shells, %d live, %d blank" % [seq.size(), seq.count("live"), seq.count("blank")])
 	_known.resize(seq.size())   # new entries are null = not seen
 	_prev_seq = seq.duplicate()
 
@@ -530,7 +621,7 @@ func _set_known(i: int, source: String) -> void:
 	if i >= _known.size() or _known[i] == true:
 		return
 	_known[i] = true
-	print(TAG + "%s showed shell %d" % [source, i + 1])
+	_log("%s showed shell %d" % [source, i + 1])
 
 
 # The burner phone's message is built like this in the game (BurnerPhone.SendDialogue):
@@ -571,7 +662,7 @@ func _taint(reason_key: String) -> void:
 	_run_tainted = true
 	_taint_reason = reason_key
 	_last_state = ""
-	print(TAG + "this run does not count for the leaderboard (" + STRINGS["EN"][reason_key].to_lower() + ")")
+	_log("this run does not count for the leaderboard (" + STRINGS["EN"][reason_key].to_lower() + ")")
 
 
 # In Double or Nothing, cheat and duel mode only work if the upload is safely blocked.
@@ -602,7 +693,7 @@ func _block_leaderboard() -> void:
 	_board_blocked = _ending.board == _blocker
 	_block_failed = not _board_blocked
 	_last_state = ""
-	print(TAG + ("leaderboard upload blocked for this run" if _board_blocked else "leaderboard protection failed"))
+	_log("leaderboard upload blocked for this run" if _board_blocked else "leaderboard protection failed")
 
 
 # ---------------------------------------------------------------- Duel mode
@@ -632,7 +723,7 @@ func _apply_dealer_knowledge(seq: Array) -> void:
 	var msg := "dealer knows the chambered shell: %s (%d left)" % [shell, seq.size()]
 	if msg != _last_dealer_log:
 		_last_dealer_log = msg
-		print(TAG + msg)
+		_log(msg)
 
 
 # The dealer makes its decisions in timer callbacks. Godot 4.1 processes a frame like this
@@ -719,7 +810,7 @@ func _render(seq: Array, allowed: bool) -> void:
 			var s := str(seq)
 			if s != _last_seq_log:
 				_last_seq_log = s
-				print(TAG + "order: " + s)
+				_log("order: " + s)
 		elif flip_unknown:
 			lines.append(_t("hud_flipped"))
 
@@ -739,6 +830,7 @@ func _render(seq: Array, allowed: bool) -> void:
 	_hud_board.add_theme_color_override("font_color", COL_OK if open else COL_BAD)
 	_hud.visible = true
 	_hud.reset_size()
+	_place_overlays()
 
 
 func _colorblind() -> bool:
@@ -780,7 +872,13 @@ func _show_toast(text: String) -> void:
 	_toast_label.text = text
 	_toast.reset_size()
 	var vp := get_viewport().get_visible_rect().size
-	_toast.position = Vector2(floorf((vp.x - _toast.size.x) / 2.0), 6)
+	# Below the shell display or FPS display if one of them sits at the top center.
+	var y := EDGE
+	if _gfx["gfx_hud_pos"] == "top_center" and _hud.visible:
+		y = maxf(y, _hud.position.y + _hud.size.y * _hud.scale.y + 4.0)
+	if _gfx["gfx_fps"] == "top_center" and _fps_box.visible:
+		y = maxf(y, _fps_box.position.y + _fps_box.size.y + 4.0)
+	_toast.position = Vector2(floorf((vp.x - _toast.size.x) / 2.0), y)
 	_toast_until = Time.get_ticks_msec() + TOAST_MS
 	_toast.visible = true
 
@@ -804,6 +902,7 @@ func _open_menu() -> void:
 	_pause_scene_input(true)
 	_wanted_mouse_mode = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_dbg("ui", "menu opened")
 	if _intro_seen:
 		_show_menu_page()
 	else:
@@ -817,6 +916,7 @@ func _close_menu() -> void:
 	_pause_scene_input(false)
 	Input.mouse_mode = _wanted_mouse_mode
 	_last_state = ""
+	_dbg("ui", "menu closed")
 
 
 # Pauses the _input handlers of the current scene (e.g. the InteractionManager, which handles
@@ -958,6 +1058,7 @@ func _option_value(id: String) -> bool:
 		"cheat": return _cheat
 		"duel": return _duel
 		"size": return _size == 2
+		"debug_log": return _debug_log
 	return false
 
 
@@ -1001,11 +1102,17 @@ func _toggle_option(id: String) -> void:
 		"size":
 			_size = 2 if _size == 1 else 1
 			_hud.scale = Vector2(_size, _size)
+		"debug_log":
+			_debug_log = not _debug_log
+			if _debug_log:
+				_open_log("turned on in the menu")
 	_confirm_id = ""
 	_save_settings()
+	_log("%s: %s" % [id, "on" if _option_value(id) else "off"])
+	if id == "debug_log" and not _debug_log:
+		_close_log("turned off in the menu")
 	_refresh_menu()
 	_last_state = ""
-	print(TAG + "%s: %s" % [id, "on" if _option_value(id) else "off"])
 
 
 func _refresh_menu() -> void:
@@ -1018,6 +1125,7 @@ func _refresh_menu() -> void:
 		else:
 			_set_option(id, _option_value(id), _t("eff_block"), COL_BAD)
 	_set_option("size", _size == 2, "", COL_DIM)
+	_set_option("debug_log", _debug_log, _log_size_text(), COL_DIM)
 	var custom := not _gfx_is_default()
 	_set_option("graphics", false, (_t("v_custom") if custom else _t("v_original")) + "  >", COL_MARK if custom else COL_DIM)
 	var st := _board_status()
@@ -1078,6 +1186,11 @@ func _init_graphics() -> void:
 	_orig_bias = root.texture_mipmap_bias
 	_orig_aniso = int(ProjectSettings.get_setting(ANISO_KEY, 2))
 	_orig_shadow_size = root.positional_shadow_atlas_size
+	# A shadow map above this limit cannot be created (tested: 32768 on a card with 16384 breaks
+	# all shadows), so bigger values are clamped to it.
+	var rd := RenderingServer.get_rendering_device()
+	if rd != null:
+		_gpu_max_tex = rd.limit_get(RenderingDevice.LIMIT_MAX_TEXTURE_SIZE_2D)
 	_orig_dir_shadow_size = int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size", 4096))
 	_orig_dir_shadow_16 = bool(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/16_bits", true))
 	_orig_soft_pos = int(ProjectSettings.get_setting("rendering/lights_and_shadows/positional_shadow/soft_shadow_filter_quality", 2))
@@ -1127,11 +1240,12 @@ func _gfx_label(id: String, v: String) -> String:
 		"fsr": return "FSR 1.0"
 		"2x": return "2X"
 		"4x", "8x", "16x": return v.to_upper() + " (" + _t("v_beta") + ")"
-		"hard", "very_low", "low", "medium", "high", "ultra", "adaptive", "fast": return _t("v_" + v)
+		"hard", "very_low", "low", "medium", "high", "ultra", "adaptive", "fast", "top_left", "top_center", \
+				"top_right", "bottom_left", "bottom_center", "bottom_right": return _t("v_" + v)
 	match id:
 		"gfx_ss", "gfx_bright", "gfx_sharpen": return v + "%"
 		"gfx_msaa": return v + "X"
-		"gfx_shadow_res": return v + " PX"
+		"gfx_shadow_res": return v + " PX" + (" (" + _t("v_max") + ")" if int(v) > _gpu_max_tex else "")
 		"gfx_fpslimit": return v + " FPS"
 	if RES_HEIGHTS.has(v):
 		return v.to_upper() + (" (" + RES_NAMES[v] + ")" if RES_NAMES.has(v) else "")
@@ -1146,7 +1260,7 @@ func _step_gfx(id: String, dir: int) -> void:
 	_apply_graphics()
 	_save_settings()
 	_refresh_menu()
-	print(TAG + "graphics %s: %s" % [id.trim_prefix("gfx_"), _gfx[id]])
+	_log("graphics %s: %s" % [id.trim_prefix("gfx_"), _gfx[id]])
 
 
 func _reset_graphics() -> void:
@@ -1154,7 +1268,7 @@ func _reset_graphics() -> void:
 	_apply_graphics()
 	_save_settings()
 	_refresh_menu()
-	print(TAG + "graphics: back to the game's original")
+	_log("graphics: back to the game's original")
 
 
 func _apply_graphics() -> void:
@@ -1179,8 +1293,10 @@ func _apply_graphics() -> void:
 	_apply_env()
 	_apply_sharpen()
 	_apply_display()
-	_fps_box.visible = _gfx["gfx_fps"] == "on"
+	_fps_box.visible = _gfx["gfx_fps"] != "off"
 	_fps_next = 0
+	_apply_hud_align()
+	_place_overlays()
 
 
 # Size of the picture on screen without black bars, when 3D is drawn at window resolution.
@@ -1256,6 +1372,9 @@ func _render_size() -> Vector2i:
 
 func _on_window_resized() -> void:
 	_apply_scale()
+	_place_overlays.call_deferred()
+	var w := get_window()
+	_dbg("ui", "window %dx%d, %s" % [w.size.x, w.size.y, _window_mode_name(w.mode)])
 
 
 # MSAA, FXAA, TAA, the upscaler, debanding and the shadow atlas of a viewport that draws the 3D
@@ -1273,7 +1392,7 @@ func _apply_3d_settings(vp: Viewport) -> void:
 # set in _apply_3d_settings. 0 = the game's own size.
 func _shadow_size() -> int:
 	var v: String = _gfx["gfx_shadow_res"]
-	return _orig_shadow_size if v == _gfx_default("gfx_shadow_res") else int(v)
+	return _orig_shadow_size if v == _gfx_default("gfx_shadow_res") else mini(int(v), _gpu_max_tex)
 
 
 # Shadow filter and directional shadows (only multiplayer has a sun and moon) are global.
@@ -1285,7 +1404,8 @@ func _apply_shadows() -> void:
 		return
 	_shadows_done = key
 	var orig_res := res == _gfx_default("gfx_shadow_res")
-	RenderingServer.directional_shadow_atlas_set_size(_orig_dir_shadow_size if orig_res else int(res), _orig_dir_shadow_16)
+	RenderingServer.directional_shadow_atlas_set_size(_orig_dir_shadow_size if orig_res else mini(int(res), _gpu_max_tex),
+		_orig_dir_shadow_16)
 	var orig_filt := filt == _gfx_default("gfx_shadow_filter")
 	RenderingServer.positional_soft_shadow_filter_set_quality(_orig_soft_pos if orig_filt else SHADOW_FILTERS[filt])
 	RenderingServer.directional_soft_shadow_filter_set_quality(_orig_soft_dir if orig_filt else SHADOW_FILTERS[filt])
@@ -1493,7 +1613,7 @@ func _beta_start() -> void:
 	root.disable_3d = true
 	_beta_running = true
 	_save_settings()   # if the game crashes now, the next start switches the beta off
-	print(TAG + "graphics: beta render on")
+	_log("graphics: beta render on")
 
 
 func _beta_stop() -> void:
@@ -1514,7 +1634,7 @@ func _beta_stop() -> void:
 	root.scaling_3d_scale = _res_scale()
 	_beta_running = false
 	_save_settings()
-	print(TAG + "graphics: beta render off")
+	_log("graphics: beta render off")
 
 
 # Right before a frame is drawn, after all scripts, animations and tweens have moved the
@@ -1608,7 +1728,7 @@ func _retro_node(n) -> void:
 
 func _perf_text() -> String:
 	var s := _render_size()
-	var t := "%d FPS   3D %dX%d" % [Engine.get_frames_per_second(), s.x, s.y]
+	var t := "%d FPS - %dX%d" % [Engine.get_frames_per_second(), s.x, s.y]
 	if _beta_vp != null:
 		t += " (" + _t("v_beta") + ")"
 	if _scale_capped():
@@ -1622,8 +1742,55 @@ func _update_perf() -> void:
 	if _fps_box.visible:
 		_fps_label.text = t
 		_fps_box.reset_size()
-		var vp := get_viewport().get_visible_rect().size
-		_fps_box.position = Vector2(floorf(vp.x - _fps_box.size.x - 6), 6)
+		_place_overlays()
+
+
+# The shell display and the FPS display go to the corner or edge picked on the graphics page.
+# When both share one, the FPS display sits above the shell display: at the top it keeps the
+# edge and the shell display moves down, at the bottom it goes on top of the shell display.
+func _place_overlays() -> void:
+	if _hud == null or _fps_box == null:
+		return
+	var vp := get_viewport().get_visible_rect().size
+	var hud_pos: String = _gfx["gfx_hud_pos"]
+	var fps_pos: String = _gfx["gfx_fps"]
+	var hud_size := _hud.size * _hud.scale
+	var shared := _fps_box.visible and _hud.visible and fps_pos == hud_pos
+	var at_top := hud_pos.begins_with("top")
+	var hud_shift := _fps_box.size.y + 4.0 if shared and at_top else 0.0
+	_hud.position = _overlay_pos(hud_pos, hud_size, vp, hud_shift)
+	if _fps_box.visible:
+		var fps_shift := hud_size.y + 4.0 if shared and not at_top else 0.0
+		_fps_box.position = _overlay_pos(fps_pos, _fps_box.size, vp, fps_shift)
+
+
+func _overlay_pos(where: String, size: Vector2, vp: Vector2, shift: float) -> Vector2:
+	var x := EDGE
+	if where.ends_with("_center"):
+		x = floorf((vp.x - size.x) / 2.0)
+	elif where.ends_with("_right"):
+		x = floorf(vp.x - size.x - EDGE)
+	var y := EDGE + shift
+	if where.begins_with("bottom"):
+		y = floorf(vp.y - size.y - EDGE - shift)
+	return Vector2(x, y)
+
+
+# The text inside the shell display lines up with its side of the screen.
+func _apply_hud_align() -> void:
+	var where: String = _gfx["gfx_hud_pos"]
+	var box := BoxContainer.ALIGNMENT_BEGIN
+	var text := HORIZONTAL_ALIGNMENT_LEFT
+	if where.ends_with("_center"):
+		box = BoxContainer.ALIGNMENT_CENTER
+		text = HORIZONTAL_ALIGNMENT_CENTER
+	elif where.ends_with("_right"):
+		box = BoxContainer.ALIGNMENT_END
+		text = HORIZONTAL_ALIGNMENT_RIGHT
+	_hud_head.alignment = box
+	_hud_row.alignment = box
+	_hud_info.horizontal_alignment = text
+	_hud_board.horizontal_alignment = text
 
 
 # ---------------------------------------------------------------- Building the UI
@@ -1756,6 +1923,7 @@ func _build_menu() -> void:
 	_add_option(vb, "cheat")
 	_add_option(vb, "duel")
 	_add_option(vb, "size")
+	_add_option(vb, "debug_log")
 	_add_option(vb, "graphics", false)
 
 	vb.add_child(_separator())
@@ -1776,7 +1944,7 @@ func _build_menu() -> void:
 	_gfx_panel.add_theme_stylebox_override("panel", sb)
 	_gfx_panel.visible = false
 	center.add_child(_gfx_panel)
-	var gv := _vbox(3)   # a little tighter than the main page: up to seven rows per tab in 540
+	var gv := _vbox(3)   # a little tighter than the main page: up to eight rows per tab in 540
 	_gfx_panel.add_child(gv)
 	var ghead := _hbox(6)
 	gv.add_child(ghead)
@@ -1812,7 +1980,8 @@ func _build_menu() -> void:
 	_add_button(gfoot, "back")
 
 
-# Small panel in the top right: FPS and the 3D resolution.
+# Small panel with FPS and the 3D resolution, e.g. "60 FPS - 1920X1080" (top right unless moved
+# on the graphics page).
 func _build_fps() -> void:
 	_fps_box = PanelContainer.new()
 	_fps_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1978,19 +2147,269 @@ func _load_font() -> Font:
 	return f
 
 
+# ---------------------------------------------------------------- Debug log
+#
+# Turned on with DEBUG LOG in the menu. Every line gets a time stamp and is flushed right away,
+# so nothing is lost when the game crashes or freezes. It holds what the mod does, what everyone
+# at the table sees (a new load with its numbers, each shell fired or ejected), the menu and the
+# window, FPS and memory every 10 seconds, stutters, and the error lines of the game's own log
+# from the session before. The hidden shell order only appears while cheat or duel mode is on
+# (such a run no longer counts for the leaderboard anyway). Steam IDs and the Windows user name
+# are masked. A start line and an end line frame every session: a start without an end means
+# the game crashed or froze.
+
+# One line for the game's log (godot.log) and, while it is on, the debug log.
+func _log(msg: String) -> void:
+	print(TAG + msg)
+	_dbg("mod", msg)
+
+
+func _dbg(kind: String, msg: String) -> void:
+	if _log_file == null:
+		return
+	var ms := int(fmod(Time.get_unix_time_from_system(), 1.0) * 1000.0)
+	_log_file.store_string("%s.%03d [%s] %s\n" % [Time.get_datetime_string_from_system(false, true), ms, kind,
+		_private(msg)])
+	_log_file.flush()
+	if _log_file.get_position() >= LOG_PART_BYTES:
+		_rotate_log()
+
+
+func _private(s: String) -> String:
+	if _log_steam_id != null:
+		s = _log_steam_id.sub(s, "<steam id>", true)
+	if _log_user.length() >= 2:
+		s = s.replacen("users/" + _log_user, "Users/<user>").replacen("users\\" + _log_user, "Users\\<user>")
+	return s
+
+
+func _open_log(reason: String, at_launch := false) -> void:
+	if _log_file != null:
+		return
+	_log_user = OS.get_environment("USERNAME")
+	_log_steam_id = RegEx.new()
+	_log_steam_id.compile("7656\\d{13}")
+	var fallback := false
+	if not _open_log_in(_log_folder()):
+		fallback = true
+		if not _open_log_in(OS.get_user_data_dir()):
+			print(TAG + "debug log: could not create " + LOG_NAME)
+			return
+	var unclean := _log_end_missing()
+	_dbg("info", "=== start: %s - mod v%s" % [reason, VERSION])
+	if unclean:
+		_dbg("info", "the session logged before did not end cleanly (crash, freeze or closed by force)")
+	if fallback:
+		_dbg("info", "no write access to the mods folder, writing next to the settings instead")
+		_show_toast(_t("log_fallback"))
+	_log_system_info(at_launch)
+	_log_engine_errors()
+	_log_next_perf = Time.get_ticks_msec() + LOG_PERF_MS
+	_log_stutters = 0
+	_log_worst_ms = 0
+
+
+func _close_log(why: String) -> void:
+	if _log_file == null:
+		return
+	_dbg("perf", _perf_log_text())
+	_dbg("info", "=== end: " + why)
+	_log_file.close()
+	_log_file = null
+
+
+# The folder of this script, i.e. mods\ in the game folder (override.cfg loads it from there).
+func _log_folder() -> String:
+	if _log_dir != "":
+		return _log_dir
+	var p: String = get_script().resource_path
+	if p.is_absolute_path() and not p.begins_with("res://") and not p.begins_with("user://"):
+		return p.get_base_dir()
+	return OS.get_executable_path().get_base_dir().path_join("mods")
+
+
+func _open_log_in(dir: String) -> bool:
+	if not DirAccess.dir_exists_absolute(dir):
+		return false
+	var path := dir.path_join(LOG_NAME)
+	var f := FileAccess.open(path, FileAccess.READ_WRITE if FileAccess.file_exists(path) else FileAccess.WRITE)
+	if f == null:
+		return false
+	f.seek_end()
+	_log_file = f
+	_log_path = path
+	return true
+
+
+# The last session in the log has a start line but no end line.
+func _log_end_missing() -> bool:
+	var size := _log_file.get_length()
+	if size == 0:
+		return false
+	_log_file.seek(maxi(0, size - 4096))
+	var tail := _log_file.get_buffer(mini(4096, size)).get_string_from_ascii()
+	_log_file.seek_end()
+	var end := tail.rfind("=== end:")
+	return end == -1 or end < tail.rfind("=== start:")
+
+
+# The current part is renamed to LOG_OLD_NAME (replacing the older one), a new part begins.
+func _rotate_log() -> void:
+	_log_file.close()
+	_log_file = null
+	var old := _log_path.get_base_dir().path_join(LOG_OLD_NAME)
+	if FileAccess.file_exists(old):
+		DirAccess.remove_absolute(old)
+	var kept := DirAccess.rename_absolute(_log_path, old) == OK
+	_log_file = FileAccess.open(_log_path, FileAccess.WRITE)
+	_dbg("info", "log continued, the part before is in " + LOG_OLD_NAME if kept
+		else "log started again, the part before could not be kept")
+
+
+func _log_size_text() -> String:
+	if _log_file == null:
+		return ""
+	return "%.1f MB" % (_log_file.get_length() / 1048576.0)
+
+
+func _log_system_info(at_launch: bool) -> void:
+	_dbg("info", "Godot %s, %s %s, language %s" % [Engine.get_version_info()["string"], OS.get_name(),
+		OS.get_version(), _lang])
+	_dbg("info", "CPU %s, %d threads" % [OS.get_processor_name(), OS.get_processor_count()])
+	# Windows looks the driver up through WMI, which takes one to several seconds: only while the
+	# game is loading anyway, never when the log is turned on in the middle of a game.
+	var driver := "(read at game start only)"
+	if at_launch:
+		driver = " ".join(OS.get_video_adapter_driver_info()).strip_edges()
+		if driver == "":
+			driver = "unknown"
+	_dbg("info", "GPU %s (%s), %s %s, driver %s, largest texture %d" % [RenderingServer.get_video_adapter_name(),
+		RenderingServer.get_video_adapter_vendor(), ProjectSettings.get_setting("rendering/renderer/rendering_method", "?"),
+		RenderingServer.get_video_adapter_api_version(), driver, _gpu_max_tex])
+	var w := get_window()
+	var screen := DisplayServer.window_get_current_screen()
+	_dbg("info", "screen %dx%d at %d Hz, window %dx%d, %s" % [DisplayServer.screen_get_size(screen).x,
+		DisplayServer.screen_get_size(screen).y, roundi(DisplayServer.screen_get_refresh_rate(screen)),
+		w.size.x, w.size.y, _window_mode_name(w.mode)])
+	_dbg("info", "options: memory aid %s, cheat mode %s, duel mode %s, large display %s" % [_on_off(_memory_aid),
+		_on_off(_cheat), _on_off(_duel), _on_off(_size == 2)])
+	_dbg("info", "graphics: " + _gfx_summary())
+	_dbg("info", "log file: " + _log_path)
+
+
+func _on_off(b: bool) -> String:
+	return "on" if b else "off"
+
+
+func _window_mode_name(mode: int) -> String:
+	match mode:
+		Window.MODE_MINIMIZED: return "minimized"
+		Window.MODE_MAXIMIZED: return "maximized"
+		Window.MODE_FULLSCREEN: return "fullscreen"
+		Window.MODE_EXCLUSIVE_FULLSCREEN: return "exclusive fullscreen"
+	return "windowed"
+
+
+# The error lines of the game's own log from the session before. Godot renames that log to
+# godot<date>.log at every start; the current one is only complete once the game has exited.
+func _log_engine_errors() -> void:
+	if _log_engine_done:
+		return
+	_log_engine_done = true
+	var dir := str(ProjectSettings.get_setting("debug/file_logging/log_path", "user://logs/godot.log")).get_base_dir()
+	var prev := ""
+	for n in DirAccess.get_files_at(dir):
+		if n.begins_with("godot") and n.ends_with(".log") and n != "godot.log" and n > prev:
+			prev = n
+	if prev == "":
+		return
+	var f := FileAccess.open(dir.path_join(prev), FileAccess.READ)
+	if f == null:
+		return
+	# An error and its "at:" line count as one entry; repeats are counted instead of listed.
+	var found: Array = []         # [error line, at line or ""]
+	var after_error := false
+	for raw in f.get_as_text().split("\n"):
+		var line: String = raw.strip_edges(false, true)
+		if line.begins_with("   at:"):
+			if after_error:
+				found[-1][1] = line
+			after_error = false
+		else:
+			after_error = line.get_slice(":", 0) in ["ERROR", "WARNING", "USER ERROR", "USER WARNING",
+				"SCRIPT ERROR", "USER SCRIPT ERROR", "SHADER ERROR"]
+			if after_error:
+				found.append([line, ""])
+	var entries: Array = []       # [error line, at line, count]
+	var index := {}
+	for e in found:
+		var key: String = e[0] + "|" + e[1]
+		if index.has(key):
+			entries[index[key]][2] += 1
+		else:
+			index[key] = entries.size()
+			entries.append([e[0], e[1], 1])
+	if entries.is_empty():
+		_dbg("engine", "no errors in the game's log of the session before (%s)" % prev)
+		return
+	_dbg("engine", "errors in the game's log of the session before (%s):" % prev)
+	for i in mini(entries.size(), LOG_ENGINE_LINES):
+		var e: Array = entries[i]
+		_dbg("engine", e[0] + ("  (%dx)" % e[2] if e[2] > 1 else ""))
+		if e[1] != "":
+			_dbg("engine", e[1])
+	if entries.size() > LOG_ENGINE_LINES:
+		_dbg("engine", "... and %d more" % (entries.size() - LOG_ENGINE_LINES))
+
+
+# Called every frame while the debug log is on.
+func _log_frame(delta: float, now: int) -> void:
+	var ms := int(delta * 1000.0)
+	if ms >= LOG_STUTTER_MS:
+		_log_stutters += 1
+		_log_worst_ms = maxi(_log_worst_ms, ms)
+		if ms >= 1000:
+			_dbg("perf", "the game stood still for %d ms" % ms)
+	if now >= _log_next_perf:
+		_log_next_perf = now + LOG_PERF_MS
+		_dbg("perf", _perf_log_text())
+		_log_stutters = 0
+		_log_worst_ms = 0
+
+
+func _perf_log_text() -> String:
+	var s := _render_size()
+	var t := "%d fps, 3D %dx%d, process %.1f ms, video memory %d MB, memory %d MB, objects %d, draw calls %d" % [
+		Engine.get_frames_per_second(), s.x, s.y, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+		int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0),
+		int(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0),
+		int(Performance.get_monitor(Performance.OBJECT_COUNT)),
+		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))]
+	if _beta_vp != null:
+		t += ", beta render"
+	if _menu_open:
+		t += ", menu open"
+	if _log_stutters > 0:
+		t += ", %d stutters (longest %d ms)" % [_log_stutters, _log_worst_ms]
+	return t
+
+
 # ---------------------------------------------------------------- Settings
 
 func _load_settings() -> void:
 	_gfx_defaults()
 	var cfg := ConfigFile.new()
-	if cfg.load(SETTINGS_PATH) != OK:
+	if cfg.load(_settings_path) != OK:
 		return   # first start: only the memory aid is on, graphics like the original
 	_memory_aid = bool(cfg.get_value("mod", "memory_aid", true))
 	_cheat = bool(cfg.get_value("mod", "cheat_order", false))
 	_duel = bool(cfg.get_value("mod", "duel", false))
 	_size = 2 if int(cfg.get_value("mod", "hud_size", 1)) == 2 else 1
+	_debug_log = bool(cfg.get_value("mod", "debug_log", false))
 	for id in GFX_CHOICES:
 		var v := str(cfg.get_value("graphics", id.trim_prefix("gfx_"), _gfx_default(id)))
+		if id == "gfx_fps" and v == "on":
+			v = "top_right"   # up to v1.4.0 the FPS display was on or off, always top right
 		_gfx[id] = v if v in GFX_CHOICES[id] else _gfx_default(id)
 	# Up to v1.0.5 there was only "sharp graphics": 3D at window resolution.
 	if not cfg.has_section_key("graphics", "res") and bool(cfg.get_value("mod", "sharp_graphics", false)):
@@ -2016,11 +2435,12 @@ func _save_settings() -> void:
 	cfg.set_value("mod", "cheat_order", _cheat)
 	cfg.set_value("mod", "duel", _duel)
 	cfg.set_value("mod", "hud_size", _size)
+	cfg.set_value("mod", "debug_log", _debug_log)
 	for id in GFX_CHOICES:
 		cfg.set_value("graphics", id.trim_prefix("gfx_"), _gfx[id])
 	if _beta_running:
 		cfg.set_value("graphics", "beta_running", true)
-	cfg.save(SETTINGS_PATH)
+	cfg.save(_settings_path)
 
 
 # ---------------------------------------------------------------- Translations
@@ -2049,9 +2469,11 @@ const STRINGS := {
 		"cheat": "CHEAT MODE",
 		"cheat_desc": "ALSO SHOWS THE EXACT ORDER, ALL THE TIME.",
 		"duel": "DUEL MODE",
-		"duel_desc": "THE DEALER KNOWS EVERY SHELL TOO. CARDS ON THE TABLE.",
+		"duel_desc": "THE DEALER KNOWS EVERY SHELL TOO.\nCARDS ON THE TABLE ON BOTH SIDES.",
 		"size": "LARGE DISPLAY",
-		"size_desc": "DOUBLES THE SIZE OF THE DISPLAY IN THE TOP LEFT.",
+		"size_desc": "DOUBLES THE SIZE OF THE SHELL DISPLAY.",
+		"debug_log": "DEBUG LOG",
+		"debug_log_desc": "WRITES WHAT THE MOD DOES, FPS AND ERRORS LIVE INTO\nBUCKSHOT_MODMENU.LOG IN THE MODS FOLDER. UP TO 128 MB.",
 		"eff_open": "LEADERBOARD STAYS OPEN",
 		"eff_block": "BLOCKS LEADERBOARD",
 		"eff_confirm": "CLICK AGAIN TO CONFIRM",
@@ -2079,6 +2501,7 @@ const STRINGS := {
 		"board_no": "LEADERBOARD: NO",
 		"mp_off": "MOD MENU IS OFF IN MULTIPLAYER",
 		"beta_crash": "RENDER LIMIT BACK TO 2X: THE LAST GAME DID NOT END CLEANLY",
+		"log_fallback": "DEBUG LOG: GAME FOLDER NOT WRITABLE, SAVED IN THE SETTINGS FOLDER",
 		"graphics": "GRAPHICS",
 		"graphics_desc": "RESOLUTION, ANTI-ALIASING, SHADOWS, BRIGHTNESS, VSYNC, FPS.",
 		"gfx_hint": "CLICK = NEXT VALUE - RIGHT CLICK = PREVIOUS VALUE",
@@ -2102,7 +2525,7 @@ const STRINGS := {
 		"gfx_filter": "TEXTURE FILTER",
 		"gfx_filter_desc": "ORIGINAL = PIXEL LOOK. ANISOTROPIC = SHARP EVEN AT AN ANGLE.",
 		"gfx_shadow_res": "SHADOW RESOLUTION",
-		"gfx_shadow_res_desc": "ORIGINAL = 4096. HIGHER = SHARPER, MORE MEMORY, LESS FPS.",
+		"gfx_shadow_res_desc": "ORIGINAL = 4096. LOWER = COARSER, HIGHER = SHARPER.\nHIGHER COSTS MEMORY AND FPS. (MAX) = LIMIT OF YOUR GPU.",
 		"gfx_shadow_filter": "SHADOW FILTER",
 		"gfx_shadow_filter_desc": "SOFT SHADOW EDGES. ORIGINAL = LOW. HIGH/ULTRA COST MANY FPS.",
 		"gfx_bloom": "BLOOM",
@@ -2120,7 +2543,9 @@ const STRINGS := {
 		"gfx_fpslimit": "FPS LIMIT",
 		"gfx_fpslimit_desc": "CAPS THE FRAME RATE: LESS HEAT AND FAN NOISE.",
 		"gfx_fps": "FPS DISPLAY",
-		"gfx_fps_desc": "SHOWS FPS AND 3D RESOLUTION IN THE TOP RIGHT.",
+		"gfx_fps_desc": "SHOWS FPS AND 3D RESOLUTION AT THE CHOSEN SPOT.",
+		"gfx_hud_pos": "SHELL DISPLAY",
+		"gfx_hud_pos_desc": "WHERE THE SHELLS AND THE LEADERBOARD LINE APPEAR.",
 		"gfx_reset": "[ RESET ]",
 		"back": "[ BACK ]",
 		"v_original": "ORIGINAL",
@@ -2141,6 +2566,12 @@ const STRINGS := {
 		"v_ultra": "ULTRA",
 		"v_adaptive": "ADAPTIVE",
 		"v_fast": "FAST",
+		"v_top_left": "TOP LEFT",
+		"v_top_center": "TOP CENTER",
+		"v_top_right": "TOP RIGHT",
+		"v_bottom_left": "BOTTOM LEFT",
+		"v_bottom_center": "BOTTOM CENTER",
+		"v_bottom_right": "BOTTOM RIGHT",
 	},
 	"EE": {
 		"poem": "NEOON SUMISEB. UKS LÖÖB KINNI. EES ON LAUD.\nSEAL DIILER. VASTAS SINA - JA SU HAUD.\nPUNANE ON SURM JA SININE ON PÄÄS -\nMIS RAUAS ON, SEE ON SAATUSE KÄES.",
@@ -2154,9 +2585,11 @@ const STRINGS := {
 		"cheat": "PETUREŽIIM",
 		"cheat_desc": "NÄITAB LISAKS KOGU AEG TÄPSET JÄRJESTUST.",
 		"duel": "DUELLIREŽIIM",
-		"duel_desc": "KA DIILER TEAB IGAT PADRUNIT. KAARDID LAUAL.",
+		"duel_desc": "KA DIILER TEAB IGAT PADRUNIT.\nKAARDID LAUAL MÕLEMAL POOLEL.",
 		"size": "SUUR NÄIDIK",
-		"size_desc": "KAHEKORDISTAB NÄIDIKU ÜLEVAL VASAKUL.",
+		"size_desc": "KAHEKORDISTAB PADRUNITE NÄIDIKU.",
+		"debug_log": "SILUMISLOGI",
+		"debug_log_desc": "KIRJUTAB MODI TEGEVUSE, FPS-I JA VEAD JOOKSVALT\nFAILI BUCKSHOT_MODMENU.LOG MODS-KAUSTAS. KUNI 128 MB.",
 		"eff_open": "EDETABEL JÄÄB AVATUKS",
 		"eff_block": "LUKUSTAB EDETABELI",
 		"eff_confirm": "KINNITAMISEKS KLÕPSA UUESTI",
@@ -2184,6 +2617,7 @@ const STRINGS := {
 		"board_no": "EDETABEL: EI",
 		"mp_off": "MODIMENÜÜ ON MITMIKMÄNGUS VÄLJAS",
 		"beta_crash": "RENDERDUSE PIIR TAGASI 2X: EELMINE MÄNG EI LÕPPENUD KORRALIKULT",
+		"log_fallback": "SILUMISLOGI: MÄNGU KAUST POLE KIRJUTATAV, SALVESTATUD SEADETE KAUSTA",
 		"graphics": "GRAAFIKA",
 		"graphics_desc": "RESOLUTSIOON, SILUMINE, VARJUD, HELEDUS, VSYNC, FPS.",
 		"gfx_hint": "KLÕPS = JÄRGMINE VÄÄRTUS - PAREM KLÕPS = EELMINE VÄÄRTUS",
@@ -2207,7 +2641,7 @@ const STRINGS := {
 		"gfx_filter": "TEKSTUURIFILTER",
 		"gfx_filter_desc": "ORIGINAAL = PIKSLISTIIL. ANISOTROOPNE = TERAV KA NURGA ALT.",
 		"gfx_shadow_res": "VARJUDE RESOLUTSIOON",
-		"gfx_shadow_res_desc": "ORIGINAAL = 4096. KÕRGEM = TERAVAM, ROHKEM MÄLU, VÄHEM FPS.",
+		"gfx_shadow_res_desc": "ORIGINAAL = 4096. MADALAM = JÄMEDAM, KÕRGEM = TERAVAM.\nKÕRGEM VÕTAB MÄLU JA FPS-I. (MAKS) = SINU GPU PIIR.",
 		"gfx_shadow_filter": "VARJUFILTER",
 		"gfx_shadow_filter_desc": "PEHMED VARJUSERVAD. ORIGINAAL = MADAL. KÕRGE/ULTRA ON RASKED.",
 		"gfx_bloom": "HELK",
@@ -2225,7 +2659,9 @@ const STRINGS := {
 		"gfx_fpslimit": "FPS PIIR",
 		"gfx_fpslimit_desc": "PIIRAB KAADRISAGEDUST: VÄHEM SOOJUST JA VENTILAATORI MÜRA.",
 		"gfx_fps": "FPS NÄIDIK",
-		"gfx_fps_desc": "NÄITAB ÜLEVAL PAREMAL FPS-I JA 3D RESOLUTSIOONI.",
+		"gfx_fps_desc": "NÄITAB FPS-I JA 3D RESOLUTSIOONI VALITUD KOHAS.",
+		"gfx_hud_pos": "PADRUNITE NÄIDIK",
+		"gfx_hud_pos_desc": "KUS PADRUNID JA EDETABELI RIDA NÄHA ON.",
 		"gfx_reset": "[ LÄHTESTA ]",
 		"back": "[ TAGASI ]",
 		"v_original": "ORIGINAAL",
@@ -2246,6 +2682,12 @@ const STRINGS := {
 		"v_ultra": "ULTRA",
 		"v_adaptive": "ADAPTIIVNE",
 		"v_fast": "KIIRE",
+		"v_top_left": "ÜLEVAL VASAKUL",
+		"v_top_center": "ÜLEVAL KESKEL",
+		"v_top_right": "ÜLEVAL PAREMAL",
+		"v_bottom_left": "ALL VASAKUL",
+		"v_bottom_center": "ALL KESKEL",
+		"v_bottom_right": "ALL PAREMAL",
 	},
 	"RU": {
 		"poem": "ГУДИТ НЕОН. ДВЕРЬ ЗАХЛОПНУЛАСЬ ВДРУГ.\nЗА СТОЛОМ - ДИЛЕР. НАПРОТИВ - ТЫ, МОЙ ДРУГ.\nКРАСНЫЙ - СМЕРТЬ, А СИНИЙ - ПОВЕЗЁТ.\nЧТО ЛЕЖИТ В СТВОЛЕ - НИКТО НЕ ЗАБЕРЁТ.",
@@ -2259,9 +2701,11 @@ const STRINGS := {
 		"cheat": "РЕЖИМ ЧИТОВ",
 		"cheat_desc": "ДОПОЛНИТЕЛЬНО ВСЕГДА ПОКАЗЫВАЕТ ТОЧНЫЙ ПОРЯДОК.",
 		"duel": "РЕЖИМ ДУЭЛИ",
-		"duel_desc": "ДИЛЕР ТОЖЕ ЗНАЕТ КАЖДЫЙ ПАТРОН. КАРТЫ НА СТОЛ.",
+		"duel_desc": "ДИЛЕР ТОЖЕ ЗНАЕТ КАЖДЫЙ ПАТРОН.\nКАРТЫ НА СТОЛ С ОБЕИХ СТОРОН.",
 		"size": "КРУПНАЯ ПАНЕЛЬ",
-		"size_desc": "УВЕЛИЧИВАЕТ ПАНЕЛЬ СЛЕВА ВВЕРХУ ВДВОЕ.",
+		"size_desc": "УВЕЛИЧИВАЕТ ПАНЕЛЬ ПАТРОНОВ ВДВОЕ.",
+		"debug_log": "ЖУРНАЛ ОТЛАДКИ",
+		"debug_log_desc": "ЗАПИСЫВАЕТ ДЕЙСТВИЯ МОДА, FPS И ОШИБКИ В РЕАЛЬНОМ ВРЕМЕНИ\nВ BUCKSHOT_MODMENU.LOG В ПАПКЕ MODS. ДО 128 МБ.",
 		"eff_open": "ТАБЛИЦА ЛИДЕРОВ ОТКРЫТА",
 		"eff_block": "БЛОКИРУЕТ ТАБЛИЦУ ЛИДЕРОВ",
 		"eff_confirm": "НАЖМИ ЕЩЁ РАЗ ДЛЯ ПОДТВЕРЖДЕНИЯ",
@@ -2289,6 +2733,7 @@ const STRINGS := {
 		"board_no": "ТАБЛИЦА ЛИДЕРОВ: НЕТ",
 		"mp_off": "МОД-МЕНЮ ОТКЛЮЧЕНО В МУЛЬТИПЛЕЕРЕ",
 		"beta_crash": "ПРЕДЕЛ РЕНДЕРИНГА СНОВА 2X: ПРОШЛАЯ ИГРА ЗАВЕРШИЛАСЬ НЕКОРРЕКТНО",
+		"log_fallback": "ЖУРНАЛ ОТЛАДКИ: ПАПКА ИГРЫ ЗАКРЫТА ДЛЯ ЗАПИСИ, СОХРАНЁН В ПАПКЕ НАСТРОЕК",
 		"graphics": "ГРАФИКА",
 		"graphics_desc": "РАЗРЕШЕНИЕ, СГЛАЖИВАНИЕ, ТЕНИ, ЯРКОСТЬ, VSYNC, FPS.",
 		"gfx_hint": "КЛИК = СЛЕДУЮЩЕЕ ЗНАЧЕНИЕ - ПРАВЫЙ КЛИК = ПРЕДЫДУЩЕЕ",
@@ -2312,7 +2757,7 @@ const STRINGS := {
 		"gfx_filter": "ФИЛЬТР ТЕКСТУР",
 		"gfx_filter_desc": "ОРИГИНАЛ = ПИКСЕЛЬНЫЙ ВИД. АНИЗОТРОПНЫЙ = ЧЁТКО ПОД УГЛОМ.",
 		"gfx_shadow_res": "РАЗРЕШЕНИЕ ТЕНЕЙ",
-		"gfx_shadow_res_desc": "ОРИГИНАЛ = 4096. ВЫШЕ = ЧЁТЧЕ, НО ТЯЖЕЛЕЕ.",
+		"gfx_shadow_res_desc": "ОРИГИНАЛ = 4096. НИЖЕ = ГРУБЕЕ, ВЫШЕ = ЧЁТЧЕ.\nВЫШЕ = БОЛЬШЕ ПАМЯТИ, МЕНЬШЕ FPS. (МАКС) = ПРЕДЕЛ ВИДЕОКАРТЫ.",
 		"gfx_shadow_filter": "ФИЛЬТР ТЕНЕЙ",
 		"gfx_shadow_filter_desc": "МЯГКИЕ КРАЯ ТЕНЕЙ. ОРИГИНАЛ = НИЗКИЙ. ВЫСОКИЙ И УЛЬТРА ТЯЖЕЛЫ.",
 		"gfx_bloom": "СВЕЧЕНИЕ",
@@ -2330,7 +2775,9 @@ const STRINGS := {
 		"gfx_fpslimit": "ЛИМИТ FPS",
 		"gfx_fpslimit_desc": "ОГРАНИЧИВАЕТ ЧАСТОТУ КАДРОВ: МЕНЬШЕ НАГРЕВ И ШУМ.",
 		"gfx_fps": "ПОКАЗ FPS",
-		"gfx_fps_desc": "ПОКАЗЫВАЕТ FPS И 3D-РАЗРЕШЕНИЕ СПРАВА ВВЕРХУ.",
+		"gfx_fps_desc": "ПОКАЗЫВАЕТ FPS И 3D-РАЗРЕШЕНИЕ В ВЫБРАННОМ МЕСТЕ.",
+		"gfx_hud_pos": "ПАНЕЛЬ ПАТРОНОВ",
+		"gfx_hud_pos_desc": "ГДЕ ПОКАЗАНЫ ПАТРОНЫ И СТРОКА ТАБЛИЦЫ ЛИДЕРОВ.",
 		"gfx_reset": "[ СБРОС ]",
 		"back": "[ НАЗАД ]",
 		"v_original": "ОРИГИНАЛ",
@@ -2351,6 +2798,12 @@ const STRINGS := {
 		"v_ultra": "УЛЬТРА",
 		"v_adaptive": "АДАПТИВНЫЙ",
 		"v_fast": "БЫСТРЫЙ",
+		"v_top_left": "СЛЕВА ВВЕРХУ",
+		"v_top_center": "ВВЕРХУ ПО ЦЕНТРУ",
+		"v_top_right": "СПРАВА ВВЕРХУ",
+		"v_bottom_left": "СЛЕВА ВНИЗУ",
+		"v_bottom_center": "ВНИЗУ ПО ЦЕНТРУ",
+		"v_bottom_right": "СПРАВА ВНИЗУ",
 	},
 	"ES LATAM": {
 		"poem": "ZUMBA EL NEÓN. PARPADEA LA LUZ.\nEN LA MESA, EL DEALER. ENFRENTE: TÚ.\nROJO ES LA MUERTE, Y AZUL ES LA SUERTE -\nLO QUE HAY EN EL CAÑÓN, NADIE LO REVIERTE.",
@@ -2364,9 +2817,11 @@ const STRINGS := {
 		"cheat": "MODO TRAMPA",
 		"cheat_desc": "ADEMÁS MUESTRA SIEMPRE EL ORDEN EXACTO.",
 		"duel": "MODO DUELO",
-		"duel_desc": "EL DEALER TAMBIÉN CONOCE CADA BALA. CARTAS SOBRE LA MESA.",
+		"duel_desc": "EL DEALER TAMBIÉN CONOCE CADA BALA.\nCARTAS SOBRE LA MESA EN AMBOS LADOS.",
 		"size": "PANEL GRANDE",
-		"size_desc": "DUPLICA EL PANEL DE ARRIBA A LA IZQUIERDA.",
+		"size_desc": "DUPLICA EL PANEL DE BALAS.",
+		"debug_log": "REGISTRO DE DEPURACIÓN",
+		"debug_log_desc": "GUARDA AL MOMENTO LO QUE HACE EL MOD, FPS Y ERRORES\nEN BUCKSHOT_MODMENU.LOG (CARPETA MODS). HASTA 128 MB.",
 		"eff_open": "CLASIFICACIÓN ABIERTA",
 		"eff_block": "BLOQUEA LA CLASIFICACIÓN",
 		"eff_confirm": "HAZ CLIC OTRA VEZ PARA CONFIRMAR",
@@ -2394,6 +2849,7 @@ const STRINGS := {
 		"board_no": "CLASIFICACIÓN: NO",
 		"mp_off": "EL MENÚ DE MODS ESTÁ DESACTIVADO EN MULTIJUGADOR",
 		"beta_crash": "LÍMITE DE RENDER DE VUELTA A 2X: LA ÚLTIMA PARTIDA NO SE CERRÓ BIEN",
+		"log_fallback": "REGISTRO: SIN PERMISO EN LA CARPETA DEL JUEGO, GUARDADO CON LOS AJUSTES",
 		"graphics": "GRÁFICOS",
 		"graphics_desc": "RESOLUCIÓN, ANTIALIASING, SOMBRAS, BRILLO, VSYNC, FPS.",
 		"gfx_hint": "CLIC = SIGUIENTE VALOR - CLIC DERECHO = VALOR ANTERIOR",
@@ -2417,7 +2873,7 @@ const STRINGS := {
 		"gfx_filter": "FILTRO DE TEXTURAS",
 		"gfx_filter_desc": "ORIGINAL = ASPECTO PIXELADO. ANISOTRÓPICO = NÍTIDO EN ÁNGULO.",
 		"gfx_shadow_res": "RESOLUCIÓN DE SOMBRAS",
-		"gfx_shadow_res_desc": "ORIGINAL = 4096. MÁS ALTA = MÁS NÍTIDA, PERO MÁS PESADA.",
+		"gfx_shadow_res_desc": "ORIGINAL = 4096. MENOS = MÁS TOSCA, MÁS = MÁS NÍTIDA.\nMÁS GASTA MEMORIA Y FPS. (MÁX) = LÍMITE DE TU GPU.",
 		"gfx_shadow_filter": "FILTRO DE SOMBRAS",
 		"gfx_shadow_filter_desc": "SUAVIZA LAS SOMBRAS. ORIGINAL = BAJO. ALTO/ULTRA PESAN MUCHO.",
 		"gfx_bloom": "RESPLANDOR",
@@ -2435,7 +2891,9 @@ const STRINGS := {
 		"gfx_fpslimit": "LÍMITE DE FPS",
 		"gfx_fpslimit_desc": "LIMITA LOS FOTOGRAMAS: MENOS CALOR Y RUIDO DEL VENTILADOR.",
 		"gfx_fps": "MOSTRAR FPS",
-		"gfx_fps_desc": "MUESTRA FPS Y RESOLUCIÓN 3D ARRIBA A LA DERECHA.",
+		"gfx_fps_desc": "MUESTRA FPS Y RESOLUCIÓN 3D DONDE ELIJAS.",
+		"gfx_hud_pos": "PANEL DE BALAS",
+		"gfx_hud_pos_desc": "DÓNDE APARECEN LAS BALAS Y LA LÍNEA DE CLASIFICACIÓN.",
 		"gfx_reset": "[ RESTABLECER ]",
 		"back": "[ VOLVER ]",
 		"v_original": "ORIGINAL",
@@ -2456,6 +2914,12 @@ const STRINGS := {
 		"v_ultra": "ULTRA",
 		"v_adaptive": "ADAPTATIVO",
 		"v_fast": "RÁPIDO",
+		"v_top_left": "ARRIBA A LA IZQUIERDA",
+		"v_top_center": "ARRIBA AL CENTRO",
+		"v_top_right": "ARRIBA A LA DERECHA",
+		"v_bottom_left": "ABAJO A LA IZQUIERDA",
+		"v_bottom_center": "ABAJO AL CENTRO",
+		"v_bottom_right": "ABAJO A LA DERECHA",
 	},
 	"ES": {
 		"poem": "ZUMBA EL NEÓN. PARPADEA LA LUZ.\nEN LA MESA, EL REPARTIDOR. ENFRENTE: TÚ.\nROJO ES LA MUERTE, Y AZUL ES LA SUERTE -\nLO QUE HAY EN EL CAÑÓN, NADIE LO REVIERTE.",
@@ -2469,9 +2933,11 @@ const STRINGS := {
 		"cheat": "MODO TRAMPA",
 		"cheat_desc": "ADEMÁS MUESTRA SIEMPRE EL ORDEN EXACTO.",
 		"duel": "MODO DUELO",
-		"duel_desc": "EL REPARTIDOR TAMBIÉN CONOCE CADA BALA. CARTAS SOBRE LA MESA.",
+		"duel_desc": "EL REPARTIDOR TAMBIÉN CONOCE CADA BALA.\nCARTAS SOBRE LA MESA EN AMBOS LADOS.",
 		"size": "PANEL GRANDE",
-		"size_desc": "DUPLICA EL PANEL DE ARRIBA A LA IZQUIERDA.",
+		"size_desc": "DUPLICA EL PANEL DE BALAS.",
+		"debug_log": "REGISTRO DE DEPURACIÓN",
+		"debug_log_desc": "GUARDA AL INSTANTE LO QUE HACE EL MOD, FPS Y ERRORES\nEN BUCKSHOT_MODMENU.LOG (CARPETA MODS). HASTA 128 MB.",
 		"eff_open": "CLASIFICACIÓN ABIERTA",
 		"eff_block": "BLOQUEA LA CLASIFICACIÓN",
 		"eff_confirm": "HAZ CLIC OTRA VEZ PARA CONFIRMAR",
@@ -2499,6 +2965,7 @@ const STRINGS := {
 		"board_no": "CLASIFICACIÓN: NO",
 		"mp_off": "EL MENÚ DE MODS ESTÁ DESACTIVADO EN MULTIJUGADOR",
 		"beta_crash": "LÍMITE DE RENDER DE VUELTA A 2X: LA ÚLTIMA PARTIDA NO SE CERRÓ BIEN",
+		"log_fallback": "REGISTRO: SIN PERMISO EN LA CARPETA DEL JUEGO, GUARDADO CON LOS AJUSTES",
 		"graphics": "GRÁFICOS",
 		"graphics_desc": "RESOLUCIÓN, ANTIALIASING, SOMBRAS, BRILLO, VSYNC, FPS.",
 		"gfx_hint": "CLIC = SIGUIENTE VALOR - CLIC DERECHO = VALOR ANTERIOR",
@@ -2522,7 +2989,7 @@ const STRINGS := {
 		"gfx_filter": "FILTRO DE TEXTURAS",
 		"gfx_filter_desc": "ORIGINAL = ASPECTO PIXELADO. ANISOTRÓPICO = NÍTIDO EN ÁNGULO.",
 		"gfx_shadow_res": "RESOLUCIÓN DE SOMBRAS",
-		"gfx_shadow_res_desc": "ORIGINAL = 4096. MÁS ALTA = MÁS NÍTIDA, PERO MÁS PESADA.",
+		"gfx_shadow_res_desc": "ORIGINAL = 4096. MENOS = MÁS TOSCA, MÁS = MÁS NÍTIDA.\nMÁS GASTA MEMORIA Y FPS. (MÁX) = LÍMITE DE TU GPU.",
 		"gfx_shadow_filter": "FILTRO DE SOMBRAS",
 		"gfx_shadow_filter_desc": "SUAVIZA LAS SOMBRAS. ORIGINAL = BAJO. ALTO/ULTRA PESAN MUCHO.",
 		"gfx_bloom": "RESPLANDOR",
@@ -2540,7 +3007,9 @@ const STRINGS := {
 		"gfx_fpslimit": "LÍMITE DE FPS",
 		"gfx_fpslimit_desc": "LIMITA LOS FOTOGRAMAS: MENOS CALOR Y RUIDO DEL VENTILADOR.",
 		"gfx_fps": "MOSTRAR FPS",
-		"gfx_fps_desc": "MUESTRA FPS Y RESOLUCIÓN 3D ARRIBA A LA DERECHA.",
+		"gfx_fps_desc": "MUESTRA FPS Y RESOLUCIÓN 3D DONDE ELIJAS.",
+		"gfx_hud_pos": "PANEL DE BALAS",
+		"gfx_hud_pos_desc": "DÓNDE APARECEN LAS BALAS Y LA LÍNEA DE CLASIFICACIÓN.",
 		"gfx_reset": "[ RESTABLECER ]",
 		"back": "[ VOLVER ]",
 		"v_original": "ORIGINAL",
@@ -2561,6 +3030,12 @@ const STRINGS := {
 		"v_ultra": "ULTRA",
 		"v_adaptive": "ADAPTATIVO",
 		"v_fast": "RÁPIDO",
+		"v_top_left": "ARRIBA A LA IZQUIERDA",
+		"v_top_center": "ARRIBA AL CENTRO",
+		"v_top_right": "ARRIBA A LA DERECHA",
+		"v_bottom_left": "ABAJO A LA IZQUIERDA",
+		"v_bottom_center": "ABAJO AL CENTRO",
+		"v_bottom_right": "ABAJO A LA DERECHA",
 	},
 	"FR": {
 		"poem": "LE NÉON BOURDONNE. LA PORTE EST CLOSE.\nÀ LA TABLE, LE DONNEUR. EN FACE : TOI. ON OSE ?\nLE ROUGE, C'EST LA MORT, ET LE BLEU, LA CHANCE -\nCE QUI EST DANS LE CANON, NUL N'EN CHANGE LA SENTENCE.",
@@ -2574,9 +3049,11 @@ const STRINGS := {
 		"cheat": "MODE TRICHE",
 		"cheat_desc": "AFFICHE EN PLUS L'ORDRE EXACT, EN PERMANENCE.",
 		"duel": "MODE DUEL",
-		"duel_desc": "LE DONNEUR CONNAÎT AUSSI CHAQUE CARTOUCHE. CARTES SUR TABLE.",
+		"duel_desc": "LE DONNEUR CONNAÎT AUSSI CHAQUE CARTOUCHE.\nCARTES SUR TABLE DES DEUX CÔTÉS.",
 		"size": "GRAND AFFICHAGE",
-		"size_desc": "DOUBLE LA TAILLE DE L'AFFICHAGE EN HAUT À GAUCHE.",
+		"size_desc": "DOUBLE LA TAILLE DE L'AFFICHAGE DES CARTOUCHES.",
+		"debug_log": "JOURNAL DE DÉBOGAGE",
+		"debug_log_desc": "ÉCRIT EN DIRECT CE QUE FAIT LE MOD, FPS ET ERREURS\nDANS BUCKSHOT_MODMENU.LOG DU DOSSIER MODS. 128 MO MAX.",
 		"eff_open": "CLASSEMENT OUVERT",
 		"eff_block": "BLOQUE LE CLASSEMENT",
 		"eff_confirm": "CLIQUE ENCORE POUR CONFIRMER",
@@ -2604,6 +3081,7 @@ const STRINGS := {
 		"board_no": "CLASSEMENT : NON",
 		"mp_off": "LE MENU MOD EST DÉSACTIVÉ EN MULTIJOUEUR",
 		"beta_crash": "LIMITE DE RENDU REMISE À 2X : LA DERNIÈRE PARTIE NE S'EST PAS BIEN TERMINÉE",
+		"log_fallback": "JOURNAL : DOSSIER DU JEU PROTÉGÉ EN ÉCRITURE, ENREGISTRÉ AVEC LES PARAMÈTRES",
 		"graphics": "GRAPHISMES",
 		"graphics_desc": "RÉSOLUTION, ANTICRÉNELAGE, OMBRES, LUMINOSITÉ, VSYNC, FPS.",
 		"gfx_hint": "CLIC = VALEUR SUIVANTE - CLIC DROIT = VALEUR PRÉCÉDENTE",
@@ -2627,7 +3105,7 @@ const STRINGS := {
 		"gfx_filter": "FILTRE DE TEXTURES",
 		"gfx_filter_desc": "ORIGINAL = ASPECT PIXELISÉ. ANISOTROPE = NET MÊME EN BIAIS.",
 		"gfx_shadow_res": "RÉSOLUTION DES OMBRES",
-		"gfx_shadow_res_desc": "ORIGINAL = 4096. PLUS HAUT = PLUS NET MAIS PLUS LOURD.",
+		"gfx_shadow_res_desc": "ORIGINAL = 4096. MOINS = PLUS GROSSIER, PLUS = PLUS NET.\nPLUS COÛTE MÉMOIRE ET FPS. (MAX) = LIMITE DE TON GPU.",
 		"gfx_shadow_filter": "FILTRE DES OMBRES",
 		"gfx_shadow_filter_desc": "BORDS D'OMBRE DOUX. ORIGINAL = BAS. HAUT/ULTRA TRÈS LOURDS.",
 		"gfx_bloom": "BLOOM",
@@ -2645,7 +3123,9 @@ const STRINGS := {
 		"gfx_fpslimit": "LIMITE FPS",
 		"gfx_fpslimit_desc": "PLAFONNE LES IMAGES/S : MOINS DE CHALEUR ET DE BRUIT.",
 		"gfx_fps": "AFFICHAGE FPS",
-		"gfx_fps_desc": "AFFICHE LES FPS ET LA RÉSOLUTION 3D EN HAUT À DROITE.",
+		"gfx_fps_desc": "AFFICHE LES FPS ET LA RÉSOLUTION 3D À L'ENDROIT CHOISI.",
+		"gfx_hud_pos": "AFFICHAGE DES CARTOUCHES",
+		"gfx_hud_pos_desc": "OÙ S'AFFICHENT LES CARTOUCHES ET LA LIGNE DU CLASSEMENT.",
 		"gfx_reset": "[ RÉINITIALISER ]",
 		"back": "[ RETOUR ]",
 		"v_original": "ORIGINAL",
@@ -2666,6 +3146,12 @@ const STRINGS := {
 		"v_ultra": "ULTRA",
 		"v_adaptive": "ADAPTATIF",
 		"v_fast": "RAPIDE",
+		"v_top_left": "EN HAUT À GAUCHE",
+		"v_top_center": "EN HAUT AU CENTRE",
+		"v_top_right": "EN HAUT À DROITE",
+		"v_bottom_left": "EN BAS À GAUCHE",
+		"v_bottom_center": "EN BAS AU CENTRE",
+		"v_bottom_right": "EN BAS À DROITE",
 	},
 	"IT": {
 		"poem": "RONZA IL NEON. LA PORTA NON SI APRE PIÙ.\nAL TAVOLO, IL BANCO. DI FRONTE: TU.\nIL ROSSO È LA MORTE, IL BLU LA SORTE -\nQUEL CHE È IN CANNA, NESSUNO LO RIPORTA.",
@@ -2679,9 +3165,11 @@ const STRINGS := {
 		"cheat": "MODALITÀ TRUCCHI",
 		"cheat_desc": "MOSTRA ANCHE L'ORDINE ESATTO, SEMPRE.",
 		"duel": "MODALITÀ DUELLO",
-		"duel_desc": "ANCHE IL BANCO CONOSCE OGNI COLPO. CARTE IN TAVOLA.",
+		"duel_desc": "ANCHE IL BANCO CONOSCE OGNI COLPO.\nCARTE IN TAVOLA DA ENTRAMBE LE PARTI.",
 		"size": "INDICATORE GRANDE",
-		"size_desc": "RADDOPPIA L'INDICATORE IN ALTO A SINISTRA.",
+		"size_desc": "RADDOPPIA L'INDICATORE COLPI.",
+		"debug_log": "LOG DI DEBUG",
+		"debug_log_desc": "SCRIVE IN TEMPO REALE COSA FA LA MOD, FPS ED ERRORI\nIN BUCKSHOT_MODMENU.LOG (CARTELLA MODS). FINO A 128 MB.",
 		"eff_open": "CLASSIFICA APERTA",
 		"eff_block": "BLOCCA LA CLASSIFICA",
 		"eff_confirm": "CLICCA ANCORA PER CONFERMARE",
@@ -2709,6 +3197,7 @@ const STRINGS := {
 		"board_no": "CLASSIFICA: NO",
 		"mp_off": "IL MENU MOD È DISATTIVATO IN MULTIGIOCATORE",
 		"beta_crash": "LIMITE DI RENDERING TORNATO A 2X: L'ULTIMA PARTITA NON SI È CHIUSA BENE",
+		"log_fallback": "LOG DI DEBUG: CARTELLA DEL GIOCO NON SCRIVIBILE, SALVATO CON LE IMPOSTAZIONI",
 		"graphics": "GRAFICA",
 		"graphics_desc": "RISOLUZIONE, ANTI-ALIASING, OMBRE, LUMINOSITÀ, VSYNC, FPS.",
 		"gfx_hint": "CLIC = VALORE SUCCESSIVO - CLIC DESTRO = VALORE PRECEDENTE",
@@ -2732,7 +3221,7 @@ const STRINGS := {
 		"gfx_filter": "FILTRO TEXTURE",
 		"gfx_filter_desc": "ORIGINALE = LOOK PIXELATO. ANISOTROPICO = NITIDO ANCHE DI LATO.",
 		"gfx_shadow_res": "RISOLUZIONE OMBRE",
-		"gfx_shadow_res_desc": "ORIGINALE = 4096. PIÙ ALTA = PIÙ NITIDA MA PIÙ PESANTE.",
+		"gfx_shadow_res_desc": "ORIGINALE = 4096. MENO = PIÙ GROSSOLANA, PIÙ = PIÙ NITIDA.\nDI PIÙ COSTA MEMORIA E FPS. (MAX) = LIMITE DELLA TUA GPU.",
 		"gfx_shadow_filter": "FILTRO OMBRE",
 		"gfx_shadow_filter_desc": "OMBRE PIÙ MORBIDE. ORIGINALE = BASSO. ALTO/ULTRA PESANTI.",
 		"gfx_bloom": "BAGLIORE",
@@ -2750,7 +3239,9 @@ const STRINGS := {
 		"gfx_fpslimit": "LIMITE FPS",
 		"gfx_fpslimit_desc": "LIMITA I FOTOGRAMMI: MENO CALORE E RUMORE DELLA VENTOLA.",
 		"gfx_fps": "MOSTRA FPS",
-		"gfx_fps_desc": "MOSTRA FPS E RISOLUZIONE 3D IN ALTO A DESTRA.",
+		"gfx_fps_desc": "MOSTRA FPS E RISOLUZIONE 3D NEL PUNTO SCELTO.",
+		"gfx_hud_pos": "INDICATORE COLPI",
+		"gfx_hud_pos_desc": "DOVE APPAIONO I COLPI E LA RIGA DELLA CLASSIFICA.",
 		"gfx_reset": "[ RIPRISTINA ]",
 		"back": "[ INDIETRO ]",
 		"v_original": "ORIGINALE",
@@ -2771,6 +3262,12 @@ const STRINGS := {
 		"v_ultra": "ULTRA",
 		"v_adaptive": "ADATTIVO",
 		"v_fast": "VELOCE",
+		"v_top_left": "IN ALTO A SINISTRA",
+		"v_top_center": "IN ALTO AL CENTRO",
+		"v_top_right": "IN ALTO A DESTRA",
+		"v_bottom_left": "IN BASSO A SINISTRA",
+		"v_bottom_center": "IN BASSO AL CENTRO",
+		"v_bottom_right": "IN BASSO A DESTRA",
 	},
 	"JA": {
 		"poem": "ネオンが唸る。扉が閉まる。\nテーブルにディーラー。向かいに、あなた。\n赤は死。青は幸運。\n装填されたものは、もう戻らない。",
@@ -2784,9 +3281,11 @@ const STRINGS := {
 		"cheat": "チートモード",
 		"cheat_desc": "さらに正確な順番を常に表示。",
 		"duel": "デュエルモード",
-		"duel_desc": "ディーラーも全ての弾を知っている。手の内は公開。",
+		"duel_desc": "ディーラーも全ての弾を知っている。お互いに手の内は公開。",
 		"size": "大きい表示",
-		"size_desc": "左上の表示を2倍にする。",
+		"size_desc": "弾の表示を2倍にする。",
+		"debug_log": "デバッグログ",
+		"debug_log_desc": "MODの動作、FPS、エラーをリアルタイムで記録します。\nMODSフォルダのBUCKSHOT_MODMENU.LOG(最大128MB)。",
 		"eff_open": "リーダーボード有効のまま",
 		"eff_block": "リーダーボード無効",
 		"eff_confirm": "もう一度クリックで確定",
@@ -2814,6 +3313,7 @@ const STRINGS := {
 		"board_no": "リーダーボード：対象外",
 		"mp_off": "MODメニューはマルチプレイでは無効",
 		"beta_crash": "レンダリング上限を2Xに戻しました：前回のゲームが正常に終了しませんでした",
+		"log_fallback": "デバッグログ：ゲームフォルダに書き込めないため設定フォルダに保存しました",
 		"graphics": "グラフィック",
 		"graphics_desc": "解像度、アンチエイリアス、影、明るさ、垂直同期、FPS。",
 		"gfx_hint": "クリック = 次の値 - 右クリック = 前の値",
@@ -2837,7 +3337,7 @@ const STRINGS := {
 		"gfx_filter": "テクスチャフィルター",
 		"gfx_filter_desc": "オリジナル = ドット感そのまま。異方性 = 斜めでもくっきり。",
 		"gfx_shadow_res": "影の解像度",
-		"gfx_shadow_res_desc": "オリジナル = 4096。高いほどくっきり、メモリとFPSを消費。",
+		"gfx_shadow_res_desc": "オリジナル = 4096。低いと粗く、高いとくっきり。\n高いほどメモリとFPSを消費。(最大) = GPUの上限。",
 		"gfx_shadow_filter": "影のフィルター",
 		"gfx_shadow_filter_desc": "影の輪郭をぼかす。オリジナル = 低。高とウルトラは高負荷。",
 		"gfx_bloom": "ブルーム",
@@ -2855,7 +3355,9 @@ const STRINGS := {
 		"gfx_fpslimit": "FPS上限",
 		"gfx_fpslimit_desc": "フレームレートを制限：発熱とファンの音が減る。",
 		"gfx_fps": "FPS表示",
-		"gfx_fps_desc": "右上にFPSと3D解像度を表示する。",
+		"gfx_fps_desc": "選んだ位置にFPSと3D解像度を表示する。",
+		"gfx_hud_pos": "弾の表示",
+		"gfx_hud_pos_desc": "弾とリーダーボードの行を表示する位置。",
 		"gfx_reset": "[ リセット ]",
 		"back": "[ 戻る ]",
 		"v_original": "オリジナル",
@@ -2876,6 +3378,12 @@ const STRINGS := {
 		"v_ultra": "ウルトラ",
 		"v_adaptive": "アダプティブ",
 		"v_fast": "高速",
+		"v_top_left": "左上",
+		"v_top_center": "上中央",
+		"v_top_right": "右上",
+		"v_bottom_left": "左下",
+		"v_bottom_center": "下中央",
+		"v_bottom_right": "右下",
 	},
 	"KO": {
 		"poem": "네온이 웅웅댄다. 문이 닫힌다.\n테이블엔 딜러. 맞은편엔 당신.\n빨강은 죽음, 파랑은 행운.\n장전된 것은 되돌릴 수 없다.",
@@ -2889,9 +3397,11 @@ const STRINGS := {
 		"cheat": "치트 모드",
 		"cheat_desc": "정확한 순서를 항상 추가로 보여 줌.",
 		"duel": "결투 모드",
-		"duel_desc": "딜러도 모든 탄을 안다. 패를 모두 공개.",
+		"duel_desc": "딜러도 모든 탄을 안다. 양쪽 모두 패를 공개.",
 		"size": "큰 표시",
-		"size_desc": "왼쪽 위 표시를 2배로 키움.",
+		"size_desc": "탄 표시를 2배로 키움.",
+		"debug_log": "디버그 로그",
+		"debug_log_desc": "모드 동작, FPS, 오류를 실시간으로 기록합니다.\nMODS 폴더의 BUCKSHOT_MODMENU.LOG (최대 128MB).",
 		"eff_open": "리더보드 유지",
 		"eff_block": "리더보드 차단",
 		"eff_confirm": "확인하려면 다시 클릭",
@@ -2919,6 +3429,7 @@ const STRINGS := {
 		"board_no": "리더보드: 불가",
 		"mp_off": "멀티플레이에서는 모드 메뉴가 꺼져 있음",
 		"beta_crash": "렌더링 한계를 2X로 되돌림: 지난 게임이 정상적으로 종료되지 않음",
+		"log_fallback": "디버그 로그: 게임 폴더에 쓸 수 없어 설정 폴더에 저장함",
 		"graphics": "그래픽",
 		"graphics_desc": "해상도, 안티에일리어싱, 그림자, 밝기, 수직 동기화, FPS.",
 		"gfx_hint": "클릭 = 다음 값 - 우클릭 = 이전 값",
@@ -2942,7 +3453,7 @@ const STRINGS := {
 		"gfx_filter": "텍스처 필터",
 		"gfx_filter_desc": "원본 = 픽셀 느낌 유지. 이방성 = 비스듬해도 선명함.",
 		"gfx_shadow_res": "그림자 해상도",
-		"gfx_shadow_res_desc": "원본 = 4096. 높을수록 선명하지만 메모리와 FPS 부담 큼.",
+		"gfx_shadow_res_desc": "원본 = 4096. 낮으면 거칠고 높으면 선명함.\n높을수록 메모리와 FPS 부담 큼. (최대) = GPU 한계.",
 		"gfx_shadow_filter": "그림자 필터",
 		"gfx_shadow_filter_desc": "그림자 가장자리를 부드럽게. 원본 = 낮음. 높음/울트라는 부하 큼.",
 		"gfx_bloom": "블룸",
@@ -2960,7 +3471,9 @@ const STRINGS := {
 		"gfx_fpslimit": "FPS 제한",
 		"gfx_fpslimit_desc": "프레임 수를 제한: 발열과 팬 소음이 줄어듦.",
 		"gfx_fps": "FPS 표시",
-		"gfx_fps_desc": "오른쪽 위에 FPS와 3D 해상도를 표시.",
+		"gfx_fps_desc": "고른 위치에 FPS와 3D 해상도를 표시.",
+		"gfx_hud_pos": "탄 표시",
+		"gfx_hud_pos_desc": "탄과 리더보드 줄이 표시되는 위치.",
 		"gfx_reset": "[ 초기화 ]",
 		"back": "[ 뒤로 ]",
 		"v_original": "원본",
@@ -2981,6 +3494,12 @@ const STRINGS := {
 		"v_ultra": "울트라",
 		"v_adaptive": "적응형",
 		"v_fast": "빠름",
+		"v_top_left": "왼쪽 위",
+		"v_top_center": "위 가운데",
+		"v_top_right": "오른쪽 위",
+		"v_bottom_left": "왼쪽 아래",
+		"v_bottom_center": "아래 가운데",
+		"v_bottom_right": "오른쪽 아래",
 	},
 	"PL": {
 		"poem": "BRZĘCZY NEON. ZA TOBĄ ZAMKNĘŁY SIĘ DRZWI.\nPRZY STOLE KRUPIER, A NAPRZECIW - TY.\nCZERWONY TO ŚMIERĆ, A NIEBIESKI SZCZĘŚCIE -\nCO W LUFIE, NIE WRÓCI NA SWOJE MIEJSCE.",
@@ -2994,9 +3513,11 @@ const STRINGS := {
 		"cheat": "TRYB OSZUSTWA",
 		"cheat_desc": "DODATKOWO ZAWSZE POKAZUJE DOKŁADNĄ KOLEJNOŚĆ.",
 		"duel": "TRYB POJEDYNKU",
-		"duel_desc": "KRUPIER TEŻ ZNA KAŻDY NABÓJ. KARTY NA STÓŁ.",
+		"duel_desc": "KRUPIER TEŻ ZNA KAŻDY NABÓJ.\nKARTY NA STÓŁ PO OBU STRONACH.",
 		"size": "DUŻY WSKAŹNIK",
-		"size_desc": "PODWAJA WSKAŹNIK W LEWYM GÓRNYM ROGU.",
+		"size_desc": "PODWAJA WSKAŹNIK NABOJÓW.",
+		"debug_log": "DZIENNIK DEBUGOWANIA",
+		"debug_log_desc": "ZAPISUJE NA BIEŻĄCO DZIAŁANIA MODA, FPS I BŁĘDY\nW BUCKSHOT_MODMENU.LOG W FOLDERZE MODS. DO 128 MB.",
 		"eff_open": "RANKING POZOSTAJE OTWARTY",
 		"eff_block": "BLOKUJE RANKING",
 		"eff_confirm": "KLIKNIJ PONOWNIE, BY POTWIERDZIĆ",
@@ -3024,6 +3545,7 @@ const STRINGS := {
 		"board_no": "RANKING: NIE",
 		"mp_off": "MENU MODA JEST WYŁĄCZONE W TRYBIE WIELOOSOBOWYM",
 		"beta_crash": "LIMIT RENDEROWANIA ZNÓW 2X: OSTATNIA GRA NIE ZAKOŃCZYŁA SIĘ PRAWIDŁOWO",
+		"log_fallback": "DZIENNIK: BRAK ZAPISU W FOLDERZE GRY, ZAPISANO OBOK USTAWIEŃ",
 		"graphics": "GRAFIKA",
 		"graphics_desc": "ROZDZIELCZOŚĆ, WYGŁADZANIE, CIENIE, JASNOŚĆ, VSYNC, FPS.",
 		"gfx_hint": "KLIK = NASTĘPNA WARTOŚĆ - PRAWY KLIK = POPRZEDNIA WARTOŚĆ",
@@ -3047,7 +3569,7 @@ const STRINGS := {
 		"gfx_filter": "FILTR TEKSTUR",
 		"gfx_filter_desc": "ORYGINAŁ = PIKSELOWY WYGLĄD. ANIZOTROPOWY = OSTRO POD KĄTEM.",
 		"gfx_shadow_res": "ROZDZIELCZOŚĆ CIENI",
-		"gfx_shadow_res_desc": "ORYGINAŁ = 4096. WYŻEJ = OSTRZEJSZE, WIĘCEJ PAMIĘCI, MNIEJ FPS.",
+		"gfx_shadow_res_desc": "ORYGINAŁ = 4096. NIŻEJ = GRUBIEJ, WYŻEJ = OSTRZEJ.\nWYŻEJ KOSZTUJE PAMIĘĆ I FPS. (MAKS) = LIMIT TWOJEJ KARTY.",
 		"gfx_shadow_filter": "FILTR CIENI",
 		"gfx_shadow_filter_desc": "MIĘKKIE CIENIE. ORYGINAŁ = NISKI. WYSOKI/ULTRA SĄ CIĘŻKIE.",
 		"gfx_bloom": "POŚWIATA",
@@ -3065,7 +3587,9 @@ const STRINGS := {
 		"gfx_fpslimit": "LIMIT FPS",
 		"gfx_fpslimit_desc": "OGRANICZA LICZBĘ KLATEK: MNIEJ CIEPŁA I HAŁASU WENTYLATORA.",
 		"gfx_fps": "WYŚWIETLANIE FPS",
-		"gfx_fps_desc": "POKAZUJE FPS I ROZDZIELCZOŚĆ 3D W PRAWYM GÓRNYM ROGU.",
+		"gfx_fps_desc": "POKAZUJE FPS I ROZDZIELCZOŚĆ 3D W WYBRANYM MIEJSCU.",
+		"gfx_hud_pos": "WSKAŹNIK NABOJÓW",
+		"gfx_hud_pos_desc": "GDZIE WIDAĆ NABOJE I WIERSZ RANKINGU.",
 		"gfx_reset": "[ RESETUJ ]",
 		"back": "[ WSTECZ ]",
 		"v_original": "ORYGINAŁ",
@@ -3086,6 +3610,12 @@ const STRINGS := {
 		"v_ultra": "ULTRA",
 		"v_adaptive": "ADAPTACYJNY",
 		"v_fast": "SZYBKI",
+		"v_top_left": "LEWY GÓRNY RÓG",
+		"v_top_center": "GÓRA, ŚRODEK",
+		"v_top_right": "PRAWY GÓRNY RÓG",
+		"v_bottom_left": "LEWY DOLNY RÓG",
+		"v_bottom_center": "DÓŁ, ŚRODEK",
+		"v_bottom_right": "PRAWY DOLNY RÓG",
 	},
 	"PT": {
 		"poem": "O NÉON ZUMBE. A PORTA FECHA-SE ATRÁS.\nÀ MESA, O DEALER. EM FRENTE, TU ESTÁS.\nVERMELHO É A MORTE, AZUL É A SORTE -\nO QUE ESTÁ NO CANO NÃO VOLTA, POR MAIS FORTE.",
@@ -3099,9 +3629,11 @@ const STRINGS := {
 		"cheat": "MODO TRAPAÇA",
 		"cheat_desc": "MOSTRA TAMBÉM A ORDEM EXATA, O TEMPO TODO.",
 		"duel": "MODO DUELO",
-		"duel_desc": "O DEALER TAMBÉM CONHECE CADA MUNIÇÃO. CARTAS NA MESA.",
+		"duel_desc": "O DEALER TAMBÉM CONHECE CADA MUNIÇÃO.\nCARTAS NA MESA DOS DOIS LADOS.",
 		"size": "PAINEL GRANDE",
-		"size_desc": "DUPLICA O PAINEL NO CANTO SUPERIOR ESQUERDO.",
+		"size_desc": "DUPLICA O PAINEL DE MUNIÇÃO.",
+		"debug_log": "LOG DE DEPURAÇÃO",
+		"debug_log_desc": "REGISTRA EM TEMPO REAL O QUE O MOD FAZ, FPS E ERROS\nEM BUCKSHOT_MODMENU.LOG NA PASTA MODS. ATÉ 128 MB.",
 		"eff_open": "CLASSIFICAÇÃO ABERTA",
 		"eff_block": "BLOQUEIA A CLASSIFICAÇÃO",
 		"eff_confirm": "CLICA OUTRA VEZ PARA CONFIRMAR",
@@ -3129,6 +3661,7 @@ const STRINGS := {
 		"board_no": "CLASSIFICAÇÃO: NÃO",
 		"mp_off": "O MENU DE MODS ESTÁ DESLIGADO NO MULTIJOGADOR",
 		"beta_crash": "LIMITE DE RENDER DE VOLTA A 2X: O ÚLTIMO JOGO NÃO TERMINOU CORRETAMENTE",
+		"log_fallback": "LOG: SEM PERMISSÃO NA PASTA DO JOGO, SALVO JUNTO DAS CONFIGURAÇÕES",
 		"graphics": "GRÁFICOS",
 		"graphics_desc": "RESOLUÇÃO, ANTIALIASING, SOMBRAS, BRILHO, VSYNC, FPS.",
 		"gfx_hint": "CLIQUE = PRÓXIMO VALOR - CLIQUE DIREITO = VALOR ANTERIOR",
@@ -3152,7 +3685,7 @@ const STRINGS := {
 		"gfx_filter": "FILTRO DE TEXTURA",
 		"gfx_filter_desc": "ORIGINAL = VISUAL PIXELADO. ANISOTRÓPICO = NÍTIDO EM ÂNGULO.",
 		"gfx_shadow_res": "RESOLUÇÃO DAS SOMBRAS",
-		"gfx_shadow_res_desc": "ORIGINAL = 4096. MAIS ALTA = MAIS NÍTIDA, MAS MAIS PESADA.",
+		"gfx_shadow_res_desc": "ORIGINAL = 4096. MENOS = MAIS TOSCA, MAIS = MAIS NÍTIDA.\nMAIS GASTA MEMÓRIA E FPS. (MÁX) = LIMITE DA TUA GPU.",
 		"gfx_shadow_filter": "FILTRO DAS SOMBRAS",
 		"gfx_shadow_filter_desc": "SOMBRAS MAIS SUAVES. ORIGINAL = BAIXO. ALTO/ULTRA PESAM MUITO.",
 		"gfx_bloom": "BLOOM",
@@ -3170,7 +3703,9 @@ const STRINGS := {
 		"gfx_fpslimit": "LIMITE DE FPS",
 		"gfx_fpslimit_desc": "LIMITA OS FOTOGRAMAS: MENOS CALOR E RUÍDO DA VENTOINHA.",
 		"gfx_fps": "MOSTRAR FPS",
-		"gfx_fps_desc": "MOSTRA FPS E RESOLUÇÃO 3D NO CANTO SUPERIOR DIREITO.",
+		"gfx_fps_desc": "MOSTRA FPS E RESOLUÇÃO 3D NO LUGAR ESCOLHIDO.",
+		"gfx_hud_pos": "PAINEL DE MUNIÇÃO",
+		"gfx_hud_pos_desc": "ONDE APARECEM A MUNIÇÃO E A LINHA DA CLASSIFICAÇÃO.",
 		"gfx_reset": "[ REDEFINIR ]",
 		"back": "[ VOLTAR ]",
 		"v_original": "ORIGINAL",
@@ -3191,6 +3726,12 @@ const STRINGS := {
 		"v_ultra": "ULTRA",
 		"v_adaptive": "ADAPTATIVO",
 		"v_fast": "RÁPIDO",
+		"v_top_left": "EM CIMA À ESQUERDA",
+		"v_top_center": "EM CIMA AO CENTRO",
+		"v_top_right": "EM CIMA À DIREITA",
+		"v_bottom_left": "EM BAIXO À ESQUERDA",
+		"v_bottom_center": "EM BAIXO AO CENTRO",
+		"v_bottom_right": "EM BAIXO À DIREITA",
 	},
 	"DE": {
 		"poem": "DAS NEONLICHT SUMMT. DIE TÜR FÄLLT ZU.\nAM TISCH DER DEALER. GEGENÜBER: DU.\nROT IST DER TOD, UND BLAU IST DAS GLÜCK -\nWAS IM LAUF LIEGT, NIMMT KEINER ZURÜCK.",
@@ -3204,9 +3745,11 @@ const STRINGS := {
 		"cheat": "CHEAT-MODUS",
 		"cheat_desc": "ZEIGT ZUSÄTZLICH DAUERHAFT DIE GENAUE REIHENFOLGE.",
 		"duel": "DUELL-MODUS",
-		"duel_desc": "AUCH DER DEALER KENNT JEDE PATRONE. OFFENE KARTEN.",
+		"duel_desc": "AUCH DER DEALER KENNT JEDE PATRONE.\nOFFENE KARTEN AUF BEIDEN SEITEN.",
 		"size": "GROSSE ANZEIGE",
-		"size_desc": "VERDOPPELT DIE ANZEIGE OBEN LINKS.",
+		"size_desc": "VERDOPPELT DIE PATRONENANZEIGE.",
+		"debug_log": "DEBUG-LOG",
+		"debug_log_desc": "SCHREIBT LIVE, WAS DIE MOD TUT, FPS UND FEHLER\nIN BUCKSHOT_MODMENU.LOG IM MODS-ORDNER. BIS 128 MB.",
 		"eff_open": "LEADERBOARD BLEIBT OFFEN",
 		"eff_block": "SPERRT LEADERBOARD",
 		"eff_confirm": "NOCHMAL KLICKEN = BESTÄTIGEN",
@@ -3234,6 +3777,7 @@ const STRINGS := {
 		"board_no": "LEADERBOARD: NEIN",
 		"mp_off": "MOD-MENÜ IST IM MULTIPLAYER AUS",
 		"beta_crash": "RENDER-LIMIT ZURÜCK AUF 2X: DAS LETZTE SPIEL ENDETE NICHT SAUBER",
+		"log_fallback": "DEBUG-LOG: SPIELORDNER NICHT BESCHREIBBAR, LIEGT BEI DEN EINSTELLUNGEN",
 		"graphics": "GRAFIK",
 		"graphics_desc": "AUFLÖSUNG, KANTENGLÄTTUNG, SCHATTEN, HELLIGKEIT, VSYNC, FPS.",
 		"gfx_hint": "KLICK = NÄCHSTER WERT - RECHTSKLICK = VORHERIGER WERT",
@@ -3257,7 +3801,7 @@ const STRINGS := {
 		"gfx_filter": "TEXTURFILTER",
 		"gfx_filter_desc": "ORIGINAL = PIXEL-LOOK. ANISOTROP = AUCH SCHRÄG SCHARF.",
 		"gfx_shadow_res": "SCHATTEN-AUFLÖSUNG",
-		"gfx_shadow_res_desc": "ORIGINAL = 4096. HÖHER = SCHÄRFER, MEHR SPEICHER, WENIGER FPS.",
+		"gfx_shadow_res_desc": "ORIGINAL = 4096. NIEDRIGER = GRÖBER, HÖHER = SCHÄRFER.\nHÖHER KOSTET SPEICHER UND FPS. (MAX) = GRENZE DEINER GPU.",
 		"gfx_shadow_filter": "SCHATTENFILTER",
 		"gfx_shadow_filter_desc": "WEICHE SCHATTEN. ORIGINAL = NIEDRIG. HOCH/ULTRA SIND FORDERND.",
 		"gfx_bloom": "BLOOM",
@@ -3275,7 +3819,9 @@ const STRINGS := {
 		"gfx_fpslimit": "FPS-LIMIT",
 		"gfx_fpslimit_desc": "BEGRENZT DIE BILDRATE: WENIGER WÄRME UND LÜFTERLÄRM.",
 		"gfx_fps": "FPS-ANZEIGE",
-		"gfx_fps_desc": "ZEIGT FPS UND 3D-AUFLÖSUNG OBEN RECHTS.",
+		"gfx_fps_desc": "ZEIGT FPS UND 3D-AUFLÖSUNG AN DER GEWÄHLTEN STELLE.",
+		"gfx_hud_pos": "PATRONENANZEIGE",
+		"gfx_hud_pos_desc": "WO PATRONEN UND LEADERBOARD-ZEILE ERSCHEINEN.",
 		"gfx_reset": "[ ZURÜCKSETZEN ]",
 		"back": "[ ZURÜCK ]",
 		"v_original": "ORIGINAL",
@@ -3296,6 +3842,12 @@ const STRINGS := {
 		"v_ultra": "ULTRA",
 		"v_adaptive": "ADAPTIV",
 		"v_fast": "SCHNELL",
+		"v_top_left": "OBEN LINKS",
+		"v_top_center": "OBEN MITTE",
+		"v_top_right": "OBEN RECHTS",
+		"v_bottom_left": "UNTEN LINKS",
+		"v_bottom_center": "UNTEN MITTE",
+		"v_bottom_right": "UNTEN RECHTS",
 	},
 	"TR": {
 		"poem": "NEON VIZILDIYOR. KAPI ARKANDAN KAPANDI.\nMASADA KRUPİYE. KARŞISINDA SEN, OYUN BAŞLADI.\nKIRMIZI ÖLÜMDÜR, MAVİ İSE ŞANS -\nNAMLUDAKİ GERİ DÖNMEZ. BU, ÖLÜMLE DANS.",
@@ -3309,9 +3861,11 @@ const STRINGS := {
 		"cheat": "HİLE MODU",
 		"cheat_desc": "EK OLARAK TAM SIRAYI SÜREKLİ GÖSTERİR.",
 		"duel": "DÜELLO MODU",
-		"duel_desc": "KRUPİYE DE HER FİŞEĞİ BİLİR. KARTLAR AÇIK.",
+		"duel_desc": "KRUPİYE DE HER FİŞEĞİ BİLİR.\nİKİ TARAFIN DA KARTLARI AÇIK.",
 		"size": "BÜYÜK GÖSTERGE",
-		"size_desc": "SOL ÜSTTEKİ GÖSTERGEYİ İKİ KATINA ÇIKARIR.",
+		"size_desc": "FİŞEK GÖSTERGESİNİ İKİ KATINA ÇIKARIR.",
+		"debug_log": "HATA AYIKLAMA KAYDI",
+		"debug_log_desc": "MODUN YAPTIKLARINI, FPS'İ VE HATALARI ANINDA MODS\nKLASÖRÜNDEKİ BUCKSHOT_MODMENU.LOG'A YAZAR. EN FAZLA 128 MB.",
 		"eff_open": "SKOR TABLOSU AÇIK KALIR",
 		"eff_block": "SKOR TABLOSUNU KAPATIR",
 		"eff_confirm": "ONAYLAMAK İÇİN TEKRAR TIKLA",
@@ -3339,6 +3893,7 @@ const STRINGS := {
 		"board_no": "SKOR TABLOSU: HAYIR",
 		"mp_off": "MOD MENÜSÜ ÇOK OYUNCULUDA KAPALI",
 		"beta_crash": "İŞLEME SINIRI YİNE 2X: SON OYUN DÜZGÜN KAPANMADI",
+		"log_fallback": "KAYIT: OYUN KLASÖRÜNE YAZILAMIYOR, AYARLAR KLASÖRÜNE KAYDEDİLDİ",
 		"graphics": "GRAFİK",
 		"graphics_desc": "ÇÖZÜNÜRLÜK, KENAR YUMUŞATMA, GÖLGELER, PARLAKLIK, VSYNC, FPS.",
 		"gfx_hint": "TIKLA = SONRAKİ DEĞER - SAĞ TIK = ÖNCEKİ DEĞER",
@@ -3362,7 +3917,7 @@ const STRINGS := {
 		"gfx_filter": "DOKU FİLTRESİ",
 		"gfx_filter_desc": "ORİJİNAL = PİKSEL GÖRÜNÜM. ANİZOTROPİK = AÇIDA DA NET.",
 		"gfx_shadow_res": "GÖLGE ÇÖZÜNÜRLÜĞÜ",
-		"gfx_shadow_res_desc": "ORİJİNAL = 4096. DAHA YÜKSEK = DAHA NET, AMA DAHA AĞIR.",
+		"gfx_shadow_res_desc": "ORİJİNAL = 4096. DÜŞÜK = KABA, YÜKSEK = NET.\nYÜKSEK DEĞER BELLEK VE FPS YER. (MAKS) = GPU SINIRI.",
 		"gfx_shadow_filter": "GÖLGE FİLTRESİ",
 		"gfx_shadow_filter_desc": "YUMUŞAK GÖLGE KENARLARI. ORİJİNAL = DÜŞÜK. YÜKSEK/ULTRA AĞIR.",
 		"gfx_bloom": "PARILTI",
@@ -3380,7 +3935,9 @@ const STRINGS := {
 		"gfx_fpslimit": "FPS SINIRI",
 		"gfx_fpslimit_desc": "KARE HIZINI SINIRLAR: DAHA AZ ISI VE FAN SESİ.",
 		"gfx_fps": "FPS GÖSTERGESİ",
-		"gfx_fps_desc": "SAĞ ÜSTTE FPS VE 3D ÇÖZÜNÜRLÜĞÜ GÖSTERİR.",
+		"gfx_fps_desc": "FPS VE 3D ÇÖZÜNÜRLÜĞÜ SEÇİLEN YERDE GÖSTERİR.",
+		"gfx_hud_pos": "FİŞEK GÖSTERGESİ",
+		"gfx_hud_pos_desc": "FİŞEKLERİN VE SKOR TABLOSU SATIRININ YERİ.",
 		"gfx_reset": "[ SIFIRLA ]",
 		"back": "[ GERİ ]",
 		"v_original": "ORİJİNAL",
@@ -3401,6 +3958,12 @@ const STRINGS := {
 		"v_ultra": "ULTRA",
 		"v_adaptive": "UYARLAMALI",
 		"v_fast": "HIZLI",
+		"v_top_left": "SOL ÜST",
+		"v_top_center": "ÜST ORTA",
+		"v_top_right": "SAĞ ÜST",
+		"v_bottom_left": "SOL ALT",
+		"v_bottom_center": "ALT ORTA",
+		"v_bottom_right": "SAĞ ALT",
 	},
 	"UA": {
 		"poem": "ГУДЕ НЕОН. ГРЮКНУЛИ ДВЕРІ НАРАЗ.\nЗА СТОЛОМ - КРУП'Є. НАВПРОТИ - ТИ. ЦЕ ТВІЙ ЧАС.\nЧЕРВОНИЙ - СМЕРТЬ, А СИНІЙ - ЦЕ ФАРТ.\nЩО В СТВОЛІ - ТОГО НЕ ВЕРНЕШ. ТАКИЙ АЗАРТ.",
@@ -3414,9 +3977,11 @@ const STRINGS := {
 		"cheat": "РЕЖИМ ЧИТІВ",
 		"cheat_desc": "ДОДАТКОВО ЗАВЖДИ ПОКАЗУЄ ТОЧНИЙ ПОРЯДОК.",
 		"duel": "РЕЖИМ ДУЕЛІ",
-		"duel_desc": "КРУП'Є ТЕЖ ЗНАЄ КОЖЕН ПАТРОН. КАРТИ НА СТІЛ.",
+		"duel_desc": "КРУП'Є ТЕЖ ЗНАЄ КОЖЕН ПАТРОН.\nКАРТИ НА СТІЛ З ОБОХ БОКІВ.",
 		"size": "ВЕЛИКА ПАНЕЛЬ",
-		"size_desc": "ЗБІЛЬШУЄ ПАНЕЛЬ ЗЛІВА ВГОРІ ВДВІЧІ.",
+		"size_desc": "ЗБІЛЬШУЄ ПАНЕЛЬ ПАТРОНІВ ВДВІЧІ.",
+		"debug_log": "ЖУРНАЛ НАЛАГОДЖЕННЯ",
+		"debug_log_desc": "ЗАПИСУЄ ДІЇ МОДА, FPS І ПОМИЛКИ В РЕАЛЬНОМУ ЧАСІ\nУ BUCKSHOT_MODMENU.LOG У ТЕЦІ MODS. ДО 128 МБ.",
 		"eff_open": "ТАБЛИЦЯ ЛІДЕРІВ ВІДКРИТА",
 		"eff_block": "БЛОКУЄ ТАБЛИЦЮ ЛІДЕРІВ",
 		"eff_confirm": "НАТИСНИ ЩЕ РАЗ, ЩОБ ПІДТВЕРДИТИ",
@@ -3444,6 +4009,7 @@ const STRINGS := {
 		"board_no": "ТАБЛИЦЯ ЛІДЕРІВ: НІ",
 		"mp_off": "МОД-МЕНЮ ВИМКНЕНО В МУЛЬТИПЛЕЄРІ",
 		"beta_crash": "МЕЖА РЕНДЕРИНГУ ЗНОВУ 2X: МИНУЛА ГРА ЗАВЕРШИЛАСЯ НЕКОРЕКТНО",
+		"log_fallback": "ЖУРНАЛ: ТЕКА ГРИ ЗАКРИТА ДЛЯ ЗАПИСУ, ЗБЕРЕЖЕНО В ТЕЦІ НАЛАШТУВАНЬ",
 		"graphics": "ГРАФІКА",
 		"graphics_desc": "РОЗДІЛЬНІСТЬ, ЗГЛАДЖУВАННЯ, ТІНІ, ЯСКРАВІСТЬ, VSYNC, FPS.",
 		"gfx_hint": "КЛІК = НАСТУПНЕ ЗНАЧЕННЯ - ПРАВИЙ КЛІК = ПОПЕРЕДНЄ",
@@ -3467,7 +4033,7 @@ const STRINGS := {
 		"gfx_filter": "ФІЛЬТР ТЕКСТУР",
 		"gfx_filter_desc": "ОРИГІНАЛ = ПІКСЕЛЬНИЙ ВИГЛЯД. АНІЗОТРОПНИЙ = ЧІТКО ПІД КУТОМ.",
 		"gfx_shadow_res": "РОЗДІЛЬНІСТЬ ТІНЕЙ",
-		"gfx_shadow_res_desc": "ОРИГІНАЛ = 4096. ВИЩЕ = ЧІТКІШЕ, АЛЕ ВАЖЧЕ.",
+		"gfx_shadow_res_desc": "ОРИГІНАЛ = 4096. НИЖЧЕ = ГРУБІШЕ, ВИЩЕ = ЧІТКІШЕ.\nВИЩЕ = БІЛЬШЕ ПАМ'ЯТІ, МЕНШЕ FPS. (МАКС) = МЕЖА ВІДЕОКАРТИ.",
 		"gfx_shadow_filter": "ФІЛЬТР ТІНЕЙ",
 		"gfx_shadow_filter_desc": "М'ЯКІ КРАЇ ТІНЕЙ. ОРИГІНАЛ = НИЗЬКИЙ. ВИСОКИЙ/УЛЬТРА ВАЖКІ.",
 		"gfx_bloom": "СЯЙВО",
@@ -3485,7 +4051,9 @@ const STRINGS := {
 		"gfx_fpslimit": "ЛІМІТ FPS",
 		"gfx_fpslimit_desc": "ОБМЕЖУЄ ЧАСТОТУ КАДРІВ: МЕНШЕ НАГРІВУ Й ШУМУ.",
 		"gfx_fps": "ПОКАЗ FPS",
-		"gfx_fps_desc": "ПОКАЗУЄ FPS І 3D-РОЗДІЛЬНІСТЬ СПРАВА ВГОРІ.",
+		"gfx_fps_desc": "ПОКАЗУЄ FPS І 3D-РОЗДІЛЬНІСТЬ У ВИБРАНОМУ МІСЦІ.",
+		"gfx_hud_pos": "ПАНЕЛЬ ПАТРОНІВ",
+		"gfx_hud_pos_desc": "ДЕ ПОКАЗАНО ПАТРОНИ Й РЯДОК ТАБЛИЦІ ЛІДЕРІВ.",
 		"gfx_reset": "[ СКИНУТИ ]",
 		"back": "[ НАЗАД ]",
 		"v_original": "ОРИГІНАЛ",
@@ -3506,6 +4074,12 @@ const STRINGS := {
 		"v_ultra": "УЛЬТРА",
 		"v_adaptive": "АДАПТИВНИЙ",
 		"v_fast": "ШВИДКИЙ",
+		"v_top_left": "ЗЛІВА ВГОРІ",
+		"v_top_center": "ВГОРІ ПО ЦЕНТРУ",
+		"v_top_right": "СПРАВА ВГОРІ",
+		"v_bottom_left": "ЗЛІВА ВНИЗУ",
+		"v_bottom_center": "ВНИЗУ ПО ЦЕНТРУ",
+		"v_bottom_right": "СПРАВА ВНИЗУ",
 	},
 	"ZHS": {
 		"poem": "霓虹嗡嗡作响，铁门紧闭。\n桌边是庄家，对面是你。\n红色是死亡，蓝色是运气——\n上了膛的那一发，谁也收不回去。",
@@ -3519,9 +4093,11 @@ const STRINGS := {
 		"cheat": "作弊模式",
 		"cheat_desc": "额外始终显示确切的顺序。",
 		"duel": "决斗模式",
-		"duel_desc": "庄家也知道每一发子弹。明牌对决。",
+		"duel_desc": "庄家也知道每一发子弹。双方明牌对决。",
 		"size": "放大显示",
-		"size_desc": "将左上角的显示放大一倍。",
+		"size_desc": "将子弹显示放大一倍。",
+		"debug_log": "调试日志",
+		"debug_log_desc": "实时记录模组的操作、FPS 和错误，\n写入 MODS 文件夹中的 BUCKSHOT_MODMENU.LOG，最多 128 MB。",
 		"eff_open": "排行榜保持开放",
 		"eff_block": "禁用排行榜",
 		"eff_confirm": "再次点击以确认",
@@ -3549,6 +4125,7 @@ const STRINGS := {
 		"board_no": "排行榜：否",
 		"mp_off": "多人模式下模组菜单已关闭",
 		"beta_crash": "渲染上限已恢复为2X：上次游戏未正常退出",
+		"log_fallback": "调试日志：游戏文件夹无法写入，已保存到设置文件夹",
 		"graphics": "画面",
 		"graphics_desc": "分辨率、抗锯齿、阴影、亮度、垂直同步、FPS。",
 		"gfx_hint": "点击 = 下一个值 - 右键 = 上一个值",
@@ -3572,7 +4149,7 @@ const STRINGS := {
 		"gfx_filter": "纹理过滤",
 		"gfx_filter_desc": "原版 = 保留像素风格。各向异性 = 斜看也清晰。",
 		"gfx_shadow_res": "阴影分辨率",
-		"gfx_shadow_res_desc": "原版 = 4096。越高越清晰，但更占显存和FPS。",
+		"gfx_shadow_res_desc": "原版 = 4096。越低越粗糙，越高越清晰。\n越高越占显存和FPS。(最大) = 显卡上限。",
 		"gfx_shadow_filter": "阴影过滤",
 		"gfx_shadow_filter_desc": "柔化阴影边缘。原版 = 低。高和极致非常吃性能。",
 		"gfx_bloom": "泛光",
@@ -3590,7 +4167,9 @@ const STRINGS := {
 		"gfx_fpslimit": "FPS上限",
 		"gfx_fpslimit_desc": "限制帧率：减少发热和风扇噪音。",
 		"gfx_fps": "FPS显示",
-		"gfx_fps_desc": "在右上角显示FPS和3D分辨率。",
+		"gfx_fps_desc": "在所选位置显示FPS和3D分辨率。",
+		"gfx_hud_pos": "子弹显示",
+		"gfx_hud_pos_desc": "子弹和排行榜一行显示的位置。",
 		"gfx_reset": "[ 重置 ]",
 		"back": "[ 返回 ]",
 		"v_original": "原版",
@@ -3611,6 +4190,12 @@ const STRINGS := {
 		"v_ultra": "极致",
 		"v_adaptive": "自适应",
 		"v_fast": "快速",
+		"v_top_left": "左上",
+		"v_top_center": "上方居中",
+		"v_top_right": "右上",
+		"v_bottom_left": "左下",
+		"v_bottom_center": "下方居中",
+		"v_bottom_right": "右下",
 	},
 	"ZHT": {
 		"poem": "霓虹嗡嗡作響，鐵門緊閉。\n桌邊是莊家，對面是你。\n紅色是死亡，藍色是運氣——\n上了膛的那一發，誰也收不回去。",
@@ -3624,9 +4209,11 @@ const STRINGS := {
 		"cheat": "作弊模式",
 		"cheat_desc": "額外始終顯示確切的次序。",
 		"duel": "決鬥模式",
-		"duel_desc": "莊家也知道每一發子彈。明牌對決。",
+		"duel_desc": "莊家也知道每一發子彈。雙方明牌對決。",
 		"size": "放大顯示",
-		"size_desc": "將左上角的顯示放大一倍。",
+		"size_desc": "將子彈顯示放大一倍。",
+		"debug_log": "除錯日誌",
+		"debug_log_desc": "即時記錄模組的操作、FPS 和錯誤，\n寫入 MODS 資料夾中的 BUCKSHOT_MODMENU.LOG，最多 128 MB。",
 		"eff_open": "排行榜保持開放",
 		"eff_block": "停用排行榜",
 		"eff_confirm": "再次點擊以確認",
@@ -3654,6 +4241,7 @@ const STRINGS := {
 		"board_no": "排行榜：否",
 		"mp_off": "多人模式下模組選單已關閉",
 		"beta_crash": "渲染上限已恢復為2X：上次遊戲未正常結束",
+		"log_fallback": "除錯日誌：遊戲資料夾無法寫入，已儲存到設定資料夾",
 		"graphics": "畫面",
 		"graphics_desc": "解析度、反鋸齒、陰影、亮度、垂直同步、FPS。",
 		"gfx_hint": "點擊 = 下一個值 - 右鍵 = 上一個值",
@@ -3677,7 +4265,7 @@ const STRINGS := {
 		"gfx_filter": "材質過濾",
 		"gfx_filter_desc": "原版 = 保留像素風格。各向異性 = 斜看也清晰。",
 		"gfx_shadow_res": "陰影解析度",
-		"gfx_shadow_res_desc": "原版 = 4096。越高越清晰，但更佔顯存和FPS。",
+		"gfx_shadow_res_desc": "原版 = 4096。越低越粗糙，越高越清晰。\n越高越佔顯存和FPS。(最大) = 顯示卡上限。",
 		"gfx_shadow_filter": "陰影過濾",
 		"gfx_shadow_filter_desc": "柔化陰影邊緣。原版 = 低。高和極致非常吃效能。",
 		"gfx_bloom": "泛光",
@@ -3695,7 +4283,9 @@ const STRINGS := {
 		"gfx_fpslimit": "FPS上限",
 		"gfx_fpslimit_desc": "限制幀率：減少發熱和風扇噪音。",
 		"gfx_fps": "FPS顯示",
-		"gfx_fps_desc": "在右上角顯示FPS和3D解析度。",
+		"gfx_fps_desc": "在所選位置顯示FPS和3D解析度。",
+		"gfx_hud_pos": "子彈顯示",
+		"gfx_hud_pos_desc": "子彈和排行榜一行顯示的位置。",
 		"gfx_reset": "[ 重設 ]",
 		"back": "[ 返回 ]",
 		"v_original": "原版",
@@ -3716,5 +4306,11 @@ const STRINGS := {
 		"v_ultra": "極致",
 		"v_adaptive": "自適應",
 		"v_fast": "快速",
+		"v_top_left": "左上",
+		"v_top_center": "上方置中",
+		"v_top_right": "右上",
+		"v_bottom_left": "左下",
+		"v_bottom_center": "下方置中",
+		"v_bottom_right": "右下",
 	},
 }

@@ -36,7 +36,8 @@ body:
       label: Where is the text?
       options:
         - Mod menu
-        - Display in the top left
+        - Graphics page
+        - Shell display (top left by default)
         - Intro
         - Somewhere else
     validations:

@@ -11,15 +11,15 @@ body:
     id: mod-version
     attributes:
       label: Mod version
-      description: Shown in the top right of the mod menu.
-      placeholder: v1.4.0
+      description: Shown on the game's main menu at the bottom left ("V1.5.0 MOD MENU LOADED") and in the top right of the mod menu.
+      placeholder: v1.5.0
     validations:
       required: true
   - type: input
     id: game-version
     attributes:
       label: Game version
-      description: The version of Buckshot Roulette you have installed, if you know it.
+      description: Shown at the bottom left of the game's main menu, for example "V2.2.0 (STEAM)".
       placeholder: V2.2.0
     validations:
       required: false
@@ -66,8 +66,8 @@ body:
         A star (*) next to a tab name marks the tabs with changed settings. Settings at their original value can be left out.
       placeholder: |
         QUALITY: 3D resolution 4320p, supersampling off, render limit 4x, upscaling bilinear, MSAA off, FXAA on, TAA off
-        DETAILS: texture filter anisotropic 16x, shadow resolution 8192, shadow filter high, bloom off, retro filter off
-        SCREEN: brightness 100 %, sharpening 50 %, debanding on, VSync on, FPS limit off, FPS display on
+        DETAILS: texture filter anisotropic 16x, shadow resolution 8192, shadow filter high, bloom off
+        SCREEN: brightness 100 %, sharpening 50 %, retro filter off, debanding on, VSync on, FPS limit off, FPS display top right, shell display top left
         GPU: ...
     validations:
       required: false
@@ -76,9 +76,11 @@ body:
     attributes:
       label: Log lines (optional)
       description: |
-        Close the game first, then open `%APPDATA%\Godot\app_userdata\Buckshot Roulette\logs\godot.log`
+        Best: turn on **Debug log** in the mod menu, reproduce the problem, then paste the matching part of
+        `mods\buckshot_modmenu.log` in the game folder (Steam IDs and your Windows user name are already masked there).
+        Without the debug log: close the game first, then open `%APPDATA%\Godot\app_userdata\Buckshot Roulette\logs\godot.log`
         and paste the lines that start with `[ModMenu]`, plus any error lines.
-        **The log can contain your Steam name and Steam ID. Remove them before posting.**
+        **godot.log can contain your Steam name and Steam ID. Remove them before posting.**
       render: text
   - type: textarea
     id: screenshot

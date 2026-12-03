@@ -9,8 +9,10 @@
 > sounds. It only consists of the mod script and an installer. You need your own, legally purchased copy
 > of the game.
 
-A small mod menu for Buckshot Roulette (Steam version). Press **F1** to open it. The first time you open it,
-a short intro plays:
+A small mod menu for Buckshot Roulette (Steam version). Press **F1** to open it. On the game's main menu,
+the line with the game's version at the bottom left shows that the mod is loaded, for example
+`V2.2.0 (STEAM) - V1.5.0 MOD MENU LOADED (BY RHEINWOLF)`. The first time you open the menu, a short intro
+plays:
 
 ![Intro](docs/intro.png)
 
@@ -23,14 +25,15 @@ a short intro plays:
 | **Memory aid** | **on** | Shows how many live and blank shells are left. The game announces these numbers itself when it loads the shotgun; you would just have to keep count. Below the numbers, one gray outline per shell. A shell you saw with the **burner phone** or the **magnifier** gets its color and moves along as shells are fired. | stays open |
 | **Cheat mode** | off | Colors every shell in the row, so you see the exact order all the time. The shell in the chamber is marked yellow. | blocked |
 | **Duel mode** | off | The dealer knows every shell too. Cards on the table on both sides. | blocked |
-| **Large display** | off | Doubles the size of the display in the top left. | no effect |
-| **Graphics** | original | Opens the graphics page with three tabs: 3D resolution up to 8K, supersampling, a beta render limit up to 16x, MSAA, FXAA, TAA, texture filters, shadow quality, bloom, the retro filter, brightness, sharpening, debanding, VSync, an FPS limit and an FPS display. See [Graphics](#graphics). | no effect |
+| **Large display** | off | Doubles the size of the shell display. | no effect |
+| **Debug log** | off | Writes what the mod does, FPS, stutters and errors into `mods\buckshot_modmenu.log` in the game folder, line by line as it happens. At most 128 MB, kept across sessions, so problems can be tracked down later. See [Debug log](#debug-log). | no effect |
+| **Graphics** | original | Opens the graphics page with three tabs: 3D resolution up to 8K, supersampling, a beta render limit up to 16x, MSAA, FXAA, TAA, texture filters, shadow quality, bloom, the retro filter, brightness, sharpening, debanding, VSync, an FPS limit, and where the FPS display and the shell display sit. See [Graphics](#graphics). | no effect |
 
-While you play, the top left always shows whether the current run would still count for the leaderboard.
-The numbers and the shell row stay on screen the whole match, also between two loads ("0 LIVE 0 BLANK"),
-so the display does not pop in and out:
+While you play, the **shell display** (top left unless you move it on the graphics page) always shows
+whether the current run would still count for the leaderboard. The numbers and the shell row stay on
+screen the whole match, also between two loads ("0 LIVE 0 BLANK"), so the display does not pop in and out:
 
-![Display in the top left](docs/hud.png)
+![Shell display](docs/hud.png)
 
 *Left: memory aid only. The burner phone showed that shell 3 is live, the rest is unknown (gray).
 Right: with cheat mode and duel mode.*
@@ -72,10 +75,9 @@ at any time.
 | Setting | Values | What it does |
 |---|---|---|
 | **Texture filter** | **Original**, Bilinear, Trilinear, Anisotropic 2x, 4x, 8x, 16x | *Original* keeps the game's mix of pixel-sharp and smooth textures. The other values apply one filter to all 3D textures. Anisotropic filtering keeps textures sharp at flat angles, for example the table. Takes effect immediately, no restart. |
-| **Shadow resolution** | 2048, **4096**, 8192, 16384 px | The size of the shadow map of the lights. Higher values give sharper shadow edges, but need more graphics memory and cost frame rate. 16384 is very demanding. |
+| **Shadow resolution** | 32, 64, 128, 256, 512, 1024, 2048, **4096**, 8192, 16384, 32768, 65536, 131072, 262144 px | The size of the shadow map of the lights. Higher values give sharper shadow edges, but need more graphics memory and cost frame rate. At 2048 the edges get visibly jagged, below that most shadows fade away. The mod checks the largest texture your graphics card allows (16384 or 32768 on today's cards): above it, it uses that limit and adds "(MAX)" to the value. See [Shadow resolution in detail](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki/Graphics#shadow-resolution-in-detail). |
 | **Shadow filter** | Hard, Very low, **Low**, Medium, High, Ultra | How soft the shadow edges are. *Hard* has no softening at all. High and Ultra cost a lot of frame rate. |
 | **Bloom** | **Off**, Low, High | A soft glow around bright lights and surfaces. Not part of the original look. |
-| **Retro filter** | **On**, Off | The game's own color reduction. It is on by default, like in the original. Turn it off for smooth color gradients. |
 
 **SCREEN**
 
@@ -83,15 +85,17 @@ at any time.
 |---|---|---|
 | **Brightness** | 50 %, 70 %, 85 %, **100 %**, 115 %, 130 %, 150 %, 175 %, 200 % | Makes the 3D scene lighter or darker. Menus, texts and the mod's display stay as they are. The game's own fades still work on top. |
 | **Sharpening** | **Off**, 25 %, 50 %, 75 %, 100 % | A sharpening filter on the 3D picture, for crisper edges and textures, also after FXAA or TAA. Menus and texts are not sharpened. Costs almost no frame rate. |
+| **Retro filter** | **On**, Off | The game's own color reduction. It is on by default, like in the original. Turn it off for smooth color gradients. |
 | **Debanding** | **Off**, On | Smooths visible color steps in dark gradients. Best together with retro filter off, because the retro filter adds its own color steps on purpose. |
 | **VSync** | **On**, Off, Adaptive, Fast | *On* syncs to your monitor, no tearing. *Off* allows more FPS, but the picture can tear. *Adaptive* only tears when the frame rate drops below the monitor's rate. *Fast* (mailbox) has no tearing and less input delay; not every graphics driver supports it. |
 | **FPS limit** | **Off**, 30, 60, 90, 120, 144, 165, 240 | Caps the frame rate. Less heat and fan noise, especially with VSync off. |
-| **FPS display** | **Off**, On | Shows the frame rate and the current 3D resolution in the top right. |
+| **FPS display** | **Off**, Top right, Bottom right, Bottom center, Bottom left, Top left, Top center | Shows the frame rate and the current 3D resolution at the chosen spot, for example `60 FPS - 1920X1080`. |
+| **Shell display** | **Top left**, Top center, Top right, Bottom right, Bottom center, Bottom left | Where the shell display (numbers, shell row and leaderboard line) sits during a match. On the right or in the center, its text lines up with that side. If the FPS display uses the same spot, it sits right above the shell display instead of covering it. |
 
 **Bold** = the game's original look and the default.
 
 - The settings are saved and applied again at the next start. Settings from older versions are kept; new
-  settings start at the original.
+  settings start at the original. An FPS display that was "on" before v1.5.0 stays in the top right.
 - They only change how the game is drawn on your own screen. They never affect the leaderboard.
 - **Performance:** the game is already demanding in some rooms. On weak or integrated graphics, *Native*
   or more can cut the frame rate in half. If it stutters, try 720p or 1080p with FSR 1.0 and FXAA.
@@ -172,7 +176,8 @@ feel free to open an issue or a pull request.
    [latest release](https://github.com/Rheinwolf/buckshot-roulette-modmenu/releases/latest) and unzip it.
 2. Double-click **`install.bat`**. The installer finds the Steam installation automatically,
    also in other Steam libraries.
-3. Start the game and press **F1**.
+3. Start the game. At the bottom left of the main menu, the game's version is now followed by
+   `- V1.5.0 MOD MENU LOADED (BY RHEINWOLF)` (with the mod version you installed). Press **F1**.
 
 If the game lives somewhere else, pass the folder that contains `Buckshot Roulette.exe` by hand:
 
@@ -202,6 +207,9 @@ If an `override.cfg` already exists, add the `[autoload]` entry to it.
 
 ## Usage
 
+- On the game's main menu, `- V1.5.0 MOD MENU LOADED (BY RHEINWOLF)` next to the game's version shows that
+  the mod is running and which version you have. If it is missing, the game did not load the mod (see the
+  [Troubleshooting](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki/Troubleshooting) page).
 - **F1** opens and closes the menu. The first time per game session, the intro plays: one click shows the
   whole text, the next one opens the menu.
 - Click an option to toggle it. To turn on cheat mode or duel mode in the middle of a clean run, you have
@@ -211,6 +219,26 @@ If an `override.cfg` already exists, add the `[autoload]` entry to it.
   **[ BACK ]** returns to the main page.
 - While the menu is open, the game receives no input.
 - Settings are saved to `%APPDATA%\Godot\app_userdata\Buckshot Roulette\buckshot_modmenu.cfg`.
+
+### Debug log
+
+Turn on **Debug log** in the menu when you want to track down a problem. The mod then writes into
+`mods\buckshot_modmenu.log` in the game folder, with a time stamp on every line and saved right away, so
+nothing is lost if the game crashes or freezes:
+
+- the start and end of every game session (a start without an end means the game crashed or froze),
+  your system (Windows version, CPU, graphics card, and the driver version if the log is on when the game
+  starts) and all mod settings,
+- everything the mod does (options, graphics changes, leaderboard protection),
+- what everyone at the table sees anyway: each new load with its numbers and each shell that is fired or
+  ejected. The hidden order only appears while cheat mode or duel mode is on, when the run no longer
+  counts anyway,
+- FPS, 3D resolution and memory every 10 seconds, and stutters,
+- the error lines of the game's own log from the session before.
+
+The log keeps up to 128 MB: when `buckshot_modmenu.log` reaches 64 MB, it becomes
+`buckshot_modmenu.old.log` (replacing the older one) and a new file starts. Steam IDs and your Windows
+user name are masked. If the game folder is not writable, the log goes next to the settings instead.
 
 ## Fairness and leaderboard
 
@@ -236,7 +264,7 @@ The mod only shows information the game announces itself.
 ## Uninstall
 
 Double-click **`uninstall.bat`**. It removes the `override.cfg` (only if it was written by this mod),
-restores an `override.cfg` that was backed up during installation, and deletes the mod file and settings.
+restores an `override.cfg` that was backed up during installation, and deletes the mod file, settings and debug log.
 By hand: delete `override.cfg` and `mods\buckshot_modmenu.gd` in the game folder.
 
 ## How it works
@@ -247,6 +275,9 @@ and through its `[autoload]` section the game loads the mod script as well. This
 - **No game file is changed:** no patching of the exe, no unpacking of the game archive, no DLL,
   no memory hacking.
 - At runtime, the mod reads the state of the running match, just like the game's own scripts do.
+- On the main menu it adds its line to the text of the game's version label. Nothing else changes there:
+  the version the game compares when you join a multiplayer lobby is a separate value, and multiplayer
+  scenes are left alone.
 - The graphics page uses Godot's own render settings (render scale, anti-aliasing, texture filters,
   shadow map size and filter, the scene's exposure and glow, debanding, VSync, frame rate cap) and shows
   or hides the game's own color reduction filter. Sharpening is a small screen shader of the mod that lies

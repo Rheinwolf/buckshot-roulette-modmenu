@@ -11,7 +11,7 @@
     found automatically (registry + all Steam libraries).
 
 .PARAMETER Uninstall
-    Removes the mod again (override.cfg, mod file, settings) and restores an
+    Removes the mod again (override.cfg, mod file, settings, debug log) and restores an
     override.cfg that was backed up during installation.
 
 .EXAMPLE
@@ -32,6 +32,8 @@ $ExeName  = 'Buckshot Roulette.exe'
 $ModFile  = 'buckshot_modmenu.gd'
 $Marker   = '; buckshot-roulette-modmenu'
 $Settings = Join-Path $env:APPDATA 'Godot\app_userdata\Buckshot Roulette\buckshot_modmenu.cfg'
+# Debug log: in mods\ next to the mod, or next to the settings if mods\ is not writable.
+$LogFiles = 'buckshot_modmenu.log', 'buckshot_modmenu.old.log'
 
 function Find-GamePath {
     $steam = $null
@@ -125,6 +127,16 @@ try {
         if (Test-Path -LiteralPath $modDest) {
             Remove-Item -LiteralPath $modDest
             Write-Host "Removed mods\$ModFile."
+        }
+        # The debug log (only there if it was turned on in the menu).
+        foreach ($log in $LogFiles) {
+            foreach ($dir in $modsDir, (Split-Path -Parent $Settings)) {
+                $logPath = Join-Path $dir $log
+                if (Test-Path -LiteralPath $logPath) {
+                    Remove-Item -LiteralPath $logPath
+                    Write-Host "Removed $logPath."
+                }
+            }
         }
         if ((Test-Path -LiteralPath $modsDir) -and -not (Get-ChildItem -LiteralPath $modsDir -Force)) {
             Remove-Item -LiteralPath $modsDir

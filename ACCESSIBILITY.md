@@ -13,7 +13,11 @@ what its known limits are and how to report a barrier.
   colors (white = live, dark gray = blank).
 - **Calm display:** the numbers and the shell row stay on screen for the whole match, also between two
   loads ("0 LIVE 0 BLANK"), instead of appearing and disappearing.
-- **Large display:** the "Large display" option doubles the size of the display in the top left.
+- **Large display:** the "Large display" option doubles the size of the shell display.
+- **Movable displays:** on the SCREEN tab of the graphics page, the shell display and the FPS display can
+  each be placed in any corner or at the top or bottom center, for example where they are easier to see
+  or where they don't cover anything. If both share a spot, the FPS display sits above the shell display
+  instead of covering it.
 - **Graphics page:** the game's retro filter (its color reduction) can be turned off for smooth color
   gradients, and any 3D resolution other than *Original* also draws texts and menus at window
   resolution, so the pixel font gets sharper edges. Every value can be reached with the left mouse button
@@ -46,7 +50,7 @@ what its known limits are and how to report a barrier.
   a mouse click. There is no keyboard or controller navigation inside the menu yet.
 - **F1 cannot be changed** to another key.
 - **Small pixel font.** The mod uses the game's pixel font, laid out for the game's 960×540 resolution.
-  The menu itself cannot be made bigger, only the display in the top left (with "Large display"). A
+  The menu itself cannot be made bigger, only the shell display (with "Large display"). A
   higher 3D resolution on the graphics page makes the font sharper, but not larger.
 - **Colors in the shell row.** Known shells (all of them in cheat mode, otherwise the ones you saw with
   the burner phone or magnifier) are shown as red (live) and blue (blank) blocks, with a yellow mark

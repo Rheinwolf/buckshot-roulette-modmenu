@@ -1,0 +1,12 @@
+# Nur Mod-Dateien ins Repo - niemals Spieldaten.
+*.pck
+*.exe
+*.dll
+*.import
+.godot/
+
+# Lokales
+*.bak
+*.log
+Thumbs.db
+desktop.ini

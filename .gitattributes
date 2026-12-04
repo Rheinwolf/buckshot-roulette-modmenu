@@ -11,7 +11,8 @@
 /.github export-ignore
 /.gitattributes export-ignore
 /.gitignore export-ignore
-# The setup is its own download (the exe); its source stays on GitHub.
+# The setup is its own download (the exe); its source and its screenshots stay on GitHub.
 /setup export-ignore
+/docs/setup*.png export-ignore
 # The 16K showcase renders (about 3.5 MB) stay on GitHub; the README shows them from there.
 /docs/render-* export-ignore

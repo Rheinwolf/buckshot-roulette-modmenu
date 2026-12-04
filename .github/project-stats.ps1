@@ -72,11 +72,20 @@ $tags = @(Invoke-RepoGit tag --list 'v*')
 # The release being prepared counts once its version is set, so the README is exact at release time.
 $releases = $tags.Count + [int]("v$version" -notin $tags)
 $first = [datetime]::ParseExact((Invoke-RepoGit log --reverse --format=%ad --date=short | Select-Object -First 1), 'yyyy-MM-dd', $en)
-# The release zip as git builds it from the working tree (stash create changes nothing); export-ignore
-# leaves out .github and the showcase renders.
-$tree = Invoke-RepoGit stash create
-if (-not $tree) { $tree = 'HEAD' }
+# The release zip as git builds it from the working tree, new files included: a copy of the index takes
+# everything (the real index stays as it is), and export-ignore leaves out what the zip doesn't need.
+$index = Join-Path ([IO.Path]::GetTempPath()) "bmm-stats-$PID.index"
 $zip = Join-Path ([IO.Path]::GetTempPath()) "bmm-stats-$PID.zip"
+Copy-Item -LiteralPath (Join-Path $root '.git\index') $index
+$env:GIT_INDEX_FILE = $index
+try {
+	Invoke-RepoGit -c core.safecrlf=false add -A
+	$tree = Invoke-RepoGit write-tree
+}
+finally {
+	Remove-Item Env:\GIT_INDEX_FILE
+	Remove-Item -LiteralPath $index -ErrorAction SilentlyContinue
+}
 Invoke-RepoGit archive --format=zip "--prefix=buckshot-roulette-modmenu-v$version/" -o $zip $tree
 $zipSize = (Get-Item -LiteralPath $zip).Length
 Remove-Item -LiteralPath $zip

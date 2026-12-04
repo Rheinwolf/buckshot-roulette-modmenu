@@ -50,7 +50,7 @@ extends CanvasLayer
 ## Settings: user://buckshot_modmenu.cfg
 
 const MENU_KEY := KEY_F1
-const VERSION := "1.6.1"
+const VERSION := "1.6.2"
 const SETTINGS_PATH := "user://buckshot_modmenu.cfg"
 const TAG := "[ModMenu] "
 const VERSION_LINE := " - V%s MOD MENU LOADED (BY RHEINWOLF)"   # added to the game's version label
@@ -336,7 +336,7 @@ var _log_next_perf := 0
 var _log_stutters := 0         # frames slower than LOG_STUTTER_MS since the last FPS line
 var _log_worst_ms := 0
 var _log_steam_id: RegEx = null
-var _log_user := ""            # Windows user name, kept out of the log
+var _log_user_re: RegEx = null # the Windows user name as a path segment, kept out of the log
 var _log_engine_done := false  # the game's log of the previous session was read
 var _log_engine_dir := ""      # empty = the game's log folder (test scripts use a folder of their own)
 
@@ -3057,15 +3057,39 @@ func _dbg(kind: String, msg: String) -> void:
 func _private(s: String) -> String:
 	if _log_steam_id != null:
 		s = _log_steam_id.sub(s, "<steam id>", true)
-	if _log_user.length() >= 2:
-		s = s.replacen("users/" + _log_user, "Users/<user>").replacen("users\\" + _log_user, "Users\\<user>")
+	if _log_user_re != null:
+		s = _log_user_re.sub(s, "<user>", true)
 	return s
+
+
+# The Windows user name and the name of the profile folder (they can differ), wherever one is a
+# whole path segment: C:\Users\<name>\..., D:\<name>\SteamLibrary\... One-letter names too.
+func _user_regex() -> RegEx:
+	var names := PackedStringArray()
+	for n in [OS.get_environment("USERNAME"), OS.get_environment("USERPROFILE").replace("\\", "/").get_file()]:
+		if n != "" and not names.has(_re_escape(n)):
+			names.append(_re_escape(n))
+	if names.is_empty():
+		return null
+	var re := RegEx.new()
+	if re.compile("(?i)(?<=[\\\\/])(?:" + "|".join(names) + ")(?=[\\\\/\\s\"'),;:]|$)") != OK:
+		return null
+	return re
+
+
+func _re_escape(s: String) -> String:
+	var out := ""
+	for c in s:
+		if "\\^$.|?*+()[]{}-/#&~ ".contains(c):
+			out += "\\"
+		out += c
+	return out
 
 
 func _open_log(reason: String, at_launch := false) -> void:
 	if _log_file != null:
 		return
-	_log_user = OS.get_environment("USERNAME")
+	_log_user_re = _user_regex()
 	_log_steam_id = RegEx.new()
 	_log_steam_id.compile("7656\\d{13}")
 	var fallback := false

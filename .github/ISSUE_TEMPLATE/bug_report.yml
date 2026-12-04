@@ -11,8 +11,8 @@ body:
     id: mod-version
     attributes:
       label: Mod version
-      description: Shown on the game's main menu at the bottom left ("V1.6.1 MOD MENU LOADED") and in the top right of the mod menu.
-      placeholder: v1.6.1
+      description: Shown on the game's main menu at the bottom left ("V1.6.2 MOD MENU LOADED") and in the top right of the mod menu.
+      placeholder: v1.6.2
     validations:
       required: true
   - type: input
@@ -21,6 +21,16 @@ body:
       label: Game version
       description: Shown at the bottom left of the game's main menu, for example "V2.2.0 (STEAM)".
       placeholder: V2.2.0
+    validations:
+      required: false
+  - type: dropdown
+    id: install-method
+    attributes:
+      label: How did you install the mod?
+      options:
+        - With the setup (setup.exe)
+        - With install.bat from the zip
+        - By hand
     validations:
       required: false
   - type: dropdown
@@ -88,7 +98,7 @@ body:
       label: Log lines (optional)
       description: |
         Best: turn on **Debug log** in the mod menu, reproduce the problem, then paste the matching part of
-        `mods\buckshot_modmenu.log` in the game folder (Steam IDs and your Windows user name are already masked there).
+        `mods\buckshot_modmenu.log` in the game folder (Steam IDs and your Windows user name are already masked there, also in paths outside C:\Users).
         Without the debug log: close the game first, then open `%APPDATA%\Godot\app_userdata\Buckshot Roulette\logs\godot.log`
         and paste the lines that start with `[ModMenu]`, plus any error lines.
         **godot.log can contain your Steam name and Steam ID. Remove them before posting.**
@@ -107,5 +117,5 @@ body:
           required: true
         - label: I'm playing the Steam version of the game on Windows.
           required: false
-        - label: The problem goes away when I uninstall the mod with uninstall.bat.
+        - label: The problem goes away when I remove the mod (setup, Remove mod, or uninstall.bat).
           required: false

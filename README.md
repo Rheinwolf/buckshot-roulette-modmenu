@@ -6,12 +6,12 @@
 > affiliated with or endorsed by them.
 >
 > **This repository contains no game data:** no game files, no extracted scripts, no models, textures or
-> sounds. It only consists of the mod script and an installer (plus screenshots of the game in `docs/`).
+> sounds. It only consists of the mod script and its installers (plus screenshots of the game in `docs/`).
 > You need your own, legally purchased copy of the game.
 
 A small mod menu for Buckshot Roulette (Steam version). Press **F1** to open it. On the game's main menu,
 the line with the game's version at the bottom left shows that the mod is loaded, for example
-`V2.2.0 (STEAM) - V1.6.1 MOD MENU LOADED (BY RHEINWOLF)`. The first time you open the menu, a short intro
+`V2.2.0 (STEAM) - V1.6.2 MOD MENU LOADED (BY RHEINWOLF)`. The first time you open the menu, a short intro
 plays:
 
 ![Intro](docs/intro.png)
@@ -275,16 +275,43 @@ Simplified Chinese and Traditional Chinese. Where possible, the translations use
 (for example the words for live and blank shells, the dealer and "Double or Nothing").
 
 Translations were written for this mod and are not official. If something reads wrong in your language,
-feel free to open an issue or a pull request.
+feel free to open an issue or a pull request. The setup window and the installers are in English only.
 
 ## Installation
+
+### Option 1: the setup (easiest)
+
+1. Download **`buckshot-roulette-modmenu-vX.Y.Z-setup.exe`** from the
+   [latest release](https://github.com/Rheinwolf/buckshot-roulette-modmenu/releases/latest) and run it.
+2. The setup finds the game by itself, also in other Steam libraries. If it can't, click **Change...** and
+   choose `Buckshot Roulette.exe` in the game folder (in Steam: right-click the game, then
+   *Manage > Browse local files*).
+3. Click **Install**, then **Start the game** and press **F1**. You can close the setup right away.
+
+<p>
+  <img src="docs/setup.png" width="49%" alt="The setup found the game and is ready to install">
+  <img src="docs/setup-done.png" width="49%" alt="The setup is done: start the game and press F1">
+</p>
+
+To **update**, download the newest setup and click **Update to X.Y.Z**. Your settings stay. The same window
+also has **Repair** and **Remove mod**. It needs nothing else: Windows 10 and 11 already come with the
+.NET Framework 4 it uses.
+
+> [!NOTE]
+> The setup is not signed (a code signing certificate costs money every year), so Windows may show
+> **"Windows protected your PC"**. Click **More info**, then **Run anyway**. Your browser may also ask
+> whether to keep the file. The release notes list the file's SHA256 checksum, so you can check it with
+> `Get-FileHash .\buckshot-roulette-modmenu-vX.Y.Z-setup.exe`, and its source code is in
+> [`setup/`](setup/Setup.cs). If you'd rather not run an exe, use option 2.
+
+### Option 2: the zip with install.bat
 
 1. Download **`buckshot-roulette-modmenu-vX.Y.Z.zip`** from the
    [latest release](https://github.com/Rheinwolf/buckshot-roulette-modmenu/releases/latest) and unzip it.
 2. Double-click **`install.bat`**. The installer finds the Steam installation automatically,
    also in other Steam libraries.
 3. Start the game. At the bottom left of the main menu, the game's version is now followed by
-   `- V1.6.1 MOD MENU LOADED (BY RHEINWOLF)` (with the mod version you installed). Press **F1**.
+   `- V1.6.2 MOD MENU LOADED (BY RHEINWOLF)` (with the mod version you installed). Press **F1**.
 
 If the game lives somewhere else, pass the folder that contains `Buckshot Roulette.exe` by hand:
 
@@ -293,7 +320,11 @@ If the game lives somewhere else, pass the folder that contains `Buckshot Roulet
 ```
 
 If the installer says "No write access", right-click `install.bat` and choose **Run as administrator**
-(Steam is often installed under `C:\Program Files (x86)`).
+(Steam is often installed under `C:\Program Files (x86)`). The setup offers a **Run as administrator**
+button for this itself.
+
+For safety, both installers refuse to work if the game folder, the `mods` folder or one of the files they
+write is a link (a symbolic link or junction), so they can never be tricked into writing somewhere else.
 
 <details>
 <summary>Manual installation</summary>
@@ -314,7 +345,7 @@ If an `override.cfg` already exists, add the `[autoload]` entry to it.
 
 ## Usage
 
-- On the game's main menu, `- V1.6.1 MOD MENU LOADED (BY RHEINWOLF)` next to the game's version shows that
+- On the game's main menu, `- V1.6.2 MOD MENU LOADED (BY RHEINWOLF)` next to the game's version shows that
   the mod is running and which version you have. If it is missing, the game did not load the mod (see the
   [Troubleshooting](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki/Troubleshooting) page).
 - **F1** opens and closes the menu. The first time per game session, the intro plays: one click shows the
@@ -350,7 +381,9 @@ nothing is lost if the game crashes or freezes:
 
 The log keeps up to 128 MB: when `buckshot_modmenu.log` reaches 64 MB, it becomes
 `buckshot_modmenu.old.log` (replacing the older one) and a new file starts. Steam IDs and your Windows
-user name are masked. If the game folder is not writable, the log goes next to the settings instead.
+user name are masked: the name becomes `<user>` wherever it is a folder name in a path, also outside
+`C:\Users` (for example in a Steam library like `D:\<name>\SteamLibrary`). If the game folder is not
+writable, the log goes next to the settings instead.
 
 ## Fairness and leaderboard
 
@@ -379,9 +412,10 @@ The mod only shows information the game announces itself.
 
 ## Uninstall
 
-Double-click **`uninstall.bat`**. It removes the `override.cfg` (only if it was written by this mod),
-restores an `override.cfg` that was backed up during installation, and deletes the mod file, settings and debug log.
-By hand: delete `override.cfg` and `mods\buckshot_modmenu.gd` in the game folder.
+Run the setup and click **Remove mod**, or double-click **`uninstall.bat`** from the zip. Both remove the
+`override.cfg` (only if it was written by this mod), restore an `override.cfg` that was backed up during
+installation, and delete the mod file, settings and debug log. By hand: delete `override.cfg` and
+`mods\buckshot_modmenu.gd` in the game folder.
 
 ## How it works
 
@@ -405,12 +439,17 @@ and through its `[autoload]` section the game loads the mod script as well. This
   over the 3D picture only. For the beta render limit it adds a hidden viewport of its own that shows the
   same 3D scene. It does not touch the game's settings file, and [ RESET ] restores the original values.
 - For its display it uses the pixel font that comes with the installed game. The font is not included here.
+- The setup (`setup/Setup.cs`, a small Windows Forms program) carries the mod file inside and writes
+  exactly the same two things as `install.ps1`: the mod file in `mods\` and the `override.cfg`. It finds
+  the game through Steam's own list of libraries and changes nothing else on your PC. Neither installer
+  downloads anything.
 
 ## Compatibility
 
 - Tested with **Buckshot Roulette V2.2.0 (Steam)** on Windows.
 - Menu and gameplay features: single-player only. The graphics settings also apply in multiplayer.
-- Game updates can break the mod. If that happens, just run `uninstall.bat` or wait for an update.
+- Game updates can break the mod. If that happens, just remove it (setup or `uninstall.bat`) or wait for
+  an update.
 
 ## Help and community
 
@@ -441,14 +480,15 @@ How big the mod has grown, counted from the files in this repository.
 
 | | |
 |---|---|
-| **Mod script** | 6,007 lines in one GDScript file: 2,586 lines of code in 182 functions, 368 lines of comments, 427 blank lines and 2,626 lines of translations |
+| **Mod script** | 6,031 lines in one GDScript file: 2,604 lines of code in 184 functions, 370 lines of comments, 431 blank lines and 2,626 lines of translations |
 | **Translations** | 16 languages with 162 texts each, 2,592 in all |
 | **Settings in the menu** | 44: 9 cheats, 13 mods, 19 graphics settings and 3 on the main page |
-| **Installer** | 201 lines in 3 files |
-| **Documentation** | 1,064 lines in 11 files and forms (the README alone has 5,250 words), plus the [wiki](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki) |
-| **Images** | 22 files, 3.9 MB |
-| **Repository** | 41 files, 4.2 MB |
-| **Download** | 198 KB (the release zip, without the showcase renders) |
-| **History** | 16 commits and 14 releases since December 3, 2026 |
+| **Installer** | 217 lines in 3 files (install.ps1 with its two .bat files) |
+| **Setup** | 1,379 lines of C# in one file, plus a build script of 94 lines |
+| **Documentation** | 1,157 lines in 11 files and forms (the README alone has 5,656 words), plus the [wiki](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki) |
+| **Images** | 24 files, 4.4 MB |
+| **Repository** | 45 files, 4.8 MB |
+| **Download** | 720 KB (the release zip, without the showcase renders) or 320 KB (the setup exe, with the mod inside) |
+| **History** | 17 commits and 16 releases since December 3, 2026 |
 
-*As of v1.6.1. Counted by [`.github/project-stats.ps1`](.github/project-stats.ps1).*
+*As of v1.6.2. Counted by [`.github/project-stats.ps1`](.github/project-stats.ps1).*

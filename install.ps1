@@ -5,6 +5,7 @@
 .DESCRIPTION
     Copies mods\buckshot_modmenu.gd into the game folder and writes an override.cfg there,
     which Godot reads at startup to load the mod as well. No game files are changed or copied.
+    The graphical setup (setup\Setup.cs) does the same; keep the two in step.
 
 .PARAMETER GamePath
     Folder that contains "Buckshot Roulette.exe". If omitted, the Steam installation is
@@ -85,6 +86,18 @@ function Get-RealPath([string]$Path) {
     return $item.FullName.ToUpper() + ($parts -join '\')
 }
 
+# Run as administrator, the installer must not write through a link someone put into the game
+# folder: it refuses symbolic links and junctions at every path it touches.
+function Assert-NoLink([string[]]$Paths) {
+    foreach ($p in $Paths) {
+        $isLink = $false
+        try { $isLink = ([IO.File]::GetAttributes($p) -band [IO.FileAttributes]::ReparsePoint) -ne 0 } catch { }
+        if ($isLink) {
+            throw "$p is a link (symbolic link or junction). For safety, the installer does not touch links. Please remove it and try again."
+        }
+    }
+}
+
 function Write-Utf8NoBom([string]$Path, [string]$Text) {
     [IO.File]::WriteAllText($Path, $Text, (New-Object Text.UTF8Encoding $false))
 }
@@ -110,6 +123,9 @@ if (Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.P
 }
 
 try {
+    $logPaths = foreach ($log in $LogFiles) { foreach ($dir in $modsDir, (Split-Path -Parent $Settings)) { Join-Path $dir $log } }
+    Assert-NoLink (@($GamePath, $modsDir, $modDest, $override, $backup) + $logPaths)
+
     # -------------------------------------------------------------- uninstall
     if ($Uninstall) {
         if (Test-Path -LiteralPath $override) {
@@ -169,7 +185,7 @@ try {
 $Marker
 ; Unofficial Buckshot Roulette mod menu (fan mod, not by the game's developer).
 ; Godot reads this file at startup and loads the mod as well.
-; Uninstall: run uninstall.bat, or delete this file and mods\$ModFile.
+; To remove it: run the setup (Remove mod) or uninstall.bat, or delete this file and mods\$ModFile.
 
 [autoload]
 

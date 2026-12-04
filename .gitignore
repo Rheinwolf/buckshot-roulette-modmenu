@@ -6,6 +6,7 @@
 .godot/
 
 # Local files
+setup/bin/
 *.bak
 *.log
 Thumbs.db

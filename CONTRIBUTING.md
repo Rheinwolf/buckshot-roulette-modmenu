@@ -72,6 +72,23 @@ $p.ExitCode   # 0 = no errors
 
 Then run `install.bat` and test the change in the game.
 
+### The setup
+
+The graphical installer is [`setup/Setup.cs`](setup/Setup.cs), a Windows Forms program in C# 5 that
+the .NET Framework 4 compiler of every Windows 10 and 11 can build, so no SDK or download is needed:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File setup\build.ps1
+```
+
+This writes `setup\bin\buckshot-roulette-modmenu-vX.Y.Z-setup.exe` (with the mod file inside, the
+version taken from `VERSION` in the mod) and prints its SHA256 checksum. `setup\bin` is not committed.
+
+The setup and [`install.ps1`](install.ps1) must stay in step: they write the same files, keep and
+restore a foreign `override.cfg` the same way, and both refuse links. A change to one needs the same
+change in the other. The setup can also run without a window (`--install` or `--uninstall`, optionally
+with `--path "<game folder>"`), which is handy for testing it against a copy of the game folder.
+
 ## No game data
 
 > [!IMPORTANT]

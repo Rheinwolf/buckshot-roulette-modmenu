@@ -43,6 +43,22 @@ what its known limits are and how to report a barrier.
   the confirmation click for the first cheat or mod in a clean run (a second click within 4 seconds),
   which protects against turning one on by accident.
 
+## The setup
+
+- **Keyboard:** **Tab** moves between the buttons, **Enter** starts the main action (Install, Update,
+  Start the game) and **Esc** closes the window or cancels the remove question. The focused button has a
+  visible outline.
+- **Screen readers:** every button reports itself as a button with its name, the folder card reads
+  "Game folder: ..." and the status card gives its headline and its text. This was checked through the
+  Windows accessibility interface (MSAA) that NVDA and Narrator use, not yet with a real screen reader
+  session, so feedback is welcome.
+- **Not only color:** each status has a headline in words ("Game found. Ready to install.",
+  "No write access to the game folder.") next to its colored mark.
+- **Scaling:** the window follows the Windows display scaling and draws itself at the screen's own
+  resolution, so text stays sharp.
+- **English only:** the setup window is not translated yet. The mod itself follows the game's language.
+- If the setup does not work for you, `install.bat` from the zip does the same in a console window.
+
 ## Supported environment
 
 - Buckshot Roulette V2.2.0, Steam version, on Windows.

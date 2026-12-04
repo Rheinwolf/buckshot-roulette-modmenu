@@ -54,6 +54,11 @@ $version = if ($src -match 'const VERSION := "([^"]+)"') { $Matches[1] } else { 
 
 $installer = @('install.ps1', 'install.bat', 'uninstall.bat' | Where-Object { $_ -in $files })
 $instLines = ($installer | ForEach-Object { (Get-Lines $_).Count } | Measure-Object -Sum).Sum
+# The graphical setup: its C# source, its build script and, once built, the exe (setup/bin, not in git)
+$setupLines = if ('setup/Setup.cs' -in $files) { (Get-Lines 'setup/Setup.cs').Count } else { 0 }
+$buildLines = if ('setup/build.ps1' -in $files) { (Get-Lines 'setup/build.ps1').Count } else { 0 }
+$setupExe = Join-Path $root "setup/bin/buckshot-roulette-modmenu-v$version-setup.exe"
+$exeSize = if (Test-Path -LiteralPath $setupExe) { (Get-Item -LiteralPath $setupExe).Length } else { 0 }
 $docs = @($files | Where-Object { $_ -match '\.(md|yml)$' })
 $docLines = ($docs | ForEach-Object { (Get-Lines $_).Count } | Measure-Object -Sum).Sum
 $readmeWords = @([IO.File]::ReadAllText((Join-Path $root 'README.md')) -split '\s+' | Where-Object { $_ }).Count
@@ -64,6 +69,8 @@ $imgSize = Get-Size $imgs
 $pending = @(Invoke-RepoGit status --porcelain | Where-Object { $_ }).Count -gt 0
 $commits = [int](Invoke-RepoGit rev-list --count HEAD) + [int]$pending
 $tags = @(Invoke-RepoGit tag --list 'v*')
+# The release being prepared counts once its version is set, so the README is exact at release time.
+$releases = $tags.Count + [int]("v$version" -notin $tags)
 $first = [datetime]::ParseExact((Invoke-RepoGit log --reverse --format=%ad --date=short | Select-Object -First 1), 'yyyy-MM-dd', $en)
 # The release zip as git builds it from the working tree (stash create changes nothing); export-ignore
 # leaves out .github and the showcase renders.
@@ -80,22 +87,23 @@ if ($Markdown) {
 	"| **Mod script** | $(N $mod.Count) lines in one GDScript file: $(N $code) lines of code in $(N $funcs) functions, $(N $comment) lines of comments, $(N $blank) blank lines and $(N $table.Count) lines of translations |"
 	"| **Translations** | $(N $langs) languages with $(N $keys) texts each, $(N $texts) in all |"
 	"| **Settings in the menu** | $(N ($cheats + $mods + $gfx + $main)): $(N $cheats) cheats, $(N $mods) mods, $(N $gfx) graphics settings and $(N $main) on the main page |"
-	"| **Installer** | $(N $instLines) lines in $(N $installer.Count) files |"
+	"| **Installer** | $(N $instLines) lines in $(N $installer.Count) files (install.ps1 with its two .bat files) |"
+	if ($setupLines) { "| **Setup** | $(N $setupLines) lines of C# in one file, plus a build script of $(N $buildLines) lines |" }
 	"| **Documentation** | $(N $docLines) lines in $(N $docs.Count) files and forms (the README alone has $(N $readmeWords) words), plus the [wiki](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki) |"
 	"| **Images** | $(N $imgs.Count) files, $(MB $imgSize) MB |"
 	"| **Repository** | $(N $files.Count) files, $(MB $size) MB |"
-	"| **Download** | $(KB $zipSize) KB (the release zip, without the showcase renders) |"
-	"| **History** | $(N $commits) commits and $(N $tags.Count) releases since $($first.ToString('MMMM d, yyyy', $en)) |"
+	"| **Download** | $(KB $zipSize) KB (the release zip, without the showcase renders)$(if ($exeSize) { " or $(KB $exeSize) KB (the setup exe, with the mod inside)" }) |"
+	"| **History** | $(N $commits) commits and $(N $releases) releases since $($first.ToString('MMMM d, yyyy', $en)) |"
 	''
 	"*As of v$version. Counted by [``.github/project-stats.ps1``](.github/project-stats.ps1).*"
 } else {
-	"Project v${version}: $(N $files.Count) files, $(MB $size) MB (release zip $(KB $zipSize) KB)"
+	"Project v${version}: $(N $files.Count) files, $(MB $size) MB (release zip $(KB $zipSize) KB$(if ($exeSize) { ", setup exe $(KB $exeSize) KB" }))"
 	"  Mod script: $(N $mod.Count) lines = $(N $code) code ($(N $funcs) functions), $(N $comment) comments, $(N $blank) blank, $(N $table.Count) translations"
 	"  Translations: $(N $langs) languages x $(N $keys) texts = $(N $texts)"
 	"  Settings: $(N $cheats) cheats, $(N $mods) mods, $(N $gfx) graphics, $(N $main) on the main page"
-	"  Installer: $(N $instLines) lines; docs and forms: $(N $docs.Count) files, $(N $docLines) lines (README $(N $readmeWords) words)"
+	"  Installer: $(N $instLines) lines; setup: $(N $setupLines) lines C#, build script $(N $buildLines) lines; docs and forms: $(N $docs.Count) files, $(N $docLines) lines (README $(N $readmeWords) words)"
 	"  Images: $(N $imgs.Count) files, $(MB $imgSize) MB"
-	"  History: $(N $commits) commits, $(N $tags.Count) releases since $($first.ToString('yyyy-MM-dd', $en))"
+	"  History: $(N $commits) commits, $(N $releases) releases since $($first.ToString('yyyy-MM-dd', $en))"
 	if ($Since) {
 		# Committed changes since $Since plus what is not committed yet
 		$changed = @(Invoke-RepoGit diff --name-status -M $Since | Where-Object { $_ })

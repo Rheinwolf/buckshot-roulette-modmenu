@@ -35,7 +35,9 @@ body:
     attributes:
       label: Where is the text?
       options:
-        - Mod menu
+        - Mod menu (main page)
+        - Cheats page
+        - Mods page
         - Graphics page
         - Shell display (top left by default)
         - Intro

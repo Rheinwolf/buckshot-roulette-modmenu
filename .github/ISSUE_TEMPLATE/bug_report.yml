@@ -11,8 +11,8 @@ body:
     id: mod-version
     attributes:
       label: Mod version
-      description: Shown on the game's main menu at the bottom left ("V1.5.0 MOD MENU LOADED") and in the top right of the mod menu.
-      placeholder: v1.5.1
+      description: Shown on the game's main menu at the bottom left ("V1.6.0 MOD MENU LOADED") and in the top right of the mod menu.
+      placeholder: v1.6.0
     validations:
       required: true
   - type: input
@@ -57,6 +57,17 @@ body:
         3. ...
     validations:
       required: true
+  - type: textarea
+    id: cheats-mods
+    attributes:
+      label: Cheats and mods (optional)
+      description: |
+        Which cheats and mods were on? A star (*) next to a tab name marks the tabs with something on.
+      placeholder: |
+        CHEATS: shell order on, invulnerable on
+        MODS: dealer knows all on, lives 4, item pool: inverter off
+    validations:
+      required: false
   - type: textarea
     id: graphics
     attributes:

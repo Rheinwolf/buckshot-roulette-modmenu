@@ -9,15 +9,25 @@ extends CanvasLayer
 ##
 ## F1 opens the mod menu. The first time per game launch, a short intro plays first.
 ## The main menu shows that the mod is loaded, right after the game's own version:
-## "V2.2.0 (STEAM) - V1.5.0 MOD MENU LOADED (BY RHEINWOLF)".
+## "V2.2.0 (STEAM) - V1.6.0 MOD MENU LOADED (BY RHEINWOLF)".
 ##
 ##   MEMORY AID      Default: on.  Shows how many live and blank shells are left -
 ##                   only what you could keep track of yourself. Leaderboard stays open.
-##   CHEAT MODE      Default: off. Also shows the exact shell order, all the time.
-##   DUEL MODE       Default: off. The dealer knows every shell too.
 ##   LARGE DISPLAY   Doubles the size of the shell display.
 ##   DEBUG LOG       Default: off. Writes what the mod does, FPS and errors, line by line as it
 ##                   happens, into mods/buckshot_modmenu.log next to this script (at most 128 MB).
+##   CHEATS          Own page with four tabs, everything off by default. KNOWLEDGE: shell order
+##                   (the exact order of all shells, all the time; you no longer draw the
+##                   magnifier or the burner phone, so your other items come more often, while
+##                   the dealer still gets them). LIVES: invulnerable, refill your lives, dealer
+##                   to 1 life. ITEMS: choose the item you draw, your items per load. SHOTGUN:
+##                   flip the chambered shell, double damage, endless handcuffs.
+##   MODS            Own page with two tabs, everything like the original by default. RULES: dealer
+##                   knows all (the dealer knows every shell and no longer draws the magnifier or
+##                   the burner phone; alone a hardcore game, with the shell order a duel on
+##                   equal terms), lives, shells and items per load. ITEM POOL: each of the 9
+##                   items original, always in or always out (ON keeps magnifier and burner phone
+##                   for both sides).
 ##   GRAPHICS        Own page with three tabs. QUALITY: 3D resolution (up to 8K, plus up to 200%
 ##                   supersampling), a beta render limit of 4x, 8x or 16x instead of the engine's
 ##                   2x (at most 16384 pixels per side), FSR 1.0 upscaling, MSAA, FXAA, TAA.
@@ -26,11 +36,13 @@ extends CanvasLayer
 ##                   debanding, VSync, FPS limit, and where the FPS display and the shell display
 ##                   sit. Default: everything like the original.
 ##
-## Leaderboard: the game only uploads scores in Double or Nothing. If cheat or duel mode was
-## on at any point during a run, the mod blocks the upload for that run. If the upload cannot
-## be blocked safely, cheat and duel mode have no effect in Double or Nothing. The graphics
-## settings never affect the leaderboard. In multiplayer the menu and all gameplay features
-## are off; only the graphics settings stay active (they only change your own screen).
+## Leaderboard and achievements: the game only uploads scores in Double or Nothing. If a cheat or
+## a mod was on at any point during a run, the mod blocks the upload for that run and swaps the
+## game's achievement manager for a stand-in that unlocks nothing until the run ends. If the
+## upload or the achievements cannot be blocked safely, cheats and mods have no effect in that
+## run. The memory aid and the graphics settings never affect the leaderboard or achievements.
+## In multiplayer the menu and all gameplay features are off; only the graphics settings stay
+## active (they only change your own screen).
 ##
 ## Language: follows the game's own language setting automatically (all 16 game languages,
 ## also when it is changed while the game is running). Log output stays in English.
@@ -38,7 +50,7 @@ extends CanvasLayer
 ## Settings: user://buckshot_modmenu.cfg
 
 const MENU_KEY := KEY_F1
-const VERSION := "1.5.1"
+const VERSION := "1.6.0"
 const SETTINGS_PATH := "user://buckshot_modmenu.cfg"
 const TAG := "[ModMenu] "
 const VERSION_LINE := " - V%s MOD MENU LOADED (BY RHEINWOLF)"   # added to the game's version label
@@ -122,6 +134,68 @@ const GFX_TABS := [
 	["tab_screen", ["gfx_bright", "gfx_sharpen", "gfx_retro", "gfx_deband", "gfx_vsync", "gfx_fpslimit", "gfx_fps",
 		"gfx_hud_pos"]],
 ]
+# Cheats and mods: like the graphics page, every row cycles through its values; the first value
+# is the game's own behavior. Anything else counts for the whole run: no leaderboard upload, no
+# Steam achievements. CM_ACTIONS are one-click rows without a value. Only single-player.
+# The game's item names (its ItemResource / AmountResource names) and their pool setting ids.
+const ITEMS := ["handsaw", "magnifying glass", "beer", "cigarettes", "handcuffs", "expired medicine",
+	"burner phone", "adrenaline", "inverter"]
+const POOL_IDS := {"handsaw": "pool_handsaw", "magnifying glass": "pool_magnifier", "beer": "pool_beer",
+	"cigarettes": "pool_cigarettes", "handcuffs": "pool_handcuffs", "expired medicine": "pool_medicine",
+	"burner phone": "pool_phone", "adrenaline": "pool_adrenaline", "inverter": "pool_inverter"}
+# Items that only show shells: useless to a side that knows every shell. SHELL ORDER leaves them
+# out of your draws, DEALER KNOWS ALL out of the dealer's; the other side still gets them. ON in
+# the item pool keeps them for both.
+const KNOW_ITEMS := ["magnifying glass", "burner phone"]
+# The game's own translation keys for the item names (from each item's PickupIndicator), so the
+# names appear exactly as the game writes them, in every game language.
+const ITEM_KEYS := {"handsaw": "HANDSAW", "magnifying glass": "MAGNIFIER", "beer": "BEER", "cigarettes": "CIGARETTE",
+	"handcuffs": "HANDCUFFS", "expired medicine": "MEDICINE", "burner phone": "PHONE", "adrenaline": "ADRENALINE",
+	"inverter": "INVERTER"}
+const CM_CHOICES := {
+	"cheat": ["off", "on"],                 # shell order (CHEAT MODE up to v1.5.1)
+	"ch_god": ["off", "on"],
+	"ch_item": ["random", "handsaw", "magnifying glass", "beer", "cigarettes", "handcuffs", "expired medicine",
+		"burner phone", "adrenaline", "inverter"],
+	"ch_items_n": ["original", "1", "2", "3", "4", "5", "6", "7", "8"],
+	"ch_double": ["off", "on"],
+	"ch_cuffed": ["off", "on"],
+	"duel": ["off", "on"],
+	"md_health": ["original", "1", "2", "3", "4", "5", "6"],      # the health counter shows up to 6
+	"md_shells": ["original", "2", "3", "4", "5", "6", "7", "8"], # 8 places on the table for shells
+	"md_items": ["original", "0", "1", "2", "3", "4", "5", "6", "7", "8"],
+	"pool_handsaw": ["original", "on", "off"],
+	"pool_magnifier": ["original", "on", "off"],
+	"pool_beer": ["original", "on", "off"],
+	"pool_cigarettes": ["original", "on", "off"],
+	"pool_handcuffs": ["original", "on", "off"],
+	"pool_medicine": ["original", "on", "off"],
+	"pool_phone": ["original", "on", "off"],
+	"pool_adrenaline": ["original", "on", "off"],
+	"pool_inverter": ["original", "on", "off"],
+}
+const CM_ACTIONS := ["ch_refill", "ch_dealer1", "ch_flip"]
+# Settings that count as mods (the mods page); everything else in CM_CHOICES / CM_ACTIONS is a cheat.
+const MOD_IDS := ["duel", "md_health", "md_shells", "md_items", "pool_handsaw", "pool_magnifier", "pool_beer",
+	"pool_cigarettes", "pool_handcuffs", "pool_medicine", "pool_phone", "pool_adrenaline", "pool_inverter"]
+const CHEAT_TABS := [
+	["tab_know", ["cheat"]],
+	["tab_health", ["ch_god", "ch_refill", "ch_dealer1"]],
+	["tab_items", ["ch_item", "ch_items_n"]],
+	["tab_gun", ["ch_flip", "ch_double", "ch_cuffed"]],
+]
+const MOD_TABS := [
+	["tab_rules", ["duel", "md_health", "md_shells", "md_items"]],
+	["tab_pool", ["pool_desc", "pool_handsaw", "pool_magnifier", "pool_beer", "pool_cigarettes", "pool_handcuffs",
+		"pool_medicine", "pool_phone", "pool_adrenaline", "pool_inverter"]],
+]
+# The game draws a random item from all items a side does not hold the pool's maximum of. A side
+# holds at most 8 items, so a pool of at least 9 (the handsaw not counted: the game leaves it out
+# in the first load of a round with 2 lives) can never run dry - an empty draw would hang the game.
+const POOL_MIN := 9
+# Shotgun animations: who gets shot (damage of the cheats is set when they start).
+const SHOT_ANIMS := {"player shoot self": "player", "enemy shoot player": "player",
+	"player shoot dealer": "dealer_by_player", "enemy shoot self": "dealer"}
 const EDGE := 6.0   # distance of the shell display and the FPS display from the screen edge
 const RES_HEIGHTS := {"720p": 720.0, "1080p": 1080.0, "1440p": 1440.0, "2160p": 2160.0,
 	"2880p": 2880.0, "3240p": 3240.0, "4320p": 4320.0}
@@ -160,12 +234,13 @@ const BACKDROP_GFX := 0.45                  # lighter, so graphics changes can b
 
 # Settings (saved)
 var _memory_aid := true
-var _cheat := false
-var _duel := false
 var _size := 1
 var _debug_log := false
 var _gfx := {}                 # graphics: id -> value from GFX_CHOICES
+var _cm := {}                  # cheats and mods: id -> value from CM_CHOICES
 var _settings_path := SETTINGS_PATH   # test scripts use a file of their own
+var _cheat := false            # shell order on (follows _cm["cheat"])
+var _duel := false             # DEALER KNOWS ALL on (follows _cm["duel"]; was "duel mode")
 
 # Game state
 var _scene: Node = null
@@ -177,7 +252,7 @@ var _ending_tries := 0
 var _blocker = null
 var _board_blocked := false
 var _block_failed := false
-var _run_tainted := false      # cheat or duel mode was on during this run
+var _run_tainted := false      # a cheat or a mod was on during this run
 var _taint_reason := ""        # string key, translated when shown
 var _search_timer := 0.0
 var _version_tries := 0        # > 0 while the main menu's version label still needs the mod line
@@ -195,6 +270,34 @@ var _dialogue = null           # the game's Dialogue: the burner phone speaks th
 var _items = null              # the game's ItemInteraction: its hand animations show item use
 var _last_dia_text := ""
 var _last_hands_anim := ""
+
+# Cheats and mods state
+var _ach_state := ""           # achievements: "" = not found yet, "blocked", "failed", "none"
+var _ach_carry := false        # the scene after a run with cheats or mods (heaven) gets the block too
+var _ach_script: GDScript = null
+var _ach_search := 0.0
+var _carry_tries := 0
+var _shotgun_anim: AnimationPlayer = null   # the game's shotgun animator (shots set the damage)
+var _last_gun_anim := ""
+var _dmg_touched := false      # the shotgun damage holds a value set by a cheat
+var _med_h0 := -1              # invulnerable: your lives when you took expired medicine, else -1
+var _med_seen := false         # the game's medicine display routine has started
+var _med_until := 0
+var _grab_count := 0           # items you drew from the briefcase since the last load
+var _grab_item := 0            # instance id of the item drawn last (the game's ItemManager.activeItem)
+var _fake_amounts = null       # the game's item counts (Amounts) while the mod fakes some of them
+var _fake_player := {}         # item name -> true: your count is faked (CHOOSE ITEM, SHELL ORDER)
+var _fake_dealer := {}         # item name -> true: the dealer's count is faked (DEALER KNOWS ALL)
+var _out_logged := ""          # which side's draw leaves which items out, as last logged
+var _flash_id := ""            # a one-click row shows a short result in place of its value
+var _flash_text := ""
+var _flash_col := COL_OK
+var _flash_until := 0
+var _round_orig := {}          # RoundClass -> the game's values, while the rules mods change them
+var _round_set := {}           # RoundClass -> the values the mod set
+var _pool_orig := {}           # AmountResource -> the game's amount_active, while the pool mod changes it
+var _pool_set := {}            # AmountResource -> the amount_active the mod set
+var _pool_small := false       # the item pool setting would let the briefcase run dry: not used
 
 # Graphics state
 var _orig_scale_mode: Window.ContentScaleMode = Window.CONTENT_SCALE_MODE_VIEWPORT
@@ -269,10 +372,11 @@ var _intro_question: Label
 var _intro_prompt: Label
 var _menu_panel: PanelContainer
 var _menu_status: Label
+var _pages := {}               # "graphics", "cheats", "mods" -> {panel, tabs, pages, tab, status}
+var _tab_of := {}              # tab id -> page name
 var _gfx_panel: PanelContainer
 var _gfx_status: Label
-var _gfx_pages: Array = []     # one VBoxContainer per tab
-var _gfx_tab := 0
+var _i18n_game: Array = []     # [Label, game translation key]: item names in the game's own words
 var _style_tab_on: StyleBoxFlat
 var _fps_box: PanelContainer
 var _fps_label: Label
@@ -359,6 +463,8 @@ func _process(delta: float) -> void:
 
 	if not _in_game:
 		_hud.visible = false
+		if _ach_carry:
+			_carry_achievement_block(delta)
 		return
 
 	if _needs_search():
@@ -380,10 +486,11 @@ func _process(delta: float) -> void:
 	if _duel and allowed and not seq.is_empty():
 		_apply_dealer_knowledge(seq)
 		_arm_late_apply()
+	_apply_cheats(allowed)
 
-	var state := "%s|%s|%s%s%s%s|%s%s%s%s%s|%s%s%s" % [str(seq), str(_known), _memory_aid, _cheat, _duel,
+	var state := "%s|%s|%s%s%s%s|%s%s%s%s%s|%s%s%s|%s" % [str(seq), str(_known), _memory_aid, _cheat, _duel,
 		_size, _chamber_flipped, _run_tainted, _board_blocked, _is_endless(), allowed, _colorblind(),
-		_hint_visible(), _spawner != null]
+		_hint_visible(), _spawner != null, _cm_active_count()]
 	if state == _last_state:
 		return
 	_last_state = state
@@ -424,6 +531,10 @@ func _apply_language(code: String) -> void:
 		var l: Label = pair[0]
 		if is_instance_valid(l):
 			l.text = _t(pair[1])
+	for pair in _i18n_game:
+		var l: Label = pair[0]
+		if is_instance_valid(l):
+			l.text = _item_name(pair[1])
 	_refresh_menu()
 	_last_state = ""
 	_log("language: " + code)
@@ -431,9 +542,11 @@ func _apply_language(code: String) -> void:
 
 func _t(key: String) -> String:
 	var table: Dictionary = STRINGS.get(_lang, STRINGS["EN"])
-	if table.has(key):
-		return table[key]
-	return STRINGS["EN"].get(key, key)
+	var s: String = table[key] if table.has(key) else STRINGS["EN"].get(key, key)
+	# Item names in the game's own words, e.g. "{magnifier}".
+	if s.contains("{"):
+		s = s.format({"magnifier": _item_name("magnifying glass"), "phone": _item_name("burner phone")})
+	return s
 
 
 # Label whose text follows the game language.
@@ -455,8 +568,28 @@ func _on_scene_changed(scene: Node) -> void:
 		_menu_open = false
 		_menu_root.visible = false
 		_paused_inputs.clear()
+	# The game keeps the rounds and item pool of its main scene as shared resources: they outlive
+	# the scene and would carry the mods into the next game. So they get their values back here.
+	_restore_round_mods()
+	_restore_pool_mods()
+	# The scene after a run with cheats or mods (heaven, after the true death) can unlock an
+	# achievement of its own: it gets the block too. A new game or the main menu ends that.
+	var was_tainted := _in_game and _run_tainted
 	_scene = scene
 	_in_game = scene != null and scene.scene_file_path.begins_with("res://scenes/main.")
+	var to_menu := scene != null and scene.scene_file_path.contains("menu")
+	_ach_carry = was_tainted and not _in_game and not to_menu and scene != null
+	_ach_state = ""
+	_ach_search = 0.0
+	_carry_tries = 0
+	_shotgun_anim = null
+	_last_gun_anim = ""
+	_dmg_touched = false
+	_med_h0 = -1
+	_grab_count = 0
+	_grab_item = 0
+	_restore_item_counts(null)
+	_out_logged = ""
 	_spawner = null
 	_round_manager = null
 	_ending = null
@@ -577,6 +710,7 @@ func _track_knowledge(seq: Array) -> void:
 		_seq_ref = seq
 		_known = []
 		_chamber_flipped = false
+		_grab_count = 0   # the items of the next load are drawn after this one
 		# Only what the game shows everyone: the shells laid out on the table before loading.
 		if not seq.is_empty():
 			_dbg("game", "new load: %d shells, %d live, %d blank" % [seq.size(), seq.count("live"), seq.count("blank")])
@@ -616,6 +750,8 @@ func _watch_reveals(seq: Array) -> void:
 			_last_hands_anim = anim
 			if anim == "player use magnifier" and not seq.is_empty():
 				_set_known(0, "magnifier")
+			elif anim == "player use expired pills":
+				_on_medicine()
 	if _dialogue != null and is_instance_valid(_dialogue):
 		var ui = _dialogue.dialogueUI
 		var text := ""
@@ -661,24 +797,80 @@ func _update_taint() -> void:
 	if not _in_game:
 		return
 	if not _run_tainted:
-		if _cheat:
+		if _cm_count(false) > 0:
 			_taint("was_cheat")
-		elif _duel:
-			_taint("was_duel")
-	if _run_tainted and not _board_blocked and not _block_failed:
+		elif _cm_count(true) > 0:
+			_taint("was_mod")
+	if not _run_tainted:
+		return
+	if not _board_blocked and not _block_failed:
 		_block_leaderboard()
+	if _ach_state == "" and _scene != null and is_instance_valid(_scene):
+		var n := _block_achievements(_scene)
+		_ach_state = "failed" if n < 0 else ("blocked" if n > 0 else "none")
+		_last_state = ""
+		if n < 0:
+			push_warning(TAG + "could not block the Steam achievements")
+		_log("Steam achievements: " + {"failed": "block failed - cheats and mods stay off",
+			"blocked": "blocked for this run", "none": "no achievement manager in this scene"}[_ach_state])
 
 
 func _taint(reason_key: String) -> void:
 	_run_tainted = true
 	_taint_reason = reason_key
 	_last_state = ""
-	_log("this run does not count for the leaderboard (" + STRINGS["EN"][reason_key].to_lower() + ")")
+	_log("this run does not count for the leaderboard and achievements (" + STRINGS["EN"][reason_key].to_lower() + ")")
 
 
-# In Double or Nothing, cheat and duel mode only work if the upload is safely blocked.
+# Cheats and mods only work while their run is safely kept out of the leaderboard (in Double or
+# Nothing, the only mode that uploads) and away from the Steam achievements.
 func _cheats_allowed() -> bool:
-	return not _is_endless() or _board_blocked
+	return (not _is_endless() or _board_blocked) and _ach_state != "failed"
+
+
+# Steam achievements: the game unlocks them through one achievement manager per scene (script
+# AchievementManager.gd: UnlockAchievement() and ClearAchievement(), nothing else). Each one gets
+# a script with the same two functions that only write a line into the game's log. The game calls
+# them by name, so they are found on the new script. It does not extend the game's script: that
+# would compile the game's one again (it fails outside the game, where GlobalVariables is unknown).
+# Returns how many were blocked, -1 if it failed.
+func _block_achievements(root: Node) -> int:
+	var count := 0
+	for n in root.find_children("*", "", true, false):
+		var s = n.get_script()
+		if s == null or not str(s.resource_path).ends_with("AchievementManager.gd"):
+			continue
+		if _ach_script == null:
+			var gd := GDScript.new()
+			gd.source_code = ("extends Node\n\nfunc UnlockAchievement(apiname : String):\n\tprint(\"" + TAG
+				+ "achievement \" + apiname + \" blocked (cheats or mods were on during this run)\")\n\n"
+				+ "func ClearAchievement(_apiname : String):\n\tpass\n")
+			if gd.reload() != OK:
+				return -1
+			_ach_script = gd
+		n.set_script(_ach_script)
+		if n.get_script() != _ach_script:
+			return -1
+		count += 1
+	return count
+
+
+# The scene after a run with cheats or mods (e.g. heaven after the true death) has its own
+# achievement manager. Looked for once a second, for a few seconds.
+func _carry_achievement_block(delta: float) -> void:
+	_ach_search -= delta
+	if _ach_search > 0.0 or _ach_state != "":
+		return
+	_ach_search = 1.0
+	if _scene == null or not is_instance_valid(_scene):
+		return
+	var n := _block_achievements(_scene)
+	_carry_tries += 1
+	if n != 0:
+		_ach_state = "failed" if n < 0 else "blocked"
+		_log("Steam achievements of the scene after the run: " + ("block failed" if n < 0 else "blocked"))
+	elif _carry_tries >= 5:
+		_ach_state = "none"
 
 
 # Would this run be uploaded (in Double or Nothing)?
@@ -694,7 +886,7 @@ func _block_leaderboard() -> void:
 	# Replaces the EndingManager's leaderboard object with a subclass whose UploadScore()
 	# uploads nothing. The EndingManager only uses "board" for that one call.
 	var gd := GDScript.new()
-	gd.source_code = "extends Board\n\nfunc UploadScore(_a, _b, _c):\n\tprint(\"" + TAG + "leaderboard upload blocked (cheat or duel mode was on during this run)\")\n"
+	gd.source_code = "extends Board\n\nfunc UploadScore(_a, _b, _c):\n\tprint(\"" + TAG + "leaderboard upload blocked (a cheat or a mod was on during this run)\")\n"
 	if gd.reload() != OK:
 		_block_failed = true
 		push_warning(TAG + "could not enable the leaderboard protection")
@@ -707,7 +899,7 @@ func _block_leaderboard() -> void:
 	_log("leaderboard upload blocked for this run" if _board_blocked else "leaderboard protection failed")
 
 
-# ---------------------------------------------------------------- Duel mode
+# ---------------------------------------------------------------- Dealer knows all (was: duel mode)
 
 func _get_dealer():
 	if _spawner == null or not is_instance_valid(_spawner):
@@ -773,6 +965,535 @@ func _forget_dealer_knowledge() -> void:
 	ai.dealerTarget = ""
 
 
+# ---------------------------------------------------------------- Cheats and mods
+#
+# Everything works through the game's own variables, at moments the game itself reads them:
+# - damage: set when a shotgun animation starts; the game takes the lives 2 seconds later,
+# - items: the counts its random draw looks at, and how many items you have drawn,
+# - rounds and item pool: shared resources of the main scene, so their values are kept and
+#   given back (on a scene change, or when a setting goes back to ORIGINAL).
+
+func _cm_default(id: String) -> String:
+	return CM_CHOICES[id][0]
+
+
+func _cm_on(id: String) -> bool:
+	return _cm.get(id, _cm_default(id)) != _cm_default(id)
+
+
+func _cm_defaults() -> void:
+	for id in CM_CHOICES:
+		_cm[id] = _cm_default(id)
+	_sync_cm()
+
+
+func _sync_cm() -> void:
+	_cheat = _cm["cheat"] == "on"
+	_duel = _cm["duel"] == "on"
+
+
+# How many cheats (mods = false) or mods (mods = true) are not at the game's own setting.
+func _cm_count(mods: bool) -> int:
+	var n := 0
+	for id in CM_CHOICES:
+		if (id in MOD_IDS) == mods and _cm_on(id):
+			n += 1
+	return n
+
+
+func _cm_active_count() -> int:
+	return _cm_count(false) * 100 + _cm_count(true)
+
+
+func _cm_summary() -> String:
+	var parts := PackedStringArray()
+	for id in CM_CHOICES:
+		if _cm_on(id):
+			parts.append("%s=%s" % [id, _cm[id]])
+	return "none" if parts.is_empty() else " ".join(parts)
+
+
+func _item_name(item: String) -> String:
+	return tr(ITEM_KEYS[item]) if ITEM_KEYS.has(item) else item.to_upper()
+
+
+func _pool_item(id: String) -> String:
+	for item in POOL_IDS:
+		if POOL_IDS[item] == id:
+			return item
+	return ""
+
+
+func _rm_ok() -> bool:
+	return _in_game and _round_manager != null and is_instance_valid(_round_manager)
+
+
+func _apply_cheats(allowed: bool) -> void:
+	if not _rm_ok():
+		return
+	var rm = _round_manager
+	_apply_round_mods(rm, allowed)
+	_apply_pool_mods(rm, allowed)
+	_watch_shots(rm)
+	_watch_medicine(rm)
+	_apply_items(rm, allowed)
+	# ENDLESS HANDCUFFS: the dealer only breaks free at his second turn in cuffs
+	# (DealerIntelligence.dealerAboutToBreakFree). Until the next load takes them off, he never gets there.
+	if allowed and _cm["ch_cuffed"] == "on" and rm.dealerCuffed:
+		var ai = _get_dealer()
+		if ai != null and ai.dealerAboutToBreakFree:
+			ai.dealerAboutToBreakFree = false
+			_dbg("cheat", "endless handcuffs: the dealer stays cuffed")
+
+
+# --- Damage (INVULNERABLE, DOUBLE DAMAGE)
+
+func _watch_shots(rm) -> void:
+	if _shotgun_anim == null or not is_instance_valid(_shotgun_anim):
+		_shotgun_anim = null
+		var ai = _get_dealer()
+		if ai != null and ("animator_shotgun" in ai) and ai.animator_shotgun is AnimationPlayer:
+			_shotgun_anim = ai.animator_shotgun
+		if _shotgun_anim == null:
+			return
+	var a := str(_shotgun_anim.current_animation)
+	if a == _last_gun_anim:
+		return
+	_last_gun_anim = a
+	if SHOT_ANIMS.has(a):
+		_on_shot(rm, a)
+
+
+# A shot starts. The game subtracts currentShotgunDamage about 2 seconds later. Its own value is
+# 2 with a sawed-off barrel, else 1; the cheats set theirs for this one shot.
+func _on_shot(rm, anim: String) -> void:
+	var target: String = SHOT_ANIMS[anim]
+	var base := 2 if rm.barrelSawedOff else 1
+	var dmg := base
+	if _cheats_allowed():
+		if target == "player" and _cm["ch_god"] == "on":
+			dmg = 0
+		elif target == "dealer_by_player" and _cm["ch_double"] == "on":
+			dmg = base * 2
+	if dmg != base:
+		rm.currentShotgunDamage = dmg
+		_dmg_touched = true
+		_log("%s: this shot does %d damage instead of %d" % ["invulnerable" if dmg == 0 else "double damage", dmg, base])
+	elif _dmg_touched:
+		rm.currentShotgunDamage = base
+		_dmg_touched = false
+
+
+# INVULNERABLE and the expired medicine: it takes a life right away and ends the game at 0 in the
+# same step. At 1 life you get a second one for that moment; afterwards the result is set to what
+# the pills would have given (a life lost comes back).
+func _on_medicine() -> void:
+	if not _rm_ok() or not _cheats_allowed() or _cm["ch_god"] != "on":
+		return
+	var rm = _round_manager
+	_med_h0 = rm.health_player
+	_med_seen = false
+	_med_until = Time.get_ticks_msec() + 20000
+	if _med_h0 == 1:
+		rm.health_player = 2
+	_log("invulnerable: expired medicine taken at %d lives" % _med_h0)
+
+
+func _watch_medicine(rm) -> void:
+	if _med_h0 < 0:
+		return
+	var raised := _med_h0 == 1
+	var maxh: int = rm.roundArray[0].startingHealth if not rm.roundArray.is_empty() else 6
+	var hp: int = rm.health_player
+	if hp < _med_h0:
+		rm.health_player = _med_h0
+	elif raised and hp > 2:
+		rm.health_player = mini(_med_h0 + 2, maxh)
+	var hc = rm.healthCounter
+	if hc != null and is_instance_valid(hc):
+		if hc.overriding_medicine:
+			_med_seen = true
+		elif _med_seen:
+			# Done. With the wire cut (the final round) the pills give nothing: back to the one life.
+			if raised and rm.wireIsCut_player and rm.health_player == 2:
+				rm.health_player = 1
+				hc.UpdateDisplay()
+			_med_h0 = -1
+	if Time.get_ticks_msec() > _med_until:
+		_med_h0 = -1
+
+
+# --- Items (CHOOSE ITEM, YOUR ITEMS PER LOAD)
+
+func _apply_items(rm, allowed: bool) -> void:
+	var im = rm.itemManager
+	if im == null or not is_instance_valid(im):
+		return
+	# Every draw from the briefcase makes a new item: count them (reset with every new load).
+	var a = im.activeItem
+	if a != null and is_instance_valid(a) and a.get_instance_id() != _grab_item:
+		_grab_item = a.get_instance_id()
+		_grab_count += 1
+	var r = rm.roundArray[rm.currentRound] if rm.currentRound < rm.roundArray.size() else null
+	# YOUR ITEMS PER LOAD: the game ends your drawing when numberOfItemsGrabbed reaches the
+	# number of the round (checked when you put an item down). The dealer draws that number too.
+	if allowed and _cm_on("ch_items_n") and r != null and r.usingItems and _grab_count > 0:
+		var to_grab: int = r.numberOfItemsToGrab
+		var want := to_grab if _grab_count >= int(_cm["ch_items_n"]) else to_grab - 1
+		if to_grab > 0 and im.numberOfItemsGrabbed != want:
+			im.numberOfItemsGrabbed = want
+	# The game draws evenly from the items a side holds fewer of than the pool allows (its own
+	# count per side). An item that looks full in that count can't come out for that side, and
+	# each of its other items comes more often, all in the same proportion.
+	# CHOOSE ITEM: everything but the chosen item looks full to your draw.
+	# SHELL ORDER / DEALER KNOWS ALL: magnifier and phone look full to your / the dealer's draw.
+	var chosen: String = _cm["ch_item"]
+	var amounts = im.amounts
+	var fake_p := {}   # item name -> the count your draw sees
+	var fake_d := {}   # item name -> the count the dealer's draw sees
+	var out_p: Array = []
+	var out_d: Array = []
+	if allowed and amounts != null:
+		if chosen != "random" and _item_choosable(rm, amounts, chosen):
+			var held := _held_items(im)
+			for res in amounts.array_amounts:
+				if res.itemName == chosen:
+					var n: int = held.get(chosen, 0)
+					fake_p[chosen] = n + 1 if n == res.amount_active else n
+				elif res.amount_active > 0:
+					fake_p[res.itemName] = res.amount_active
+		else:
+			out_p = _side_out(amounts, _cheat)
+			for item in out_p:
+				fake_p[item] = _amount_of(amounts, item).amount_active
+		out_d = _side_out(amounts, _duel)
+		for item in out_d:
+			fake_d[item] = _amount_of(amounts, item).amount_active
+	var out := ""
+	if not (out_p.is_empty() and out_d.is_empty()):
+		out = "yours without [%s], the dealer's without [%s]" % [", ".join(PackedStringArray(out_p)),
+			", ".join(PackedStringArray(out_d))]
+	if out != _out_logged:
+		_out_logged = out
+		_log("draws: " + (out if out != "" else "all items again"))
+	_set_fakes(im, amounts, fake_p, fake_d)
+
+
+# The items of KNOW_ITEMS one side's draw leaves out while it knows every shell (on): those the
+# pool has, unless the item pool sets them to ON. If the rest could ever run dry (POOL_MIN, the
+# handsaw not counted), that side keeps them.
+func _side_out(amounts, on: bool) -> Array:
+	var out: Array = []
+	if not on:
+		return out
+	var left := 0
+	for res in amounts.array_amounts:
+		if res.amount_active <= 0:
+			continue
+		if res.itemName in KNOW_ITEMS and _pool_mode(res.itemName) == "original":
+			out.append(res.itemName)
+		elif res.itemName != "handsaw":
+			left += res.amount_active
+	return out if left >= POOL_MIN else []
+
+
+# Sets the faked counts (item name -> count) for your draw and the dealer's. Counts the mod no
+# longer fakes get their real number back.
+func _set_fakes(im, amounts, fake_p: Dictionary, fake_d: Dictionary) -> void:
+	if _fake_amounts != null and _fake_amounts != amounts:
+		_restore_item_counts(im)
+	_restore_item_counts(im, fake_p, fake_d)
+	if fake_p.is_empty() and fake_d.is_empty():
+		return
+	_fake_amounts = amounts
+	for res in amounts.array_amounts:
+		if fake_p.has(res.itemName):
+			_fake_player[res.itemName] = true
+			if res.amount_player != fake_p[res.itemName]:
+				res.amount_player = fake_p[res.itemName]
+		if fake_d.has(res.itemName):
+			_fake_dealer[res.itemName] = true
+			if res.amount_dealer != fake_d[res.itemName]:
+				res.amount_dealer = fake_d[res.itemName]
+
+
+func _item_choosable(rm, amounts, chosen: String) -> bool:
+	var res = _amount_of(amounts, chosen)
+	if res == null or res.amount_active <= 0:
+		return false   # not in the pool of this game mode (MODS > ITEM POOL can add it)
+	# In the first load of a round with 2 lives the game leaves the handsaw out of the draw.
+	if chosen == "handsaw" and rm.currentRound == 0 and not rm.roundArray.is_empty() \
+			and rm.roundArray[0].startingHealth == 2:
+		return false
+	return true
+
+
+func _amount_of(amounts, item: String):
+	for res in amounts.array_amounts:
+		if res.itemName == item:
+			return res
+	return null
+
+
+# Your items (or the dealer's), counted on the table (yours including one in your hand):
+# item name -> count.
+func _held_items(im, dealer := false) -> Dictionary:
+	var held := {}
+	if im == null or not is_instance_valid(im):
+		return held
+	var parent = im.itemSpawnParent
+	if parent == null or not is_instance_valid(parent):
+		return held
+	for c in parent.get_children():
+		if c.is_queued_for_deletion() or c.get_child_count() < 2:
+			continue
+		var ind = c.get_child(0)
+		var branch = c.get_child(1)
+		if not ("isDealerItem" in ind) or not ("itemName" in branch) or ind.isDealerItem != dealer:
+			continue
+		held[branch.itemName] = held.get(branch.itemName, 0) + 1
+	return held
+
+
+# The real counts back for the faked ones: the items each side has on the table (none without
+# an item manager, e.g. after a scene change). Items in keep_p / keep_d stay faked.
+func _restore_item_counts(im, keep_p := {}, keep_d := {}) -> void:
+	if _fake_amounts == null:
+		return
+	var back_p: Array = _fake_player.keys().filter(func(item): return not keep_p.has(item))
+	var back_d: Array = _fake_dealer.keys().filter(func(item): return not keep_d.has(item))
+	if back_p.is_empty() and back_d.is_empty():
+		return   # every frame while faking: nothing to give back
+	var held_p := _held_items(im)
+	var held_d := _held_items(im, true)
+	for res in _fake_amounts.array_amounts:
+		if res.itemName in back_p:
+			res.amount_player = held_p.get(res.itemName, 0)
+		if res.itemName in back_d:
+			res.amount_dealer = held_d.get(res.itemName, 0)
+	for item in back_p:
+		_fake_player.erase(item)
+	for item in back_d:
+		_fake_dealer.erase(item)
+	if _fake_player.is_empty() and _fake_dealer.is_empty():
+		_fake_amounts = null
+
+
+# --- Rounds (LIVES, SHELLS PER LOAD, ITEMS PER LOAD)
+
+const ROUND_KEYS := ["startingHealth", "amountLive", "amountBlank", "numberOfItemsToGrab", "usingItems"]
+
+
+func _apply_round_mods(rm, allowed: bool) -> void:
+	var on := allowed and (_cm_on("md_health") or _cm_on("md_shells") or _cm_on("md_items"))
+	if not on:
+		if not _round_orig.is_empty():
+			_restore_round_mods()
+		return
+	for b in rm.batchArray:
+		if b == null or not is_instance_valid(b) or not ("roundArray" in b):
+			continue
+		for r in b.roundArray:
+			if r != null:
+				_apply_round(r)
+
+
+func _apply_round(r) -> void:
+	var cur := {}
+	for k in ROUND_KEYS:
+		cur[k] = r.get(k)
+	# Values the mod did not set are the game's: at the start, or new ones it rolled (Double or
+	# Nothing). Checked one by one, so the game's new value never mixes with one of the mod's.
+	if not _round_orig.has(r):
+		_round_orig[r] = cur.duplicate()
+	else:
+		var was: Dictionary = _round_set.get(r, {})
+		for k in ROUND_KEYS:
+			if cur[k] != was.get(k):
+				_round_orig[r][k] = cur[k]
+	var o: Dictionary = _round_orig[r]
+	var want := o.duplicate()
+	# Only the first round of a batch has lives (the game sets them at its start).
+	if _cm_on("md_health") and int(o["startingHealth"]) > 0:
+		want["startingHealth"] = int(_cm["md_health"])
+	if _cm_on("md_shells"):
+		var n := int(_cm["md_shells"])
+		var total: int = int(o["amountLive"]) + int(o["amountBlank"])
+		var live: int = n / 2 if total <= 0 else roundi(float(n) * int(o["amountLive"]) / total)
+		live = clampi(live, 1, n - 1)
+		want["amountLive"] = live
+		want["amountBlank"] = n - live
+	if _cm_on("md_items"):
+		var n := int(_cm["md_items"])
+		want["numberOfItemsToGrab"] = n
+		want["usingItems"] = n > 0
+	if want != cur:
+		for k in ROUND_KEYS:
+			r.set(k, want[k])
+	_round_set[r] = want
+
+
+func _restore_round_mods() -> void:
+	for r in _round_orig:
+		if r == null or not is_instance_valid(r):
+			continue
+		var was: Dictionary = _round_set.get(r, {})
+		for k in ROUND_KEYS:
+			if r.get(k) == was.get(k):   # else the game has changed it since: its value stays
+				r.set(k, _round_orig[r][k])
+	if not _round_orig.is_empty():
+		_log("rules mods: the game's rounds restored")
+	_round_orig.clear()
+	_round_set.clear()
+
+
+# --- Item pool
+
+# The item pool setting of an item: original, on or off.
+func _pool_mode(item: String) -> String:
+	return _cm.get(POOL_IDS.get(item, ""), "original")
+
+
+# A pool row of magnifier or phone while SHELL ORDER or DEALER KNOWS ALL takes them from a side's draws.
+func _knowledge_row(id: String) -> bool:
+	return _pool_item(id) in KNOW_ITEMS and (_cheat or _duel)
+
+
+func _pool_custom() -> bool:
+	for item in POOL_IDS:
+		if _pool_mode(item) != "original":
+			return true
+	return false
+
+
+func _apply_pool_mods(rm, allowed: bool) -> void:
+	var im = rm.itemManager
+	if not (allowed and _pool_custom()) or im == null or not is_instance_valid(im) or im.amounts == null:
+		if not _pool_orig.is_empty():
+			_restore_pool_mods()
+		_pool_small = false
+		return
+	var want := {}
+	var sum := 0
+	for res in im.amounts.array_amounts:
+		var cur: int = res.amount_active
+		if not _pool_orig.has(res) or _pool_set.get(res, -1) != cur:
+			_pool_orig[res] = cur   # set by the game (at the start of every round of the main game)
+		var game: int = _pool_orig[res]
+		var w := game
+		match _pool_mode(res.itemName):
+			"on":
+				# Items the main game leaves out get the number Double or Nothing uses.
+				w = game if game > 0 else maxi(int(res.amount_don), 1)
+			"off":
+				w = 0
+		want[res] = w
+		if res.itemName != "handsaw":
+			sum += w
+	# Before the game has filled its pool (all 0), nothing is changed.
+	var small := sum < POOL_MIN
+	if small != _pool_small:
+		_pool_small = small
+		_log("item pool: too few items left (%d, at least %d) - the game's pool is used" % [sum, POOL_MIN] if small
+			else "item pool: " + _cm_summary())
+	for res in want:
+		var w: int = _pool_orig[res] if small else want[res]
+		if res.amount_active != w:
+			res.amount_active = w
+		_pool_set[res] = w
+
+
+func _restore_pool_mods() -> void:
+	for res in _pool_orig:
+		if res != null and is_instance_valid(res) and res.amount_active == _pool_set.get(res, -1):
+			res.amount_active = _pool_orig[res]
+	if not _pool_orig.is_empty():
+		_log("item pool: the game's pool restored")
+	_pool_orig.clear()
+	_pool_set.clear()
+
+
+# --- One-click cheats
+
+# Your turn: the game lets you pick up the shotgun (and nothing else is going on).
+func _players_turn() -> bool:
+	if not _rm_ok():
+		return false
+	var perm = _round_manager.perm
+	if perm == null or not is_instance_valid(perm):
+		return false
+	for b in perm.interactionBranchArray:
+		if b != null and is_instance_valid(b) and b.interactionAlias == "shotgun":
+			return b.interactionAllowed
+	return false
+
+
+# "" if the cheat can be used now, else the string key of the reason.
+func _action_check(id: String) -> String:
+	if not _rm_ok() or _spawner == null or not is_instance_valid(_spawner):
+		return "v_in_game"
+	if not _players_turn():
+		return "v_your_turn"
+	var rm = _round_manager
+	if rm.roundArray.is_empty():
+		return "v_not_now"
+	match id:
+		"ch_refill":
+			if rm.wireIsCut_player or rm.health_player >= rm.roundArray[0].startingHealth:
+				return "v_not_now"
+		"ch_dealer1":
+			if rm.health_opponent <= 1:
+				return "v_not_now"
+		"ch_flip":
+			if _spawner.sequenceArray.is_empty():
+				return "v_not_now"
+	return ""
+
+
+func _use_action(id: String) -> void:
+	var why := _action_check(id)
+	if why != "":
+		_flash(id, _t(why), COL_MARK)
+		return
+	# In the middle of a clean run: only after a second click.
+	if _in_game and not _run_tainted and _confirm_id != id:
+		_confirm_id = id
+		_confirm_until = Time.get_ticks_msec() + CONFIRM_MS
+		_refresh_menu()
+		return
+	_confirm_id = ""
+	if not _run_tainted:
+		_taint("was_cheat")
+	_update_taint()
+	if not _cheats_allowed():
+		_flash(id, _t("v_no_protect"), COL_BAD)
+		return
+	var rm = _round_manager
+	match id:
+		"ch_refill":
+			rm.health_player = rm.roundArray[0].startingHealth
+			rm.healthCounter.UpdateDisplay()
+			_log("cheat: lives refilled to %d" % rm.health_player)
+		"ch_dealer1":
+			rm.health_opponent = 1
+			rm.healthCounter.UpdateDisplay()
+			_log("cheat: dealer down to 1 life")
+		"ch_flip":
+			var seq: Array = _spawner.sequenceArray
+			seq[0] = "blank" if seq[0] == "live" else "live"
+			_log("cheat: chambered shell flipped")
+	_flash(id, _t("v_done"), COL_OK)
+	_last_state = ""
+
+
+func _flash(id: String, text: String, col: Color) -> void:
+	_flash_id = id
+	_flash_text = text
+	_flash_col = col
+	_flash_until = Time.get_ticks_msec() + 2500
+	_refresh_menu()
+
+
 # ---------------------------------------------------------------- Display in the top left
 
 func _show_hint() -> void:
@@ -825,9 +1546,15 @@ func _render(seq: Array, allowed: bool) -> void:
 		elif flip_unknown:
 			lines.append(_t("hud_flipped"))
 
+	# DEALER KNOWS ALL: alone a hardcore game, with the shell order a duel on equal terms.
 	if _duel and allowed:
-		_hud_head.add_child(_make_label(_t("hud_duel"), COL_DUEL))
-	if (_cheat or _duel) and not allowed:
+		_hud_head.add_child(_make_label(_t("hud_duel") if show_order else _t("hud_hardcore"), COL_DUEL))
+	# Other cheats and mods: one tag each (the shell order and DEALER KNOWS ALL show themselves).
+	if allowed and _cm_count(false) > (1 if _cheat else 0):
+		_hud_head.add_child(_make_label(_t("hud_cheat"), COL_DUEL))
+	if allowed and _cm_count(true) > (1 if _duel else 0):
+		_hud_head.add_child(_make_label(_t("hud_mod"), COL_DUEL))
+	if _cm_count(false) + _cm_count(true) > 0 and not allowed:
 		lines.append(_t("hud_no_protect"))
 	if hint:
 		lines.append(_t("hud_hint"))
@@ -958,15 +1685,24 @@ func _update_menu(delta: float, now: int) -> void:
 	if _intro_box.visible:
 		_intro_t += delta
 		_update_intro()
-	elif _confirm_id != "" and now > _confirm_until:
+		return
+	if _confirm_id != "" and now > _confirm_until:
 		_confirm_id = ""
 		_refresh_menu()
+	if _flash_id != "" and now > _flash_until:
+		_flash_id = ""
+		_refresh_menu()
+
+
+func _hide_pages() -> void:
+	for page in _pages:
+		_pages[page]["panel"].visible = false
 
 
 func _show_intro() -> void:
 	_intro_box.visible = true
 	_menu_panel.visible = false
-	_gfx_panel.visible = false
+	_hide_pages()
 	_menu_root.color = Color(0, 0, 0, BACKDROP_MENU)
 	_intro_t = 0.0
 	_update_intro()
@@ -998,47 +1734,61 @@ func _on_backdrop_input(event: InputEvent) -> void:
 
 func _show_menu_page() -> void:
 	_intro_box.visible = false
-	_gfx_panel.visible = false
+	_hide_pages()
 	_menu_panel.visible = true
 	_menu_root.color = Color(0, 0, 0, BACKDROP_MENU)
+	_confirm_id = ""
 	_reset_hover()
 	_refresh_menu()
+
+
+# A page with tabs: "graphics", "cheats" or "mods".
+func _show_page(page: String) -> void:
+	_intro_box.visible = false
+	_menu_panel.visible = false
+	_hide_pages()
+	_pages[page]["panel"].visible = true
+	# Lighter behind the graphics page, so its changes can be seen.
+	_menu_root.color = Color(0, 0, 0, BACKDROP_GFX if page == "graphics" else BACKDROP_MENU)
+	_confirm_id = ""
+	_fit_pages(page)
+	_show_tab(page)
+	_refresh_menu()
+	if page == "graphics":
+		_update_perf()
 
 
 func _show_gfx_page() -> void:
-	_intro_box.visible = false
-	_menu_panel.visible = false
-	_gfx_panel.visible = true
-	_menu_root.color = Color(0, 0, 0, BACKDROP_GFX)
-	_fit_gfx_pages()
-	_show_gfx_tab()
-	_refresh_menu()
-	_update_perf()
+	_show_page("graphics")
 
 
-func _show_gfx_tab() -> void:
-	for i in GFX_TABS.size():
-		_gfx_pages[i].visible = i == _gfx_tab
-		var title: Label = _options[GFX_TABS[i][0]]["title"]
-		title.add_theme_color_override("font_color", COL_MARK if i == _gfx_tab else COL_DIM)
+func _show_tab(page: String) -> void:
+	var p: Dictionary = _pages[page]
+	var tabs: Array = p["tabs"]
+	for i in tabs.size():
+		p["pages"][i].visible = i == p["tab"]
+		var title: Label = _options[tabs[i][0]]["title"]
+		title.add_theme_color_override("font_color", COL_MARK if i == p["tab"] else COL_DIM)
 	_reset_hover()
 
 
-# All tabs get the size of the biggest one, so the page does not jump when switching. Run on
-# every opening: the size depends on the language.
-func _fit_gfx_pages() -> void:
+# All tabs of a page get the size of the biggest one, so the page does not jump when switching.
+# Run on every opening: the size depends on the language.
+func _fit_pages(page: String) -> void:
 	var s := Vector2.ZERO
-	for p in _gfx_pages:
+	for p in _pages[page]["pages"]:
 		p.custom_minimum_size = Vector2.ZERO
 		var m: Vector2 = p.get_combined_minimum_size()
 		s = Vector2(maxf(s.x, m.x), maxf(s.y, m.y))
-	for p in _gfx_pages:
+	for p in _pages[page]["pages"]:
 		p.custom_minimum_size = s
 
 
 func _row_style(id: String, hovered: bool) -> StyleBoxFlat:
-	if id == GFX_TABS[_gfx_tab][0]:
-		return _style_tab_on
+	if _tab_of.has(id):
+		var p: Dictionary = _pages[_tab_of[id]]
+		if p["tabs"][p["tab"]][0] == id:
+			return _style_tab_on
 	return _style_row_hover if hovered else _style_row
 
 
@@ -1052,8 +1802,11 @@ func _reset_hover() -> void:
 func _on_option_input(event: InputEvent, id: String) -> void:
 	if not (event is InputEventMouseButton and event.pressed):
 		return
+	var dir := 1 if event.button_index == MOUSE_BUTTON_LEFT else -1
 	if GFX_CHOICES.has(id) and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
-		_step_gfx(id, 1 if event.button_index == MOUSE_BUTTON_LEFT else -1)
+		_step_gfx(id, dir)
+	elif CM_CHOICES.has(id) and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+		_step_cm(id, dir)
 	elif event.button_index == MOUSE_BUTTON_LEFT:
 		_toggle_option(id)
 
@@ -1066,50 +1819,42 @@ func _on_option_hover(id: String, hovered: bool) -> void:
 func _option_value(id: String) -> bool:
 	match id:
 		"memory_aid": return _memory_aid
-		"cheat": return _cheat
-		"duel": return _duel
 		"size": return _size == 2
 		"debug_log": return _debug_log
 	return false
 
 
 func _toggle_option(id: String) -> void:
-	if id.begins_with("tab_"):
-		for i in GFX_TABS.size():
-			if GFX_TABS[i][0] == id:
-				_gfx_tab = i
-		_show_gfx_tab()
+	if _tab_of.has(id):
+		var p: Dictionary = _pages[_tab_of[id]]
+		for i in p["tabs"].size():
+			if p["tabs"][i][0] == id:
+				p["tab"] = i
+		_confirm_id = ""
+		_show_tab(_tab_of[id])
+		_refresh_menu()
+		return
+	if id.begins_with("back_"):
+		_show_menu_page()
+		return
+	if id in CM_ACTIONS:
+		_use_action(id)
 		return
 	match id:
 		"close":
 			_close_menu()
 			return
-		"graphics":
-			_show_gfx_page()
-			return
-		"back":
-			_show_menu_page()
+		"graphics", "cheats", "mods":
+			_show_page(id)
 			return
 		"gfx_reset":
 			_reset_graphics()
 			return
+		"ch_reset", "md_reset":
+			_reset_cm(id == "md_reset")
+			return
 		"memory_aid":
 			_memory_aid = not _memory_aid
-		"cheat", "duel":
-			var turning_on := not _option_value(id)
-			# In the middle of a clean run: only switch on after a second click.
-			if turning_on and _in_game and not _run_tainted and _confirm_id != id:
-				_confirm_id = id
-				_confirm_until = Time.get_ticks_msec() + CONFIRM_MS
-				_refresh_menu()
-				return
-			if id == "cheat":
-				_cheat = not _cheat
-			else:
-				_duel = not _duel
-				if not _duel:
-					_forget_dealer_knowledge()
-			_update_taint()
 		"size":
 			_size = 2 if _size == 1 else 1
 			_hud.scale = Vector2(_size, _size)
@@ -1130,13 +1875,11 @@ func _refresh_menu() -> void:
 	if _options.is_empty():
 		return
 	_set_option("memory_aid", _memory_aid, _t("eff_open"), COL_OK)
-	for id in ["cheat", "duel"]:
-		if _confirm_id == id:
-			_set_option(id, false, _t("eff_confirm"), COL_MARK)
-		else:
-			_set_option(id, _option_value(id), _t("eff_block"), COL_BAD)
 	_set_option("size", _size == 2, "", COL_DIM)
 	_set_option("debug_log", _debug_log, _log_size_text(), COL_DIM)
+	for link in ["cheats", "mods"]:
+		var n := _cm_count(link == "mods")
+		_set_option(link, false, (_t("n_on") % n if n > 0 else _t("v_off")) + "  >", COL_BAD if n > 0 else COL_DIM)
 	var custom := not _gfx_is_default()
 	_set_option("graphics", false, (_t("v_custom") if custom else _t("v_original")) + "  >", COL_MARK if custom else COL_DIM)
 	var st := _board_status()
@@ -1150,14 +1893,47 @@ func _refresh_menu() -> void:
 		val.add_theme_color_override("font_color", COL_MARK if changed else COL_TEXT)
 		var title: Label = o["title"]
 		title.add_theme_color_override("font_color", Color.WHITE if changed else COL_TEXT)
+	# Cheats and mods: a changed value in red (it blocks leaderboard and achievements).
+	for id in CM_CHOICES:
+		var o: Dictionary = _options[id]
+		var changed := _cm_on(id)
+		var val: Label = o["value"]
+		if _confirm_id == id:
+			val.text = _t("eff_confirm")
+			val.add_theme_color_override("font_color", COL_MARK)
+		else:
+			val.text = _cm_label(id, _cm[id])
+			# Yellow: set by SHELL ORDER / DEALER KNOWS ALL, not by this row.
+			var auto := not changed and _knowledge_row(id)
+			val.add_theme_color_override("font_color", COL_BAD if changed else (COL_MARK if auto else COL_TEXT))
+		var title: Label = o["title"]
+		title.add_theme_color_override("font_color", Color.WHITE if changed else COL_TEXT)
+	for id in CM_ACTIONS:
+		var val: Label = _options[id]["value"]
+		if _confirm_id == id:
+			val.text = _t("eff_confirm")
+			val.add_theme_color_override("font_color", COL_MARK)
+		elif _flash_id == id:
+			val.text = _flash_text
+			val.add_theme_color_override("font_color", _flash_col)
+		else:
+			val.text = "[ " + _t("v_use") + " ]"
+			val.add_theme_color_override("font_color", COL_MARK)
 	# A star on every tab with changed settings.
-	for t in GFX_TABS:
-		var star: Label = _options[t[0]]["star"]
-		star.visible = false
-		for id in t[1]:
-			if _gfx[id] != _gfx_default(id):
-				star.visible = true
+	for page in _pages:
+		for t in _pages[page]["tabs"]:
+			var star: Label = _options[t[0]]["star"]
+			star.visible = false
+			for id in t[1]:
+				if (GFX_CHOICES.has(id) and _gfx[id] != _gfx_default(id)) or (CM_CHOICES.has(id) and _cm_on(id)):
+					star.visible = true
 	_gfx_status.text = _perf_text()
+	for page in ["cheats", "mods"]:
+		var status: Label = _pages[page]["status"]
+		status.text = st[0]
+		if page == "mods" and _pool_small and _in_game:
+			status.text += "\n" + _t("pool_small")
+		status.add_theme_color_override("font_color", st[1])
 
 
 func _set_option(id: String, on: bool, effect: String, col: Color) -> void:
@@ -1175,13 +1951,78 @@ func _set_option(id: String, on: bool, effect: String, col: Color) -> void:
 func _board_status() -> Array:
 	if _in_game:
 		if _run_tainted:
-			if _is_endless() and not _board_blocked:
+			if not _cheats_allowed():
 				return [_t("this_void"), COL_MARK]
 			return [_t("this_no") % _t(_taint_reason), COL_BAD]
 		return [_t("this_ok"), COL_OK]
-	if _cheat or _duel:
-		return [_t("next_no") % _t("on_cheat" if _cheat else "on_duel"), COL_BAD]
+	if _cm_count(false) > 0:
+		return [_t("next_no") % _t("on_cheat"), COL_BAD]
+	if _cm_count(true) > 0:
+		return [_t("next_no") % _t("on_mod"), COL_BAD]
 	return [_t("next_ok"), COL_OK]
+
+
+func _cm_label(id: String, v: String) -> String:
+	if id == "ch_item":
+		if v == "random":
+			return _t("v_random")
+		var name := _item_name(v)
+		# An item the pool settings leave out can't be drawn (unless they are not used: pool too
+		# small); in a game also one the pool of this game mode leaves out.
+		var out := _pool_mode(v) == "off" and not (_pool_small and _in_game)
+		if not out and _rm_ok() and _round_manager.itemManager != null and is_instance_valid(_round_manager.itemManager):
+			var res = _amount_of(_round_manager.itemManager.amounts, v)
+			out = res != null and res.amount_active <= 0
+		if out:
+			name += " (" + _t("v_not_in_pool") + ")"
+		return name
+	# ORIGINAL of magnifier and phone while a side knows every shell: who still draws them.
+	if v == "original" and _knowledge_row(id):
+		if _cheat and _duel:
+			return _t("v_off")
+		return _t("v_dealer_only") if _cheat else _t("v_you_only")
+	match v:
+		"original": return _t("v_original")
+		"on": return _t("v_on")
+		"off": return _t("v_off")
+	return v
+
+
+# Cheats and mods: left click = next value, right click = previous one.
+func _step_cm(id: String, dir: int) -> void:
+	var list: Array = CM_CHOICES[id]
+	var next: String = list[(list.find(_cm[id]) + dir + list.size()) % list.size()]
+	# In the middle of a clean run: the first cheat or mod only after a second click.
+	if next != _cm_default(id) and not _cm_on(id) and _in_game and not _run_tainted and _confirm_id != id:
+		_confirm_id = id
+		_confirm_until = Time.get_ticks_msec() + CONFIRM_MS
+		_refresh_menu()
+		return
+	_confirm_id = ""
+	_cm[id] = next
+	_sync_cm()
+	if id == "duel" and not _duel:
+		_forget_dealer_knowledge()
+	_save_settings()
+	_update_taint()
+	_last_state = ""
+	_refresh_menu()
+	_log("%s: %s" % [id, next])
+
+
+func _reset_cm(mods: bool) -> void:
+	var was_duel := _duel
+	for id in CM_CHOICES:
+		if (id in MOD_IDS) == mods:
+			_cm[id] = _cm_default(id)
+	_sync_cm()
+	if was_duel and not _duel:
+		_forget_dealer_knowledge()
+	_confirm_id = ""
+	_save_settings()
+	_last_state = ""
+	_refresh_menu()
+	_log(("mods" if mods else "cheats") + ": all back to the game's own")
 
 
 # ---------------------------------------------------------------- Graphics
@@ -1931,10 +2772,10 @@ func _build_menu() -> void:
 	vb.add_child(_separator())
 
 	_add_option(vb, "memory_aid")
-	_add_option(vb, "cheat")
-	_add_option(vb, "duel")
 	_add_option(vb, "size")
 	_add_option(vb, "debug_log")
+	_add_option(vb, "cheats", false)
+	_add_option(vb, "mods", false)
 	_add_option(vb, "graphics", false)
 
 	vb.add_child(_separator())
@@ -1949,46 +2790,62 @@ func _build_menu() -> void:
 	foot.add_child(_spacer())
 	_add_button(foot, "close")
 
-	# Graphics page
-	_gfx_panel = PanelContainer.new()
-	_gfx_panel.custom_minimum_size = Vector2(470, 0)
-	_gfx_panel.add_theme_stylebox_override("panel", sb)
-	_gfx_panel.visible = false
-	center.add_child(_gfx_panel)
-	var gv := _vbox(3)   # a little tighter than the main page: up to eight rows per tab in 540
-	_gfx_panel.add_child(gv)
-	var ghead := _hbox(6)
-	gv.add_child(ghead)
-	ghead.add_child(_tl("graphics", COL_BRASS, FONT_SIZE * 2))
-	ghead.add_child(_spacer())
-	var gver := _make_label("V" + VERSION, COL_DIM)
-	gver.size_flags_vertical = Control.SIZE_SHRINK_END
-	ghead.add_child(gver)
-	gv.add_child(_tl("gfx_hint", COL_DIM))
-	# Tabs: QUALITY / DETAILS / SCREEN. A "*" marks a tab with changed settings.
-	var tabs := _hbox(4)
-	gv.add_child(tabs)
-	for t in GFX_TABS:
-		_add_tab(tabs, t[0])
-	gv.add_child(_separator())
-	_gfx_pages.clear()
-	for t in GFX_TABS:
-		var page := _vbox(3)
-		gv.add_child(page)
+	# Pages with tabs. A "*" on a tab marks changed settings in it.
+	_pages.clear()
+	_tab_of.clear()
+	_build_page(center, sb, "cheats", CHEAT_TABS, "ch_reset")
+	_build_page(center, sb, "mods", MOD_TABS, "md_reset")
+	_build_page(center, sb, "graphics", GFX_TABS, "gfx_reset")
+	_gfx_panel = _pages["graphics"]["panel"]
+	_gfx_status = _pages["graphics"]["status"]
+
+
+func _build_page(center: Control, sb: StyleBox, page: String, tabs: Array, reset_id: String) -> void:
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(470, 0)
+	panel.add_theme_stylebox_override("panel", sb)
+	panel.visible = false
+	center.add_child(panel)
+	var v := _vbox(3)   # a little tighter than the main page: up to eight rows per tab in 540
+	panel.add_child(v)
+	var head := _hbox(6)
+	v.add_child(head)
+	head.add_child(_tl(page, COL_BRASS, FONT_SIZE * 2))
+	head.add_child(_spacer())
+	var ver := _make_label("V" + VERSION, COL_DIM)
+	ver.size_flags_vertical = Control.SIZE_SHRINK_END
+	head.add_child(ver)
+	v.add_child(_tl("gfx_hint", COL_DIM))
+	var tab_row := _hbox(4)
+	v.add_child(tab_row)
+	for t in tabs:
+		_add_tab(tab_row, t[0])
+		_tab_of[t[0]] = page
+	v.add_child(_separator())
+	var pages: Array = []
+	for t in tabs:
+		var p := _vbox(3)
+		v.add_child(p)
 		for id in t[1]:
-			_add_choice(page, id)
-		_gfx_pages.append(page)
-	gv.add_child(_separator())
-	_gfx_status = _make_label("", COL_DIM)
-	gv.add_child(_gfx_status)
-	var gfoot := _hbox(6)
-	gv.add_child(gfoot)
-	var gf1 := _tl("f1_close", COL_DIM)
-	gf1.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	gfoot.add_child(gf1)
-	gfoot.add_child(_spacer())
-	_add_button(gfoot, "gfx_reset")
-	_add_button(gfoot, "back")
+			if id == "pool_desc":
+				p.add_child(_tl(id, COL_DIM))
+			else:
+				_add_choice(p, id)
+		pages.append(p)
+	v.add_child(_separator())
+	var status := _make_label("", COL_DIM)
+	v.add_child(status)
+	if page != "graphics":
+		v.add_child(_tl("cm_note", COL_DIM))
+	var foot := _hbox(6)
+	v.add_child(foot)
+	var f1 := _tl("f1_close", COL_DIM)
+	f1.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	foot.add_child(f1)
+	foot.add_child(_spacer())
+	_add_button(foot, reset_id, "gfx_reset")
+	_add_button(foot, "back_" + page, "back")
+	_pages[page] = {"panel": panel, "tabs": tabs, "pages": pages, "tab": 0, "status": status}
 
 
 # Small panel with FPS and the 3D resolution, e.g. "60 FPS - 1920X1080" (top right unless moved
@@ -2008,10 +2865,10 @@ func _build_fps() -> void:
 	add_child(_fps_box)   # added last: stays visible above the menu
 
 
-# Clickable text like "[ CLOSE ]" (string key = id).
-func _add_button(parent: Control, id: String) -> void:
+# Clickable text like "[ CLOSE ]" (string key = id, unless another key is given).
+func _add_button(parent: Control, id: String, key := "") -> void:
 	var b := _clickable_row(id)
-	b.add_child(_tl(id, COL_MARK))
+	b.add_child(_tl(key if key != "" else id, COL_MARK))
 	parent.add_child(b)
 	_options[id] = {"row": b}
 
@@ -2067,8 +2924,9 @@ func _add_tab(parent: Control, id: String) -> void:
 	_options[id] = {"row": row, "title": t, "star": star}
 
 
-# One graphics row: title, current value on the right, description below. Left click = next
-# value, right click = previous value.
+# One row of a page: title, current value on the right, description below. Left click = next
+# value, right click = previous value (a one-click cheat: use it). The rows of the item pool
+# carry the item's name in the game's own words and no description.
 func _add_choice(parent: Control, id: String) -> void:
 	var row := _clickable_row(id)
 	parent.add_child(row)
@@ -2076,12 +2934,19 @@ func _add_choice(parent: Control, id: String) -> void:
 	row.add_child(vb)
 	var top := _hbox(6)
 	vb.add_child(top)
-	var t := _tl(id, COL_TEXT)
+	var item := _pool_item(id)
+	var t: Label
+	if item != "":
+		t = _make_label(_item_name(item), COL_TEXT)
+		_i18n_game.append([t, item])
+	else:
+		t = _tl(id, COL_TEXT)
 	top.add_child(t)
 	top.add_child(_spacer())
 	var val := _make_label("", COL_TEXT)
 	top.add_child(val)
-	vb.add_child(_tl(id + "_desc", COL_DIM))
+	if item == "":
+		vb.add_child(_tl(id + "_desc", COL_DIM))
 	_options[id] = {"row": row, "title": t, "value": val}
 
 
@@ -2131,6 +2996,8 @@ func _make_rect(min_size: Vector2, col: Color) -> ColorRect:
 func _make_label(text: String, col: Color, size := FONT_SIZE) -> Label:
 	var l := Label.new()
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# The mod translates its texts itself: the game's translations must not swap any of them.
+	l.auto_translate = false
 	l.text = text
 	l.add_theme_font_override("font", _font)
 	l.add_theme_font_size_override("font_size", size)
@@ -2164,8 +3031,9 @@ func _load_font() -> Font:
 # so nothing is lost when the game crashes or freezes. It holds what the mod does, what everyone
 # at the table sees (a new load with its numbers, each shell fired or ejected), the menu and the
 # window, FPS and graphics memory every 10 seconds, stutters, and the error lines of the game's own
-# log from the game session before (test and tool runs skipped). The hidden shell order only appears while cheat or duel mode is on
-# (such a run no longer counts for the leaderboard anyway). Steam IDs and the Windows user name
+# log from the game session before (test and tool runs skipped). The hidden shell order only
+# appears while the shell order or dealer knows all is on (such a run no longer counts for the
+# leaderboard anyway). Steam IDs and the Windows user name
 # are masked. A start line and an end line frame every session: a start without an end means
 # the game crashed or froze.
 
@@ -2302,8 +3170,8 @@ func _log_system_info(at_launch: bool) -> void:
 	_dbg("info", "screen %dx%d at %d Hz, window %dx%d, %s" % [DisplayServer.screen_get_size(screen).x,
 		DisplayServer.screen_get_size(screen).y, roundi(DisplayServer.screen_get_refresh_rate(screen)),
 		w.size.x, w.size.y, _window_mode_name(w.mode)])
-	_dbg("info", "options: memory aid %s, cheat mode %s, duel mode %s, large display %s" % [_on_off(_memory_aid),
-		_on_off(_cheat), _on_off(_duel), _on_off(_size == 2)])
+	_dbg("info", "options: memory aid %s, large display %s" % [_on_off(_memory_aid), _on_off(_size == 2)])
+	_dbg("info", "cheats and mods: " + _cm_summary())
 	_dbg("info", "graphics: " + _gfx_summary())
 	_dbg("info", "log file: " + _log_path)
 
@@ -2445,12 +3313,20 @@ func _perf_log_text() -> String:
 
 func _load_settings() -> void:
 	_gfx_defaults()
+	_cm_defaults()
 	var cfg := ConfigFile.new()
 	if cfg.load(_settings_path) != OK:
 		return   # first start: only the memory aid is on, graphics like the original
 	_memory_aid = bool(cfg.get_value("mod", "memory_aid", true))
-	_cheat = bool(cfg.get_value("mod", "cheat_order", false))
-	_duel = bool(cfg.get_value("mod", "duel", false))
+	for id in CM_CHOICES:
+		var v := str(cfg.get_value("gameplay", id, _cm_default(id)))
+		_cm[id] = v if v in CM_CHOICES[id] else _cm_default(id)
+	# Up to v1.5.1, cheat mode (now the shell order) and duel mode were on the main page.
+	if not cfg.has_section_key("gameplay", "cheat") and bool(cfg.get_value("mod", "cheat_order", false)):
+		_cm["cheat"] = "on"
+	if not cfg.has_section_key("gameplay", "duel") and bool(cfg.get_value("mod", "duel", false)):
+		_cm["duel"] = "on"
+	_sync_cm()
 	_size = 2 if int(cfg.get_value("mod", "hud_size", 1)) == 2 else 1
 	_debug_log = bool(cfg.get_value("mod", "debug_log", false))
 	for id in GFX_CHOICES:
@@ -2479,10 +3355,10 @@ func _load_settings() -> void:
 func _save_settings() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("mod", "memory_aid", _memory_aid)
-	cfg.set_value("mod", "cheat_order", _cheat)
-	cfg.set_value("mod", "duel", _duel)
 	cfg.set_value("mod", "hud_size", _size)
 	cfg.set_value("mod", "debug_log", _debug_log)
+	for id in CM_CHOICES:
+		cfg.set_value("gameplay", id, _cm[id])
 	for id in GFX_CHOICES:
 		cfg.set_value("graphics", id.trim_prefix("gfx_"), _gfx[id])
 	if _beta_running:
@@ -2513,26 +3389,61 @@ const STRINGS := {
 		"credit": "MOD BY RHEINWOLF - GAME BY MIKE KLUBNIKA",
 		"memory_aid": "MEMORY AID",
 		"memory_aid_desc": "SHOWS HOW MANY LIVE AND BLANK SHELLS ARE LEFT.\nSHELLS SEEN WITH PHONE OR MAGNIFIER ARE COLORED.\nONLY WHAT YOU COULD KEEP TRACK OF YOURSELF.",
-		"cheat": "CHEAT MODE",
-		"cheat_desc": "ALSO SHOWS THE EXACT ORDER, ALL THE TIME.",
-		"duel": "DUEL MODE",
-		"duel_desc": "THE DEALER KNOWS EVERY SHELL TOO.\nCARDS ON THE TABLE ON BOTH SIDES.",
+		"cheat": "SHELL ORDER",
+		"cheat_desc": "SHOWS THE EXACT ORDER OF ALL SHELLS, ALL THE TIME.\nYOU NO LONGER DRAW {magnifier} OR {phone}:\nYOUR OTHER ITEMS COME MORE OFTEN. THE DEALER STILL GETS THEM.",
+		"duel": "DEALER KNOWS ALL",
+		"duel_desc": "THE DEALER KNOWS EVERY SHELL. ALONE = HARDCORE.\nWITH SHELL ORDER = A DUEL ON EQUAL TERMS.\nHE NO LONGER DRAWS {magnifier} OR {phone}.",
 		"size": "LARGE DISPLAY",
 		"size_desc": "DOUBLES THE SIZE OF THE SHELL DISPLAY.",
 		"debug_log": "DEBUG LOG",
 		"debug_log_desc": "WRITES WHAT THE MOD DOES, FPS AND ERRORS LIVE INTO\nBUCKSHOT_MODMENU.LOG IN THE MODS FOLDER. UP TO 128 MB.",
+		"cheats": "CHEATS",
+		"cheats_desc": "SHELL ORDER, LIVES, ITEMS, SHOTGUN.",
+		"mods": "MODS",
+		"mods_desc": "DEALER KNOWS ALL, LIVES, SHELLS AND ITEMS PER LOAD,\nITEM POOL.",
+		"n_on": "%d ON",
 		"eff_open": "LEADERBOARD STAYS OPEN",
-		"eff_block": "BLOCKS LEADERBOARD",
 		"eff_confirm": "CLICK AGAIN TO CONFIRM",
 		"this_ok": "THIS RUN: LEADERBOARD POSSIBLE",
 		"this_no": "THIS RUN: NO LEADERBOARD - %s",
 		"this_void": "THIS RUN: CHEATS INACTIVE (NO LEADERBOARD PROTECTION)",
 		"next_ok": "NEXT RUN: LEADERBOARD POSSIBLE",
 		"next_no": "NEXT RUN: NO LEADERBOARD - %s",
-		"was_cheat": "CHEAT MODE WAS ON",
-		"was_duel": "DUEL MODE WAS ON",
-		"on_cheat": "CHEAT MODE IS ON",
-		"on_duel": "DUEL MODE IS ON",
+		"was_cheat": "A CHEAT WAS ON",
+		"was_mod": "A MOD WAS ON",
+		"on_cheat": "A CHEAT IS ON",
+		"on_mod": "A MOD IS ON",
+		"cm_note": "CHEATS AND MODS COUNT FOR THE WHOLE RUN:\nNO LEADERBOARD, NO STEAM ACHIEVEMENTS.",
+		"tab_know": "KNOWLEDGE",
+		"tab_health": "LIVES",
+		"tab_items": "ITEMS",
+		"tab_gun": "SHOTGUN",
+		"tab_rules": "RULES",
+		"tab_pool": "ITEM POOL",
+		"ch_god": "INVULNERABLE",
+		"ch_god_desc": "SHOTS AND EXPIRED MEDICINE COST YOU NO LIVES.",
+		"ch_refill": "REFILL LIVES",
+		"ch_refill_desc": "YOUR LIVES BACK TO FULL. ON YOUR TURN.",
+		"ch_dealer1": "DEALER TO 1 LIFE",
+		"ch_dealer1_desc": "THE DEALER DROPS TO 1 LIFE. ON YOUR TURN.",
+		"ch_item": "CHOOSE ITEM",
+		"ch_item_desc": "EVERY ITEM YOU DRAW FROM THE BRIEFCASE IS THIS ONE.\nIT HAS TO BE IN THE ITEM POOL (SEE MODS).",
+		"ch_items_n": "YOUR ITEMS PER LOAD",
+		"ch_items_n_desc": "HOW MANY ITEMS YOU DRAW. THE DEALER KEEPS HIS NUMBER.",
+		"ch_flip": "FLIP CHAMBERED SHELL",
+		"ch_flip_desc": "LIVE BECOMES BLANK, BLANK BECOMES LIVE. ON YOUR TURN.",
+		"ch_double": "DOUBLE DAMAGE",
+		"ch_double_desc": "YOUR SHOTS AT THE DEALER TAKE TWICE THE LIVES.",
+		"ch_cuffed": "ENDLESS HANDCUFFS",
+		"ch_cuffed_desc": "A CUFFED DEALER STAYS CUFFED UNTIL THE NEXT LOAD.",
+		"md_health": "LIVES",
+		"md_health_desc": "LIVES OF BOTH SIDES AT THE START OF A ROUND.\nA CHANGE SHOWS FROM THE NEXT ROUND ON.",
+		"md_shells": "SHELLS PER LOAD",
+		"md_shells_desc": "LIVE AND BLANK KEEP ABOUT THE GAME'S MIX.",
+		"md_items": "ITEMS PER LOAD",
+		"md_items_desc": "FOR YOU AND THE DEALER, ALSO IN THE FIRST ROUND.\n0 = NO ITEMS.",
+		"pool_desc": "WHICH ITEMS CAN COME OUT OF THE BRIEFCASE.\nON = ALSO IN A GAME MODE THAT LEAVES THE ITEM OUT.",
+		"pool_small": "ITEM POOL TOO SMALL: THE GAME'S OWN POOL IS USED.",
 		"scores_note": "THE GAME ONLY UPLOADS SCORES IN DOUBLE OR NOTHING.",
 		"f1_close": "F1 = CLOSE",
 		"close": "[ CLOSE ]",
@@ -2542,6 +3453,9 @@ const STRINGS := {
 		"hud_gray": "GRAY = UNKNOWN",
 		"hud_flipped": "CHAMBER: INVERTED, UNKNOWN",
 		"hud_duel": "DUEL",
+		"hud_hardcore": "HARDCORE",
+		"hud_cheat": "CHEATS",
+		"hud_mod": "MODS",
 		"hud_no_protect": "CHEATS OFF: NO LEADERBOARD PROTECTION",
 		"hud_hint": "F1 = MOD MENU",
 		"board_yes": "LEADERBOARD: YES",
@@ -2558,7 +3472,7 @@ const STRINGS := {
 		"gfx_res": "3D RESOLUTION",
 		"gfx_res_desc": "ORIGINAL = 960X540, NATIVE = YOUR SCREEN. HIGHER = DEMANDING.",
 		"gfx_ss": "SUPERSAMPLING",
-		"gfx_ss_desc": "MULTIPLIES THE 3D RESOLUTION, UP TO THE RENDER LIMIT. DEMANDING.",
+		"gfx_ss_desc": "MULTIPLIES THE 3D RESOLUTION UP TO THE RENDER LIMIT. DEMANDING.",
 		"gfx_limit": "RENDER LIMIT",
 		"gfx_limit_desc": "2X = ENGINE LIMIT: 3D AT UP TO TWICE YOUR SCREEN PER SIDE.\n4X-16X = BETA: UP TO 4-16 TIMES, THEN SCALED DOWN. VERY HEAVY.\nTURN OFF MSAA/TAA FIRST, OR THE GAME MAY HANG.",
 		"gfx_upscale": "UPSCALING",
@@ -2602,6 +3516,16 @@ const STRINGS := {
 		"v_custom": "CUSTOM",
 		"v_on": "ON",
 		"v_off": "OFF",
+		"v_random": "RANDOM",
+		"v_use": "USE",
+		"v_not_in_pool": "NOT IN POOL",
+		"v_dealer_only": "DEALER ONLY",
+		"v_you_only": "YOU ONLY",
+		"v_done": "DONE",
+		"v_your_turn": "ONLY ON YOUR TURN",
+		"v_in_game": "ONLY IN A GAME",
+		"v_not_now": "NOT POSSIBLE NOW",
+		"v_no_protect": "NO PROTECTION",
 		"v_bilinear": "BILINEAR",
 		"v_trilinear": "TRILINEAR",
 		"v_aniso": "ANISOTROPIC %dX",
@@ -2629,26 +3553,61 @@ const STRINGS := {
 		"credit": "MODI AUTOR: RHEINWOLF - MÄNGU AUTOR: MIKE KLUBNIKA",
 		"memory_aid": "MEELESPEA",
 		"memory_aid_desc": "NÄITAB, MITU TERAVAT JA TÜHJA ON VEEL ALLES.\nTELEFONI VÕI LUUBIGA NÄHTUD PADRUNID ON VÄRVILISED.\nAINULT SEDA, MIDA SAAKSID KA ISE MEELES PIDADA.",
-		"cheat": "PETUREŽIIM",
-		"cheat_desc": "NÄITAB LISAKS KOGU AEG TÄPSET JÄRJESTUST.",
-		"duel": "DUELLIREŽIIM",
-		"duel_desc": "KA DIILER TEAB IGAT PADRUNIT.\nKAARDID LAUAL MÕLEMAL POOLEL.",
+		"cheat": "PADRUNITE JÄRJEKORD",
+		"cheat_desc": "NÄITAB KOGU AEG KÕIGI PADRUNITE TÄPSET JÄRJEKORDA.\n{magnifier} JA {phone}: SINA NEID ENAM EI VÕTA.\nTEISED ESEMED TULEVAD SAGEDAMINI. DIILER SAAB NEID EDASI.",
+		"duel": "DIILER TEAB KÕIKE",
+		"duel_desc": "DIILER TEAB IGAT PADRUNIT. ÜKSI = HARDCORE.\nKOOS PADRUNITE JÄRJEKORRAGA = VÕRDNE DUELL.\n{magnifier} JA {phone}: DIILER NEID ENAM EI SAA.",
 		"size": "SUUR NÄIDIK",
 		"size_desc": "KAHEKORDISTAB PADRUNITE NÄIDIKU.",
 		"debug_log": "SILUMISLOGI",
 		"debug_log_desc": "KIRJUTAB MODI TEGEVUSE, FPS-I JA VEAD JOOKSVALT\nFAILI BUCKSHOT_MODMENU.LOG MODS-KAUSTAS. KUNI 128 MB.",
+		"cheats": "PETUD",
+		"cheats_desc": "PADRUNITE JÄRJEKORD, ELUD, ESEMED, HAAVLIPÜSS.",
+		"mods": "MODID",
+		"mods_desc": "DIILER TEAB KÕIKE, ELUD, PADRUNID JA ESEMED LAADIMISES,\nESEMETE KOGUM.",
+		"n_on": "%d SEES",
 		"eff_open": "EDETABEL JÄÄB AVATUKS",
-		"eff_block": "LUKUSTAB EDETABELI",
 		"eff_confirm": "KINNITAMISEKS KLÕPSA UUESTI",
 		"this_ok": "SEE MÄNG: EDETABEL VÕIMALIK",
 		"this_no": "SEE MÄNG: EDETABELIT POLE - %s",
 		"this_void": "SEE MÄNG: PETUD EI TÖÖTA (EDETABELI KAITSE PUUDUB)",
 		"next_ok": "JÄRGMINE MÄNG: EDETABEL VÕIMALIK",
 		"next_no": "JÄRGMINE MÄNG: EDETABELIT POLE - %s",
-		"was_cheat": "PETUREŽIIM OLI SEES",
-		"was_duel": "DUELLIREŽIIM OLI SEES",
-		"on_cheat": "PETUREŽIIM ON SEES",
-		"on_duel": "DUELLIREŽIIM ON SEES",
+		"was_cheat": "PETT OLI SEES",
+		"was_mod": "MOD OLI SEES",
+		"on_cheat": "PETT ON SEES",
+		"on_mod": "MOD ON SEES",
+		"cm_note": "PETUD JA MODID KEHTIVAD TERVE MÄNGU:\nEI EDETABELIT, EI STEAMI SAAVUTUSI.",
+		"tab_know": "TEADMINE",
+		"tab_health": "ELUD",
+		"tab_items": "ESEMED",
+		"tab_gun": "HAAVLIPÜSS",
+		"tab_rules": "REEGLID",
+		"tab_pool": "ESEMETE KOGUM",
+		"ch_god": "HAAVAMATU",
+		"ch_god_desc": "LASUD JA AEGUNUD RAVIM EI VÕTA SINULT ELUSID.",
+		"ch_refill": "TÄIDA ELUD",
+		"ch_refill_desc": "SINU ELUD JÄLLE TÄIS. SINU KÄIGUL.",
+		"ch_dealer1": "DIILER 1 ELULE",
+		"ch_dealer1_desc": "DIILERIL JÄÄB 1 ELU. SINU KÄIGUL.",
+		"ch_item": "VALI ESE",
+		"ch_item_desc": "IGA ESE, MILLE KOHVRIST VÕTAD, ON SEE.\nSEE PEAB OLEMA ESEMETE KOGUMIS (VT MODID).",
+		"ch_items_n": "SINU ESEMED LAADIMISES",
+		"ch_items_n_desc": "MITU ESET SA VÕTAD. DIILER JÄÄB OMA ARVU JUURDE.",
+		"ch_flip": "PÖÖRA RAUAS OLEV PADRUN",
+		"ch_flip_desc": "TERAV MUUTUB TÜHJAKS, TÜHI TERAVAKS. SINU KÄIGUL.",
+		"ch_double": "TOPELTKAHJU",
+		"ch_double_desc": "SINU LASUD DIILERI PIHTA VÕTAVAD KAKS KORDA ROHKEM ELUSID.",
+		"ch_cuffed": "LÕPUTUD KÄERAUAD",
+		"ch_cuffed_desc": "RAUDUS DIILER JÄÄB RAUDU KUNI JÄRGMISE LAADIMISENI.",
+		"md_health": "ELUD",
+		"md_health_desc": "MÕLEMA POOLE ELUD VOORU ALGUSES.\nMUUDATUS KEHTIB JÄRGMISEST VOORUST.",
+		"md_shells": "PADRUNEID LAADIMISES",
+		"md_shells_desc": "TERAVATE JA TÜHJADE SUHE JÄÄB UMBES MÄNGU OMAKS.",
+		"md_items": "ESEMEID LAADIMISES",
+		"md_items_desc": "SULLE JA DIILERILE, KA ESIMESES VOORUS.\n0 = ESEMETETA.",
+		"pool_desc": "MILLISED ESEMED VÕIVAD KOHVRIST TULLA.\nSEES = KA MÄNGUREŽIIMIS, KUS SEDA ESET MUIDU POLE.",
+		"pool_small": "ESEMETE KOGUM LIIGA VÄIKE: KASUTATAKSE MÄNGU OMA.",
 		"scores_note": "MÄNG LAADIB TULEMUSI ÜLES AINULT\nREŽIIMIS TOPELT VÕI MITTE MIDAGI.",
 		"f1_close": "F1 = SULGE",
 		"close": "[ SULGE ]",
@@ -2658,6 +3617,9 @@ const STRINGS := {
 		"hud_gray": "HALL = TEADMATA",
 		"hud_flipped": "RAUAS: ÜMBER POORATUD, TEADMATA",
 		"hud_duel": "DUELL",
+		"hud_hardcore": "HARDCORE",
+		"hud_cheat": "PETUD",
+		"hud_mod": "MODID",
 		"hud_no_protect": "PETUD VÄLJAS: EDETABELI KAITSE PUUDUB",
 		"hud_hint": "F1 = MODIMENÜÜ",
 		"board_yes": "EDETABEL: JAH",
@@ -2718,6 +3680,16 @@ const STRINGS := {
 		"v_custom": "KOHANDATUD",
 		"v_on": "SEES",
 		"v_off": "VÄLJAS",
+		"v_random": "JUHUSLIK",
+		"v_use": "KASUTA",
+		"v_not_in_pool": "POLE KOGUMIS",
+		"v_dealer_only": "AINULT DIILER",
+		"v_you_only": "AINULT SINA",
+		"v_done": "TEHTUD",
+		"v_your_turn": "AINULT SINU KÄIGUL",
+		"v_in_game": "AINULT MÄNGUS",
+		"v_not_now": "PRAEGU EI SAA",
+		"v_no_protect": "KAITSE PUUDUB",
 		"v_bilinear": "BILINEAARNE",
 		"v_trilinear": "TRILINEAARNE",
 		"v_aniso": "ANISOTROOPNE %dX",
@@ -2745,26 +3717,61 @@ const STRINGS := {
 		"credit": "АВТОР МОДА: RHEINWOLF - АВТОР ИГРЫ: MIKE KLUBNIKA",
 		"memory_aid": "ПОДСКАЗКА",
 		"memory_aid_desc": "ПОКАЗЫВАЕТ, СКОЛЬКО ОСТАЛОСЬ БОЕВЫХ И ХОЛОСТЫХ.\nПАТРОНЫ, ПОКАЗАННЫЕ ТЕЛЕФОНОМ ИЛИ ЛУПОЙ, ОКРАШЕНЫ.\nТОЛЬКО ТО, ЧТО МОЖНО ЗАПОМНИТЬ САМОСТОЯТЕЛЬНО.",
-		"cheat": "РЕЖИМ ЧИТОВ",
-		"cheat_desc": "ДОПОЛНИТЕЛЬНО ВСЕГДА ПОКАЗЫВАЕТ ТОЧНЫЙ ПОРЯДОК.",
-		"duel": "РЕЖИМ ДУЭЛИ",
-		"duel_desc": "ДИЛЕР ТОЖЕ ЗНАЕТ КАЖДЫЙ ПАТРОН.\nКАРТЫ НА СТОЛ С ОБЕИХ СТОРОН.",
+		"cheat": "ПОРЯДОК ПАТРОНОВ",
+		"cheat_desc": "ВСЕГДА ПОКАЗЫВАЕТ ТОЧНЫЙ ПОРЯДОК ВСЕХ ПАТРОНОВ.\n{magnifier} И {phone} ТЕБЕ БОЛЬШЕ НЕ ВЫПАДАЮТ:\nОСТАЛЬНЫЕ ПРЕДМЕТЫ ЧАЩЕ. ДИЛЕР ИХ ПО-ПРЕЖНЕМУ ПОЛУЧАЕТ.",
+		"duel": "ДИЛЕР ЗНАЕТ ВСЁ",
+		"duel_desc": "ДИЛЕР ЗНАЕТ КАЖДЫЙ ПАТРОН. ОТДЕЛЬНО = ХАРДКОР.\nС ПОРЯДКОМ ПАТРОНОВ = ДУЭЛЬ НА РАВНЫХ.\n{magnifier} И {phone} ДИЛЕРУ БОЛЬШЕ НЕ ВЫПАДАЮТ.",
 		"size": "КРУПНАЯ ПАНЕЛЬ",
 		"size_desc": "УВЕЛИЧИВАЕТ ПАНЕЛЬ ПАТРОНОВ ВДВОЕ.",
 		"debug_log": "ЖУРНАЛ ОТЛАДКИ",
 		"debug_log_desc": "ЗАПИСЫВАЕТ ДЕЙСТВИЯ МОДА, FPS И ОШИБКИ В РЕАЛЬНОМ ВРЕМЕНИ\nВ BUCKSHOT_MODMENU.LOG В ПАПКЕ MODS. ДО 128 МБ.",
+		"cheats": "ЧИТЫ",
+		"cheats_desc": "ПОРЯДОК ПАТРОНОВ, ЖИЗНИ, ПРЕДМЕТЫ, ДРОБОВИК.",
+		"mods": "МОДЫ",
+		"mods_desc": "ДИЛЕР ЗНАЕТ ВСЁ, ЖИЗНИ, ПАТРОНЫ И ПРЕДМЕТЫ ЗА ЗАРЯДКУ,\nНАБОР ПРЕДМЕТОВ.",
+		"n_on": "ВКЛ: %d",
 		"eff_open": "ТАБЛИЦА ЛИДЕРОВ ОТКРЫТА",
-		"eff_block": "БЛОКИРУЕТ ТАБЛИЦУ ЛИДЕРОВ",
 		"eff_confirm": "НАЖМИ ЕЩЁ РАЗ ДЛЯ ПОДТВЕРЖДЕНИЯ",
 		"this_ok": "ЭТОТ ЗАБЕГ: ТАБЛИЦА ЛИДЕРОВ ДОСТУПНА",
 		"this_no": "ЭТОТ ЗАБЕГ: БЕЗ ТАБЛИЦЫ ЛИДЕРОВ - %s",
 		"this_void": "ЭТОТ ЗАБЕГ: ЧИТЫ НЕ РАБОТАЮТ (НЕТ ЗАЩИТЫ ТАБЛИЦЫ)",
 		"next_ok": "СЛЕДУЮЩИЙ ЗАБЕГ: ТАБЛИЦА ЛИДЕРОВ ДОСТУПНА",
 		"next_no": "СЛЕДУЮЩИЙ ЗАБЕГ: БЕЗ ТАБЛИЦЫ ЛИДЕРОВ - %s",
-		"was_cheat": "БЫЛ ВКЛЮЧЁН РЕЖИМ ЧИТОВ",
-		"was_duel": "БЫЛ ВКЛЮЧЁН РЕЖИМ ДУЭЛИ",
-		"on_cheat": "ВКЛЮЧЁН РЕЖИМ ЧИТОВ",
-		"on_duel": "ВКЛЮЧЁН РЕЖИМ ДУЭЛИ",
+		"was_cheat": "БЫЛ ВКЛЮЧЁН ЧИТ",
+		"was_mod": "БЫЛ ВКЛЮЧЁН МОД",
+		"on_cheat": "ВКЛЮЧЁН ЧИТ",
+		"on_mod": "ВКЛЮЧЁН МОД",
+		"cm_note": "ЧИТЫ И МОДЫ ДЕЙСТВУЮТ НА ВЕСЬ ЗАБЕГ:\nБЕЗ ТАБЛИЦЫ ЛИДЕРОВ И ДОСТИЖЕНИЙ STEAM.",
+		"tab_know": "ЗНАНИЕ",
+		"tab_health": "ЖИЗНИ",
+		"tab_items": "ПРЕДМЕТЫ",
+		"tab_gun": "ДРОБОВИК",
+		"tab_rules": "ПРАВИЛА",
+		"tab_pool": "НАБОР ПРЕДМЕТОВ",
+		"ch_god": "НЕУЯЗВИМОСТЬ",
+		"ch_god_desc": "ВЫСТРЕЛЫ И ПРОСРОЧЕННОЕ ЛЕКАРСТВО НЕ ОТНИМАЮТ ЖИЗНИ.",
+		"ch_refill": "ВОССТАНОВИТЬ ЖИЗНИ",
+		"ch_refill_desc": "ТВОИ ЖИЗНИ СНОВА ПОЛНЫЕ. В СВОЙ ХОД.",
+		"ch_dealer1": "ДИЛЕРУ 1 ЖИЗНЬ",
+		"ch_dealer1_desc": "У ДИЛЕРА ОСТАЁТСЯ 1 ЖИЗНЬ. В СВОЙ ХОД.",
+		"ch_item": "ВЫБРАТЬ ПРЕДМЕТ",
+		"ch_item_desc": "КАЖДЫЙ ПРЕДМЕТ ИЗ ЧЕМОДАНА БУДЕТ ЭТИМ.\nОН ДОЛЖЕН БЫТЬ В НАБОРЕ ПРЕДМЕТОВ (СМ. МОДЫ).",
+		"ch_items_n": "ТВОИ ПРЕДМЕТЫ ЗА ЗАРЯДКУ",
+		"ch_items_n_desc": "СКОЛЬКО ПРЕДМЕТОВ ТЫ БЕРЁШЬ. У ДИЛЕРА ЧИСЛО ПРЕЖНЕЕ.",
+		"ch_flip": "ПЕРЕВЕРНУТЬ ПАТРОН В СТВОЛЕ",
+		"ch_flip_desc": "БОЕВОЙ СТАНОВИТСЯ ХОЛОСТЫМ, ХОЛОСТОЙ - БОЕВЫМ. В СВОЙ ХОД.",
+		"ch_double": "ДВОЙНОЙ УРОН",
+		"ch_double_desc": "ТВОИ ВЫСТРЕЛЫ ПО ДИЛЕРУ ОТНИМАЮТ ВДВОЕ БОЛЬШЕ ЖИЗНЕЙ.",
+		"ch_cuffed": "ВЕЧНЫЕ НАРУЧНИКИ",
+		"ch_cuffed_desc": "ДИЛЕР В НАРУЧНИКАХ ОСТАЁТСЯ В НИХ ДО СЛЕДУЮЩЕЙ ЗАРЯДКИ.",
+		"md_health": "ЖИЗНИ",
+		"md_health_desc": "ЖИЗНИ ОБЕИХ СТОРОН В НАЧАЛЕ РАУНДА.\nИЗМЕНЕНИЕ ВИДНО СО СЛЕДУЮЩЕГО РАУНДА.",
+		"md_shells": "ПАТРОНОВ ЗА ЗАРЯДКУ",
+		"md_shells_desc": "БОЕВЫЕ И ХОЛОСТЫЕ ПРИМЕРНО В ПРОПОРЦИИ ИГРЫ.",
+		"md_items": "ПРЕДМЕТОВ ЗА ЗАРЯДКУ",
+		"md_items_desc": "ДЛЯ ТЕБЯ И ДИЛЕРА, ТАКЖЕ В ПЕРВОМ РАУНДЕ.\n0 = БЕЗ ПРЕДМЕТОВ.",
+		"pool_desc": "КАКИЕ ПРЕДМЕТЫ МОГУТ ВЫПАСТЬ ИЗ ЧЕМОДАНА.\nВКЛ = ДАЖЕ В РЕЖИМЕ, ГДЕ ЭТОГО ПРЕДМЕТА НЕТ.",
+		"pool_small": "НАБОР ПРЕДМЕТОВ МАЛ: ИСПОЛЬЗУЕТСЯ НАБОР ИГРЫ.",
 		"scores_note": "ИГРА ЗАГРУЖАЕТ СЧЁТ ТОЛЬКО В РЕЖИМЕ «ВСЕ ИЛИ НИЧЕГО».",
 		"f1_close": "F1 = ЗАКРЫТЬ",
 		"close": "[ ЗАКРЫТЬ ]",
@@ -2774,6 +3781,9 @@ const STRINGS := {
 		"hud_gray": "СЕРЫЙ = НЕИЗВЕСТНО",
 		"hud_flipped": "В СТВОЛЕ: ИНВЕРТИРОВАН, НЕИЗВЕСТНО",
 		"hud_duel": "ДУЭЛЬ",
+		"hud_hardcore": "ХАРДКОР",
+		"hud_cheat": "ЧИТЫ",
+		"hud_mod": "МОДЫ",
 		"hud_no_protect": "ЧИТЫ ВЫКЛ.: НЕТ ЗАЩИТЫ ТАБЛИЦЫ",
 		"hud_hint": "F1 = МОД-МЕНЮ",
 		"board_yes": "ТАБЛИЦА ЛИДЕРОВ: ДА",
@@ -2834,6 +3844,16 @@ const STRINGS := {
 		"v_custom": "СВОЁ",
 		"v_on": "ВКЛ",
 		"v_off": "ВЫКЛ",
+		"v_random": "СЛУЧАЙНО",
+		"v_use": "ПРИМЕНИТЬ",
+		"v_not_in_pool": "НЕТ В НАБОРЕ",
+		"v_dealer_only": "ТОЛЬКО ДИЛЕР",
+		"v_you_only": "ТОЛЬКО ТЫ",
+		"v_done": "ГОТОВО",
+		"v_your_turn": "ТОЛЬКО В СВОЙ ХОД",
+		"v_in_game": "ТОЛЬКО В ИГРЕ",
+		"v_not_now": "СЕЙЧАС НЕЛЬЗЯ",
+		"v_no_protect": "НЕТ ЗАЩИТЫ",
 		"v_bilinear": "БИЛИНЕЙНЫЙ",
 		"v_trilinear": "ТРИЛИНЕЙНЫЙ",
 		"v_aniso": "АНИЗОТРОПНЫЙ %dX",
@@ -2861,26 +3881,61 @@ const STRINGS := {
 		"credit": "MOD DE RHEINWOLF - JUEGO DE MIKE KLUBNIKA",
 		"memory_aid": "AYUDA DE MEMORIA",
 		"memory_aid_desc": "MUESTRA CUÁNTAS BALAS CARGADAS Y DE FOGUEO QUEDAN.\nLAS BALAS VISTAS CON TELÉFONO O LUPA SALEN EN COLOR.\nSOLO LO QUE TAMBIÉN PODRÍAS RECORDAR TÚ.",
-		"cheat": "MODO TRAMPA",
-		"cheat_desc": "ADEMÁS MUESTRA SIEMPRE EL ORDEN EXACTO.",
-		"duel": "MODO DUELO",
-		"duel_desc": "EL DEALER TAMBIÉN CONOCE CADA BALA.\nCARTAS SOBRE LA MESA EN AMBOS LADOS.",
+		"cheat": "ORDEN DE LAS BALAS",
+		"cheat_desc": "MUESTRA SIEMPRE EL ORDEN EXACTO DE TODAS LAS BALAS.\nYA NO SACAS {magnifier} NI {phone}:\nTUS OTROS OBJETOS SALEN MÁS SEGUIDO. EL DEALER SÍ LOS SACA.",
+		"duel": "EL DEALER LO SABE TODO",
+		"duel_desc": "EL DEALER CONOCE CADA BALA. SOLO = HARDCORE.\nCON ORDEN DE LAS BALAS = DUELO DE IGUAL A IGUAL.\nEL DEALER YA NO SACA {magnifier} NI {phone}.",
 		"size": "PANEL GRANDE",
 		"size_desc": "DUPLICA EL PANEL DE BALAS.",
 		"debug_log": "REGISTRO DE DEPURACIÓN",
 		"debug_log_desc": "GUARDA AL MOMENTO LO QUE HACE EL MOD, FPS Y ERRORES\nEN BUCKSHOT_MODMENU.LOG (CARPETA MODS). HASTA 128 MB.",
+		"cheats": "TRAMPAS",
+		"cheats_desc": "ORDEN DE LAS BALAS, VIDAS, OBJETOS, ESCOPETA.",
+		"mods": "MODS",
+		"mods_desc": "EL DEALER LO SABE TODO, VIDAS,\nBALAS Y OBJETOS POR CARGA, POOL DE OBJETOS.",
+		"n_on": "ACTIVOS: %d",
 		"eff_open": "CLASIFICACIÓN ABIERTA",
-		"eff_block": "BLOQUEA LA CLASIFICACIÓN",
 		"eff_confirm": "HAZ CLIC OTRA VEZ PARA CONFIRMAR",
 		"this_ok": "ESTA PARTIDA: CLASIFICACIÓN POSIBLE",
 		"this_no": "ESTA PARTIDA: SIN CLASIFICACIÓN - %s",
 		"this_void": "ESTA PARTIDA: TRAMPAS SIN EFECTO (FALTA LA PROTECCIÓN)",
 		"next_ok": "PRÓXIMA PARTIDA: CLASIFICACIÓN POSIBLE",
 		"next_no": "PRÓXIMA PARTIDA: SIN CLASIFICACIÓN - %s",
-		"was_cheat": "EL MODO TRAMPA ESTUVO ACTIVO",
-		"was_duel": "EL MODO DUELO ESTUVO ACTIVO",
-		"on_cheat": "MODO TRAMPA ACTIVO",
-		"on_duel": "MODO DUELO ACTIVO",
+		"was_cheat": "HUBO UNA TRAMPA ACTIVA",
+		"was_mod": "HUBO UN MOD ACTIVO",
+		"on_cheat": "HAY UNA TRAMPA ACTIVA",
+		"on_mod": "HAY UN MOD ACTIVO",
+		"cm_note": "LAS TRAMPAS Y LOS MODS CUENTAN PARA TODA LA PARTIDA:\nSIN CLASIFICACIÓN NI LOGROS DE STEAM.",
+		"tab_know": "CONOCIMIENTO",
+		"tab_health": "VIDAS",
+		"tab_items": "OBJETOS",
+		"tab_gun": "ESCOPETA",
+		"tab_rules": "REGLAS",
+		"tab_pool": "POOL DE OBJETOS",
+		"ch_god": "INVULNERABLE",
+		"ch_god_desc": "LOS DISPAROS Y LA MEDICINA VENCIDA NO TE QUITAN VIDAS.",
+		"ch_refill": "RELLENAR VIDAS",
+		"ch_refill_desc": "TUS VIDAS VUELVEN AL MÁXIMO. EN TU TURNO.",
+		"ch_dealer1": "DEALER A 1 VIDA",
+		"ch_dealer1_desc": "EL DEALER BAJA A 1 VIDA. EN TU TURNO.",
+		"ch_item": "ELEGIR OBJETO",
+		"ch_item_desc": "CADA OBJETO QUE SACAS DEL MALETÍN ES ESTE.\nTIENE QUE ESTAR EN EL POOL DE OBJETOS (VER MODS).",
+		"ch_items_n": "TUS OBJETOS POR CARGA",
+		"ch_items_n_desc": "CUÁNTOS OBJETOS SACAS. EL DEALER MANTIENE SU NÚMERO.",
+		"ch_flip": "INVERTIR BALA EN LA RECÁMARA",
+		"ch_flip_desc": "LA CARGADA PASA A SER DE FOGUEO Y AL REVÉS. EN TU TURNO.",
+		"ch_double": "DAÑO DOBLE",
+		"ch_double_desc": "TUS DISPAROS AL DEALER LE QUITAN EL DOBLE DE VIDAS.",
+		"ch_cuffed": "ESPOSAS INFINITAS",
+		"ch_cuffed_desc": "UN DEALER ESPOSADO SIGUE ESPOSADO HASTA LA PRÓXIMA CARGA.",
+		"md_health": "VIDAS",
+		"md_health_desc": "VIDAS DE AMBOS LADOS AL INICIO DE UNA RONDA.\nUN CAMBIO SE VE DESDE LA PRÓXIMA RONDA.",
+		"md_shells": "BALAS POR CARGA",
+		"md_shells_desc": "CARGADAS Y DE FOGUEO MANTIENEN MÁS O MENOS LA MEZCLA DEL JUEGO.",
+		"md_items": "OBJETOS POR CARGA",
+		"md_items_desc": "PARA TI Y EL DEALER, TAMBIÉN EN LA PRIMERA RONDA.\n0 = SIN OBJETOS.",
+		"pool_desc": "QUÉ OBJETOS PUEDEN SALIR DEL MALETÍN.\nSÍ = TAMBIÉN EN UN MODO DE JUEGO QUE NO TIENE ESE OBJETO.",
+		"pool_small": "POOL DE OBJETOS DEMASIADO PEQUEÑO: SE USA EL DEL JUEGO.",
 		"scores_note": "EL JUEGO SOLO SUBE PUNTUACIONES EN DOBLE O NADA.",
 		"f1_close": "F1 = CERRAR",
 		"close": "[ CERRAR ]",
@@ -2890,6 +3945,9 @@ const STRINGS := {
 		"hud_gray": "GRIS = DESCONOCIDA",
 		"hud_flipped": "EN LA RECÁMARA: INVERTIDA, DESCONOCIDA",
 		"hud_duel": "DUELO",
+		"hud_hardcore": "HARDCORE",
+		"hud_cheat": "TRAMPAS",
+		"hud_mod": "MODS",
 		"hud_no_protect": "TRAMPAS DESACTIVADAS: FALTA LA PROTECCIÓN",
 		"hud_hint": "F1 = MENÚ DE MODS",
 		"board_yes": "CLASIFICACIÓN: SÍ",
@@ -2906,7 +3964,7 @@ const STRINGS := {
 		"gfx_res": "RESOLUCIÓN 3D",
 		"gfx_res_desc": "ORIGINAL = 960X540, NATIVA = TU PANTALLA. MÁS ALTA = EXIGENTE.",
 		"gfx_ss": "SUPERMUESTREO",
-		"gfx_ss_desc": "MULTIPLICA LA RESOLUCIÓN 3D HASTA EL LÍMITE DE RENDER. EXIGENTE.",
+		"gfx_ss_desc": "MULTIPLICA LA RESOLUCIÓN 3D HASTA EL LÍMITE. EXIGENTE.",
 		"gfx_limit": "LÍMITE DE RENDER",
 		"gfx_limit_desc": "2X = LÍMITE DEL MOTOR: 3D HASTA 2X TU PANTALLA POR LADO.\n4X-16X = BETA: HASTA 4-16 VECES, LUEGO SE REDUCE. MUY EXIGENTE.\nAPAGA ANTES MSAA/TAA O EL JUEGO PUEDE COLGARSE.",
 		"gfx_upscale": "ESCALADO",
@@ -2950,6 +4008,16 @@ const STRINGS := {
 		"v_custom": "PERSONALIZADO",
 		"v_on": "SÍ",
 		"v_off": "NO",
+		"v_random": "ALEATORIO",
+		"v_use": "USAR",
+		"v_not_in_pool": "NO ESTÁ EN EL POOL",
+		"v_dealer_only": "SOLO EL DEALER",
+		"v_you_only": "SOLO TÚ",
+		"v_done": "HECHO",
+		"v_your_turn": "SOLO EN TU TURNO",
+		"v_in_game": "SOLO EN UNA PARTIDA",
+		"v_not_now": "AHORA NO ES POSIBLE",
+		"v_no_protect": "SIN PROTECCIÓN",
 		"v_bilinear": "BILINEAL",
 		"v_trilinear": "TRILINEAL",
 		"v_aniso": "ANISOTRÓPICO %dX",
@@ -2977,26 +4045,61 @@ const STRINGS := {
 		"credit": "MOD DE RHEINWOLF - JUEGO DE MIKE KLUBNIKA",
 		"memory_aid": "AYUDA DE MEMORIA",
 		"memory_aid_desc": "MUESTRA CUÁNTAS BALAS CARGADAS Y DE FOGUEO QUEDAN.\nLAS BALAS VISTAS CON TELÉFONO O LUPA SALEN EN COLOR.\nSOLO LO QUE TAMBIÉN PODRÍAS RECORDAR TÚ.",
-		"cheat": "MODO TRAMPA",
-		"cheat_desc": "ADEMÁS MUESTRA SIEMPRE EL ORDEN EXACTO.",
-		"duel": "MODO DUELO",
-		"duel_desc": "EL REPARTIDOR TAMBIÉN CONOCE CADA BALA.\nCARTAS SOBRE LA MESA EN AMBOS LADOS.",
+		"cheat": "ORDEN DE LAS BALAS",
+		"cheat_desc": "MUESTRA SIEMPRE EL ORDEN EXACTO DE TODAS LAS BALAS.\nYA NO SACAS {magnifier} NI {phone}:\nTUS OTROS OBJETOS SALEN MÁS. EL REPARTIDOR AÚN LOS SACA.",
+		"duel": "EL REPARTIDOR LO SABE TODO",
+		"duel_desc": "EL REPARTIDOR CONOCE CADA BALA. SOLO = HARDCORE.\nCON ORDEN DE LAS BALAS = DUELO DE IGUAL A IGUAL.\nEL REPARTIDOR YA NO SACA {magnifier} NI {phone}.",
 		"size": "PANEL GRANDE",
 		"size_desc": "DUPLICA EL PANEL DE BALAS.",
 		"debug_log": "REGISTRO DE DEPURACIÓN",
 		"debug_log_desc": "GUARDA AL INSTANTE LO QUE HACE EL MOD, FPS Y ERRORES\nEN BUCKSHOT_MODMENU.LOG (CARPETA MODS). HASTA 128 MB.",
+		"cheats": "TRAMPAS",
+		"cheats_desc": "ORDEN DE LAS BALAS, VIDAS, OBJETOS, ESCOPETA.",
+		"mods": "MODS",
+		"mods_desc": "EL REPARTIDOR LO SABE TODO, VIDAS,\nBALAS Y OBJETOS POR CARGA, POOL DE OBJETOS.",
+		"n_on": "ACTIVOS: %d",
 		"eff_open": "CLASIFICACIÓN ABIERTA",
-		"eff_block": "BLOQUEA LA CLASIFICACIÓN",
 		"eff_confirm": "HAZ CLIC OTRA VEZ PARA CONFIRMAR",
 		"this_ok": "ESTA PARTIDA: CLASIFICACIÓN POSIBLE",
 		"this_no": "ESTA PARTIDA: SIN CLASIFICACIÓN - %s",
 		"this_void": "ESTA PARTIDA: TRAMPAS SIN EFECTO (FALTA LA PROTECCIÓN)",
 		"next_ok": "PRÓXIMA PARTIDA: CLASIFICACIÓN POSIBLE",
 		"next_no": "PRÓXIMA PARTIDA: SIN CLASIFICACIÓN - %s",
-		"was_cheat": "EL MODO TRAMPA ESTUVO ACTIVO",
-		"was_duel": "EL MODO DUELO ESTUVO ACTIVO",
-		"on_cheat": "MODO TRAMPA ACTIVO",
-		"on_duel": "MODO DUELO ACTIVO",
+		"was_cheat": "HUBO UNA TRAMPA ACTIVA",
+		"was_mod": "HUBO UN MOD ACTIVO",
+		"on_cheat": "HAY UNA TRAMPA ACTIVA",
+		"on_mod": "HAY UN MOD ACTIVO",
+		"cm_note": "LAS TRAMPAS Y LOS MODS CUENTAN PARA TODA LA PARTIDA:\nSIN CLASIFICACIÓN NI LOGROS DE STEAM.",
+		"tab_know": "CONOCIMIENTO",
+		"tab_health": "VIDAS",
+		"tab_items": "OBJETOS",
+		"tab_gun": "ESCOPETA",
+		"tab_rules": "REGLAS",
+		"tab_pool": "POOL DE OBJETOS",
+		"ch_god": "INVULNERABLE",
+		"ch_god_desc": "LOS DISPAROS Y LA MEDICINA CADUCADA NO TE QUITAN VIDAS.",
+		"ch_refill": "RELLENAR VIDAS",
+		"ch_refill_desc": "TUS VIDAS VUELVEN AL MÁXIMO. EN TU TURNO.",
+		"ch_dealer1": "REPARTIDOR A 1 VIDA",
+		"ch_dealer1_desc": "EL REPARTIDOR BAJA A 1 VIDA. EN TU TURNO.",
+		"ch_item": "ELEGIR OBJETO",
+		"ch_item_desc": "CADA OBJETO QUE SACAS DEL MALETÍN ES ESTE.\nTIENE QUE ESTAR EN EL POOL DE OBJETOS (VER MODS).",
+		"ch_items_n": "TUS OBJETOS POR CARGA",
+		"ch_items_n_desc": "CUÁNTOS OBJETOS SACAS. EL REPARTIDOR MANTIENE SU NÚMERO.",
+		"ch_flip": "INVERTIR BALA EN LA RECÁMARA",
+		"ch_flip_desc": "LA CARGADA PASA A SER DE FOGUEO Y AL REVÉS. EN TU TURNO.",
+		"ch_double": "DAÑO DOBLE",
+		"ch_double_desc": "TUS DISPAROS AL REPARTIDOR LE QUITAN EL DOBLE DE VIDAS.",
+		"ch_cuffed": "ESPOSAS INFINITAS",
+		"ch_cuffed_desc": "UN REPARTIDOR ESPOSADO SIGUE ESPOSADO HASTA LA PRÓXIMA CARGA.",
+		"md_health": "VIDAS",
+		"md_health_desc": "VIDAS DE AMBOS LADOS AL INICIO DE UNA RONDA.\nUN CAMBIO SE VE DESDE LA PRÓXIMA RONDA.",
+		"md_shells": "BALAS POR CARGA",
+		"md_shells_desc": "CARGADAS Y DE FOGUEO MANTIENEN MÁS O MENOS LA MEZCLA DEL JUEGO.",
+		"md_items": "OBJETOS POR CARGA",
+		"md_items_desc": "PARA TI Y EL REPARTIDOR, TAMBIÉN EN LA PRIMERA RONDA.\n0 = SIN OBJETOS.",
+		"pool_desc": "QUÉ OBJETOS PUEDEN SALIR DEL MALETÍN.\nSÍ = TAMBIÉN EN UN MODO DE JUEGO QUE NO TIENE ESE OBJETO.",
+		"pool_small": "POOL DE OBJETOS DEMASIADO PEQUEÑO: SE USA EL DEL JUEGO.",
 		"scores_note": "EL JUEGO SOLO SUBE PUNTUACIONES EN DOBLE O NADA.",
 		"f1_close": "F1 = CERRAR",
 		"close": "[ CERRAR ]",
@@ -3006,6 +4109,9 @@ const STRINGS := {
 		"hud_gray": "GRIS = DESCONOCIDA",
 		"hud_flipped": "EN LA RECÁMARA: INVERTIDA, DESCONOCIDA",
 		"hud_duel": "DUELO",
+		"hud_hardcore": "HARDCORE",
+		"hud_cheat": "TRAMPAS",
+		"hud_mod": "MODS",
 		"hud_no_protect": "TRAMPAS DESACTIVADAS: FALTA LA PROTECCIÓN",
 		"hud_hint": "F1 = MENÚ DE MODS",
 		"board_yes": "CLASIFICACIÓN: SÍ",
@@ -3022,7 +4128,7 @@ const STRINGS := {
 		"gfx_res": "RESOLUCIÓN 3D",
 		"gfx_res_desc": "ORIGINAL = 960X540, NATIVA = TU PANTALLA. MÁS ALTA = EXIGENTE.",
 		"gfx_ss": "SUPERMUESTREO",
-		"gfx_ss_desc": "MULTIPLICA LA RESOLUCIÓN 3D HASTA EL LÍMITE DE RENDER. EXIGENTE.",
+		"gfx_ss_desc": "MULTIPLICA LA RESOLUCIÓN 3D HASTA EL LÍMITE. EXIGENTE.",
 		"gfx_limit": "LÍMITE DE RENDER",
 		"gfx_limit_desc": "2X = LÍMITE DEL MOTOR: 3D HASTA 2X TU PANTALLA POR LADO.\n4X-16X = BETA: HASTA 4-16 VECES, LUEGO SE REDUCE. MUY EXIGENTE.\nAPAGA ANTES MSAA/TAA O EL JUEGO PUEDE COLGARSE.",
 		"gfx_upscale": "ESCALADO",
@@ -3066,6 +4172,16 @@ const STRINGS := {
 		"v_custom": "PERSONALIZADO",
 		"v_on": "SÍ",
 		"v_off": "NO",
+		"v_random": "ALEATORIO",
+		"v_use": "USAR",
+		"v_not_in_pool": "NO ESTÁ EN EL POOL",
+		"v_dealer_only": "SOLO EL REPARTIDOR",
+		"v_you_only": "SOLO TÚ",
+		"v_done": "HECHO",
+		"v_your_turn": "SOLO EN TU TURNO",
+		"v_in_game": "SOLO EN UNA PARTIDA",
+		"v_not_now": "AHORA NO ES POSIBLE",
+		"v_no_protect": "SIN PROTECCIÓN",
 		"v_bilinear": "BILINEAL",
 		"v_trilinear": "TRILINEAL",
 		"v_aniso": "ANISOTRÓPICO %dX",
@@ -3092,27 +4208,62 @@ const STRINGS := {
 		"unofficial": "MOD DE FAN NON OFFICIEL - PAS DU DÉVELOPPEUR DU JEU",
 		"credit": "MOD DE RHEINWOLF - JEU DE MIKE KLUBNIKA",
 		"memory_aid": "AIDE-MÉMOIRE",
-		"memory_aid_desc": "MONTRE COMBIEN DE CARTOUCHES RÉELLES ET INERTES IL RESTE.\nLES CARTOUCHES VUES AU TÉLÉPHONE OU À LA LOUPE SONT EN COULEUR.\nSEULEMENT CE QUE TU POURRAIS RETENIR TOI-MÊME.",
-		"cheat": "MODE TRICHE",
-		"cheat_desc": "AFFICHE EN PLUS L'ORDRE EXACT, EN PERMANENCE.",
-		"duel": "MODE DUEL",
-		"duel_desc": "LE DONNEUR CONNAÎT AUSSI CHAQUE CARTOUCHE.\nCARTES SUR TABLE DES DEUX CÔTÉS.",
+		"memory_aid_desc": "MONTRE COMBIEN DE CARTOUCHES RÉELLES ET INERTES IL RESTE.\nCARTOUCHES VUES AU TÉLÉPHONE OU À LA LOUPE : EN COULEUR.\nSEULEMENT CE QUE TU POURRAIS RETENIR TOI-MÊME.",
+		"cheat": "ORDRE DES CARTOUCHES",
+		"cheat_desc": "AFFICHE EN PERMANENCE L'ORDRE EXACT DE TOUTES LES CARTOUCHES.\n{magnifier} ET {phone} : TU N'EN TIRES PLUS.\nTES AUTRES OBJETS SORTENT PLUS. LE DONNEUR EN TIRE ENCORE.",
+		"duel": "LE DONNEUR SAIT TOUT",
+		"duel_desc": "LE DONNEUR CONNAÎT CHAQUE CARTOUCHE. SEUL = HARDCORE.\nAVEC ORDRE DES CARTOUCHES = DUEL À ARMES ÉGALES.\n{magnifier} ET {phone} : LE DONNEUR N'EN TIRE PLUS.",
 		"size": "GRAND AFFICHAGE",
 		"size_desc": "DOUBLE LA TAILLE DE L'AFFICHAGE DES CARTOUCHES.",
 		"debug_log": "JOURNAL DE DÉBOGAGE",
 		"debug_log_desc": "ÉCRIT EN DIRECT CE QUE FAIT LE MOD, FPS ET ERREURS\nDANS BUCKSHOT_MODMENU.LOG DU DOSSIER MODS. 128 MO MAX.",
+		"cheats": "TRICHES",
+		"cheats_desc": "ORDRE DES CARTOUCHES, VIES, OBJETS, FUSIL.",
+		"mods": "MODS",
+		"mods_desc": "LE DONNEUR SAIT TOUT, VIES,\nCARTOUCHES ET OBJETS PAR CHARGEMENT, RÉSERVE D'OBJETS.",
+		"n_on": "ACTIFS : %d",
 		"eff_open": "CLASSEMENT OUVERT",
-		"eff_block": "BLOQUE LE CLASSEMENT",
 		"eff_confirm": "CLIQUE ENCORE POUR CONFIRMER",
 		"this_ok": "CETTE PARTIE : CLASSEMENT POSSIBLE",
 		"this_no": "CETTE PARTIE : PAS DE CLASSEMENT - %s",
 		"this_void": "CETTE PARTIE : TRICHES INACTIVES (PAS DE PROTECTION)",
 		"next_ok": "PROCHAINE PARTIE : CLASSEMENT POSSIBLE",
 		"next_no": "PROCHAINE PARTIE : PAS DE CLASSEMENT - %s",
-		"was_cheat": "LE MODE TRICHE ÉTAIT ACTIF",
-		"was_duel": "LE MODE DUEL ÉTAIT ACTIF",
-		"on_cheat": "MODE TRICHE ACTIF",
-		"on_duel": "MODE DUEL ACTIF",
+		"was_cheat": "UNE TRICHE ÉTAIT ACTIVE",
+		"was_mod": "UN MOD ÉTAIT ACTIF",
+		"on_cheat": "UNE TRICHE EST ACTIVE",
+		"on_mod": "UN MOD EST ACTIF",
+		"cm_note": "TRICHES ET MODS COMPTENT POUR TOUTE LA PARTIE :\nPAS DE CLASSEMENT, PAS DE SUCCÈS STEAM.",
+		"tab_know": "SAVOIR",
+		"tab_health": "VIES",
+		"tab_items": "OBJETS",
+		"tab_gun": "FUSIL",
+		"tab_rules": "RÈGLES",
+		"tab_pool": "RÉSERVE D'OBJETS",
+		"ch_god": "INVULNÉRABLE",
+		"ch_god_desc": "LES TIRS ET LE MÉDICAMENT PÉRIMÉ NE TE COÛTENT AUCUNE VIE.",
+		"ch_refill": "RESTAURER LES VIES",
+		"ch_refill_desc": "TES VIES REVIENNENT AU MAXIMUM. À TON TOUR.",
+		"ch_dealer1": "DONNEUR À 1 VIE",
+		"ch_dealer1_desc": "LE DONNEUR TOMBE À 1 VIE. À TON TOUR.",
+		"ch_item": "CHOISIR L'OBJET",
+		"ch_item_desc": "CHAQUE OBJET QUE TU TIRES DE LA MALLETTE EST CELUI-CI.\nIL DOIT ÊTRE DANS LA RÉSERVE D'OBJETS (VOIR MODS).",
+		"ch_items_n": "TES OBJETS PAR CHARGEMENT",
+		"ch_items_n_desc": "COMBIEN D'OBJETS TU TIRES. LE DONNEUR GARDE SON NOMBRE.",
+		"ch_flip": "INVERSER LA CARTOUCHE CHAMBRÉE",
+		"ch_flip_desc": "RÉELLE DEVIENT INERTE, INERTE DEVIENT RÉELLE. À TON TOUR.",
+		"ch_double": "DÉGÂTS DOUBLES",
+		"ch_double_desc": "TES TIRS SUR LE DONNEUR LUI ENLÈVENT DEUX FOIS PLUS DE VIES.",
+		"ch_cuffed": "MENOTTES SANS FIN",
+		"ch_cuffed_desc": "UN DONNEUR MENOTTÉ LE RESTE JUSQU'AU PROCHAIN CHARGEMENT.",
+		"md_health": "VIES",
+		"md_health_desc": "VIES DES DEUX CÔTÉS AU DÉBUT D'UNE MANCHE.\nUN CHANGEMENT S'APPLIQUE DÈS LA MANCHE SUIVANTE.",
+		"md_shells": "CARTOUCHES PAR CHARGEMENT",
+		"md_shells_desc": "RÉELLES ET INERTES GARDENT À PEU PRÈS LE MÉLANGE DU JEU.",
+		"md_items": "OBJETS PAR CHARGEMENT",
+		"md_items_desc": "POUR TOI ET LE DONNEUR, AUSSI À LA PREMIÈRE MANCHE.\n0 = AUCUN OBJET.",
+		"pool_desc": "QUELS OBJETS PEUVENT SORTIR DE LA MALLETTE.\nOUI = AUSSI DANS UN MODE DE JEU QUI EXCLUT L'OBJET.",
+		"pool_small": "RÉSERVE D'OBJETS TROP PETITE : CELLE DU JEU EST UTILISÉE.",
 		"scores_note": "LE JEU N'ENVOIE LES SCORES QU'EN QUITTE OU DOUBLE.",
 		"f1_close": "F1 = FERMER",
 		"close": "[ FERMER ]",
@@ -3122,6 +4273,9 @@ const STRINGS := {
 		"hud_gray": "GRIS = INCONNUE",
 		"hud_flipped": "CHAMBRE : INVERSÉE, INCONNUE",
 		"hud_duel": "DUEL",
+		"hud_hardcore": "HARDCORE",
+		"hud_cheat": "TRICHES",
+		"hud_mod": "MODS",
 		"hud_no_protect": "TRICHES OFF : PAS DE PROTECTION DU CLASSEMENT",
 		"hud_hint": "F1 = MENU MOD",
 		"board_yes": "CLASSEMENT : OUI",
@@ -3182,6 +4336,16 @@ const STRINGS := {
 		"v_custom": "PERSONNALISÉ",
 		"v_on": "OUI",
 		"v_off": "NON",
+		"v_random": "ALÉATOIRE",
+		"v_use": "UTILISER",
+		"v_not_in_pool": "PAS DANS LA RÉSERVE",
+		"v_dealer_only": "DONNEUR SEULEMENT",
+		"v_you_only": "TOI SEULEMENT",
+		"v_done": "FAIT",
+		"v_your_turn": "SEULEMENT À TON TOUR",
+		"v_in_game": "SEULEMENT EN PARTIE",
+		"v_not_now": "IMPOSSIBLE MAINTENANT",
+		"v_no_protect": "PAS DE PROTECTION",
 		"v_bilinear": "BILINÉAIRE",
 		"v_trilinear": "TRILINÉAIRE",
 		"v_aniso": "ANISOTROPE %dX",
@@ -3209,26 +4373,61 @@ const STRINGS := {
 		"credit": "MOD DI RHEINWOLF - GIOCO DI MIKE KLUBNIKA",
 		"memory_aid": "PROMEMORIA",
 		"memory_aid_desc": "MOSTRA QUANTI COLPI VERI E A SALVE RESTANO.\nI COLPI VISTI CON TELEFONO O LENTE SONO COLORATI.\nSOLO CIÒ CHE POTRESTI RICORDARE ANCHE TU.",
-		"cheat": "MODALITÀ TRUCCHI",
-		"cheat_desc": "MOSTRA ANCHE L'ORDINE ESATTO, SEMPRE.",
-		"duel": "MODALITÀ DUELLO",
-		"duel_desc": "ANCHE IL BANCO CONOSCE OGNI COLPO.\nCARTE IN TAVOLA DA ENTRAMBE LE PARTI.",
+		"cheat": "ORDINE DEI COLPI",
+		"cheat_desc": "MOSTRA SEMPRE L'ORDINE ESATTO DI TUTTI I COLPI.\nNON PESCHI PIÙ {magnifier} NÉ {phone}:\nGLI ALTRI OGGETTI ESCONO PIÙ SPESSO. IL BANCO LI PESCA.",
+		"duel": "IL BANCO SA TUTTO",
+		"duel_desc": "IL BANCO CONOSCE OGNI COLPO. DA SOLO = HARDCORE.\nCON ORDINE DEI COLPI = DUELLO ALLA PARI.\nIL BANCO NON PESCA PIÙ {magnifier}\nNÉ {phone}.",
 		"size": "INDICATORE GRANDE",
 		"size_desc": "RADDOPPIA L'INDICATORE COLPI.",
 		"debug_log": "LOG DI DEBUG",
 		"debug_log_desc": "SCRIVE IN TEMPO REALE COSA FA LA MOD, FPS ED ERRORI\nIN BUCKSHOT_MODMENU.LOG (CARTELLA MODS). FINO A 128 MB.",
+		"cheats": "TRUCCHI",
+		"cheats_desc": "ORDINE DEI COLPI, VITE, OGGETTI, FUCILE.",
+		"mods": "MOD",
+		"mods_desc": "IL BANCO SA TUTTO, VITE, COLPI E OGGETTI PER CARICAMENTO,\nPOOL DI OGGETTI.",
+		"n_on": "ATTIVI: %d",
 		"eff_open": "CLASSIFICA APERTA",
-		"eff_block": "BLOCCA LA CLASSIFICA",
 		"eff_confirm": "CLICCA ANCORA PER CONFERMARE",
 		"this_ok": "QUESTA PARTITA: CLASSIFICA POSSIBILE",
 		"this_no": "QUESTA PARTITA: NIENTE CLASSIFICA - %s",
 		"this_void": "QUESTA PARTITA: TRUCCHI INATTIVI (MANCA LA PROTEZIONE)",
 		"next_ok": "PROSSIMA PARTITA: CLASSIFICA POSSIBILE",
 		"next_no": "PROSSIMA PARTITA: NIENTE CLASSIFICA - %s",
-		"was_cheat": "LA MODALITÀ TRUCCHI ERA ATTIVA",
-		"was_duel": "LA MODALITÀ DUELLO ERA ATTIVA",
-		"on_cheat": "MODALITÀ TRUCCHI ATTIVA",
-		"on_duel": "MODALITÀ DUELLO ATTIVA",
+		"was_cheat": "UN TRUCCO ERA ATTIVO",
+		"was_mod": "UNA MOD ERA ATTIVA",
+		"on_cheat": "UN TRUCCO È ATTIVO",
+		"on_mod": "UNA MOD È ATTIVA",
+		"cm_note": "TRUCCHI E MOD VALGONO PER TUTTA LA PARTITA:\nNIENTE CLASSIFICA, NIENTE OBIETTIVI STEAM.",
+		"tab_know": "CONOSCENZA",
+		"tab_health": "VITE",
+		"tab_items": "OGGETTI",
+		"tab_gun": "FUCILE",
+		"tab_rules": "REGOLE",
+		"tab_pool": "POOL DI OGGETTI",
+		"ch_god": "INVULNERABILE",
+		"ch_god_desc": "I COLPI E LA MEDICINA SCADUTA NON TI TOLGONO VITE.",
+		"ch_refill": "RICARICA VITE",
+		"ch_refill_desc": "LE TUE VITE TORNANO AL MASSIMO. NEL TUO TURNO.",
+		"ch_dealer1": "BANCO A 1 VITA",
+		"ch_dealer1_desc": "IL BANCO SCENDE A 1 VITA. NEL TUO TURNO.",
+		"ch_item": "SCEGLI OGGETTO",
+		"ch_item_desc": "OGNI OGGETTO CHE PESCHI DALLA VALIGETTA È QUESTO.\nDEVE ESSERE NEL POOL DI OGGETTI (VEDI MOD).",
+		"ch_items_n": "I TUOI OGGETTI PER CARICAMENTO",
+		"ch_items_n_desc": "QUANTI OGGETTI PESCHI. IL BANCO MANTIENE IL SUO NUMERO.",
+		"ch_flip": "INVERTI IL COLPO IN CANNA",
+		"ch_flip_desc": "VERO DIVENTA A SALVE, A SALVE DIVENTA VERO. NEL TUO TURNO.",
+		"ch_double": "DANNO DOPPIO",
+		"ch_double_desc": "I TUOI COLPI AL BANCO GLI TOLGONO IL DOPPIO DELLE VITE.",
+		"ch_cuffed": "MANETTE INFINITE",
+		"ch_cuffed_desc": "IL BANCO AMMANETTATO RESTA COSÌ FINO AL PROSSIMO CARICAMENTO.",
+		"md_health": "VITE",
+		"md_health_desc": "VITE DI ENTRAMBI ALL'INIZIO DI UN ROUND.\nUNA MODIFICA VALE DAL ROUND SUCCESSIVO.",
+		"md_shells": "COLPI PER CARICAMENTO",
+		"md_shells_desc": "VERI E A SALVE MANTENGONO CIRCA IL MIX DEL GIOCO.",
+		"md_items": "OGGETTI PER CARICAMENTO",
+		"md_items_desc": "PER TE E IL BANCO, ANCHE NEL PRIMO ROUND.\n0 = NESSUN OGGETTO.",
+		"pool_desc": "QUALI OGGETTI POSSONO USCIRE DALLA VALIGETTA.\nSÌ = ANCHE IN UNA MODALITÀ CHE ESCLUDE L'OGGETTO.",
+		"pool_small": "POOL DI OGGETTI TROPPO PICCOLO: SI USA QUELLO DEL GIOCO.",
 		"scores_note": "IL GIOCO CARICA I PUNTEGGI SOLO IN LASCIA O RADDOPPIA.",
 		"f1_close": "F1 = CHIUDI",
 		"close": "[ CHIUDI ]",
@@ -3238,6 +4437,9 @@ const STRINGS := {
 		"hud_gray": "GRIGIO = SCONOSCIUTO",
 		"hud_flipped": "IN CANNA: INVERTITO, SCONOSCIUTO",
 		"hud_duel": "DUELLO",
+		"hud_hardcore": "HARDCORE",
+		"hud_cheat": "TRUCCHI",
+		"hud_mod": "MOD",
 		"hud_no_protect": "TRUCCHI OFF: MANCA LA PROTEZIONE CLASSIFICA",
 		"hud_hint": "F1 = MENU MOD",
 		"board_yes": "CLASSIFICA: SÌ",
@@ -3252,7 +4454,7 @@ const STRINGS := {
 		"tab_details": "DETTAGLI",
 		"tab_screen": "SCHERMO",
 		"gfx_res": "RISOLUZIONE 3D",
-		"gfx_res_desc": "ORIGINALE = 960X540, NATIVA = IL TUO SCHERMO. PIÙ ALTA = PESANTE.",
+		"gfx_res_desc": "ORIGINALE = 960X540, NATIVA = IL TUO SCHERMO. OLTRE = PESANTE.",
 		"gfx_ss": "SUPERSAMPLING",
 		"gfx_ss_desc": "MOLTIPLICA LA RISOLUZIONE 3D FINO AL LIMITE DI RENDER. PESANTE.",
 		"gfx_limit": "LIMITE DI RENDERING",
@@ -3298,6 +4500,16 @@ const STRINGS := {
 		"v_custom": "PERSONALIZZATO",
 		"v_on": "SÌ",
 		"v_off": "NO",
+		"v_random": "CASUALE",
+		"v_use": "USA",
+		"v_not_in_pool": "NON NEL POOL",
+		"v_dealer_only": "SOLO IL BANCO",
+		"v_you_only": "SOLO TU",
+		"v_done": "FATTO",
+		"v_your_turn": "SOLO NEL TUO TURNO",
+		"v_in_game": "SOLO IN PARTITA",
+		"v_not_now": "ORA NON POSSIBILE",
+		"v_no_protect": "NESSUNA PROTEZIONE",
 		"v_bilinear": "BILINEARE",
 		"v_trilinear": "TRILINEARE",
 		"v_aniso": "ANISOTROPICO %dX",
@@ -3325,26 +4537,61 @@ const STRINGS := {
 		"credit": "MOD制作：RHEINWOLF - ゲーム制作：MIKE KLUBNIKA",
 		"memory_aid": "記憶サポート",
 		"memory_aid_desc": "残りの実弾と空包の数を表示。\n電話や虫眼鏡で見た弾は色付きで表示。\n自分でも覚えておける情報だけ。",
-		"cheat": "チートモード",
-		"cheat_desc": "さらに正確な順番を常に表示。",
-		"duel": "デュエルモード",
-		"duel_desc": "ディーラーも全ての弾を知っている。お互いに手の内は公開。",
+		"cheat": "弾の順番",
+		"cheat_desc": "全ての弾の正確な順番を常に表示。\n{magnifier}と{phone}は自分には出なくなる。\n他のアイテムがその分よく出る。ディーラーには出る。",
+		"duel": "ディーラーは全てを知る",
+		"duel_desc": "ディーラーが全ての弾を知る。単独ならハードコア。\n弾の順番と併用で対等なデュエル。\nディーラーには{magnifier}と{phone}が出なくなる。",
 		"size": "大きい表示",
 		"size_desc": "弾の表示を2倍にする。",
 		"debug_log": "デバッグログ",
 		"debug_log_desc": "MODの動作、FPS、エラーをリアルタイムで記録します。\nMODSフォルダのBUCKSHOT_MODMENU.LOG(最大128MB)。",
+		"cheats": "チート",
+		"cheats_desc": "弾の順番、ライフ、アイテム、ショットガン。",
+		"mods": "MOD",
+		"mods_desc": "ディーラーは全てを知る、ライフ、装填ごとの弾数とアイテム数、\nアイテムプール。",
+		"n_on": "%d 個オン",
 		"eff_open": "リーダーボード有効のまま",
-		"eff_block": "リーダーボード無効",
 		"eff_confirm": "もう一度クリックで確定",
 		"this_ok": "このラン：リーダーボード対象",
 		"this_no": "このラン：リーダーボード対象外 - %s",
 		"this_void": "このラン：チート無効（リーダーボード保護なし）",
 		"next_ok": "次のラン：リーダーボード対象",
 		"next_no": "次のラン：リーダーボード対象外 - %s",
-		"was_cheat": "チートモードがオンだった",
-		"was_duel": "デュエルモードがオンだった",
-		"on_cheat": "チートモードがオン",
-		"on_duel": "デュエルモードがオン",
+		"was_cheat": "チートがオンだった",
+		"was_mod": "MODがオンだった",
+		"on_cheat": "チートがオン",
+		"on_mod": "MODがオン",
+		"cm_note": "チートとMODはラン全体に適用：\nリーダーボードもSTEAM実績もなし。",
+		"tab_know": "情報",
+		"tab_health": "ライフ",
+		"tab_items": "アイテム",
+		"tab_gun": "ショットガン",
+		"tab_rules": "ルール",
+		"tab_pool": "アイテムプール",
+		"ch_god": "無敵",
+		"ch_god_desc": "射撃や期限切れ薬でライフが減らない。",
+		"ch_refill": "ライフ全回復",
+		"ch_refill_desc": "自分のライフを満タンに。自分のターンのみ。",
+		"ch_dealer1": "ディーラーをライフ1に",
+		"ch_dealer1_desc": "ディーラーのライフが1になる。自分のターンのみ。",
+		"ch_item": "アイテム指定",
+		"ch_item_desc": "ケースから引くアイテムが全てこれになる。\nアイテムプールに含まれている必要あり（MOD参照）。",
+		"ch_items_n": "装填ごとの自分のアイテム数",
+		"ch_items_n_desc": "自分が引くアイテムの数。ディーラーの数は変わらない。",
+		"ch_flip": "装填中の弾を反転",
+		"ch_flip_desc": "実弾は空包に、空包は実弾に。自分のターンのみ。",
+		"ch_double": "ダメージ2倍",
+		"ch_double_desc": "ディーラーへの射撃で減るライフが2倍。",
+		"ch_cuffed": "手錠が外れない",
+		"ch_cuffed_desc": "手錠をかけたディーラーは次の装填まで手錠のまま。",
+		"md_health": "ライフ",
+		"md_health_desc": "ラウンド開始時の双方のライフ。\n変更は次のラウンドから反映。",
+		"md_shells": "装填ごとの弾数",
+		"md_shells_desc": "実弾と空包の割合はゲームとほぼ同じ。",
+		"md_items": "装填ごとのアイテム数",
+		"md_items_desc": "自分とディーラー、最初のラウンドにも適用。\n0 = アイテムなし。",
+		"pool_desc": "ケースから出る可能性のあるアイテム。\nオン = そのアイテムがないゲームモードでも出る。",
+		"pool_small": "アイテムプールが少なすぎるため、ゲーム本来のプールを使用。",
 		"scores_note": "スコアが送信されるのはダブル・オア・ナッシングのみ。",
 		"f1_close": "F1 = 閉じる",
 		"close": "[ 閉じる ]",
@@ -3354,6 +4601,9 @@ const STRINGS := {
 		"hud_gray": "灰色 = 不明",
 		"hud_flipped": "装填中：反転済み、不明",
 		"hud_duel": "デュエル",
+		"hud_hardcore": "ハードコア",
+		"hud_cheat": "チート",
+		"hud_mod": "MOD",
 		"hud_no_protect": "チート停止：リーダーボード保護なし",
 		"hud_hint": "F1 = MODメニュー",
 		"board_yes": "リーダーボード：対象",
@@ -3414,6 +4664,16 @@ const STRINGS := {
 		"v_custom": "カスタム",
 		"v_on": "オン",
 		"v_off": "オフ",
+		"v_random": "ランダム",
+		"v_use": "使う",
+		"v_not_in_pool": "プール外",
+		"v_dealer_only": "ディーラーのみ",
+		"v_you_only": "自分のみ",
+		"v_done": "完了",
+		"v_your_turn": "自分のターンのみ",
+		"v_in_game": "ゲーム中のみ",
+		"v_not_now": "今は使えない",
+		"v_no_protect": "保護なし",
 		"v_bilinear": "バイリニア",
 		"v_trilinear": "トライリニア",
 		"v_aniso": "異方性 %dX",
@@ -3441,26 +4701,61 @@ const STRINGS := {
 		"credit": "모드 제작: RHEINWOLF - 게임 제작: MIKE KLUBNIKA",
 		"memory_aid": "기억 보조",
 		"memory_aid_desc": "남은 실탄과 공포탄 수를 보여 줌.\n전화기나 돋보기로 본 탄은 색으로 표시.\n스스로도 기억할 수 있는 정보만.",
-		"cheat": "치트 모드",
-		"cheat_desc": "정확한 순서를 항상 추가로 보여 줌.",
-		"duel": "결투 모드",
-		"duel_desc": "딜러도 모든 탄을 안다. 양쪽 모두 패를 공개.",
+		"cheat": "탄 순서",
+		"cheat_desc": "모든 탄의 정확한 순서를 항상 보여 줌.\n{magnifier}, {phone}: 나에게는 더 이상 안 나옴.\n다른 아이템이 더 자주 나옴. 딜러는 그대로 뽑음.",
+		"duel": "딜러가 모든 걸 앎",
+		"duel_desc": "딜러가 모든 탄을 안다. 단독 = 하드코어.\n탄 순서와 함께 = 대등한 결투.\n{magnifier}, {phone}: 딜러에게 더 이상 안 나옴.",
 		"size": "큰 표시",
 		"size_desc": "탄 표시를 2배로 키움.",
 		"debug_log": "디버그 로그",
 		"debug_log_desc": "모드 동작, FPS, 오류를 실시간으로 기록합니다.\nMODS 폴더의 BUCKSHOT_MODMENU.LOG (최대 128MB).",
+		"cheats": "치트",
+		"cheats_desc": "탄 순서, 목숨, 아이템, 산탄총.",
+		"mods": "모드",
+		"mods_desc": "딜러가 모든 걸 앎, 목숨, 장전당 탄과 아이템 수, 아이템 풀.",
+		"n_on": "%d개 켬",
 		"eff_open": "리더보드 유지",
-		"eff_block": "리더보드 차단",
 		"eff_confirm": "확인하려면 다시 클릭",
 		"this_ok": "이번 판: 리더보드 가능",
 		"this_no": "이번 판: 리더보드 불가 - %s",
 		"this_void": "이번 판: 치트 무효 (리더보드 보호 없음)",
 		"next_ok": "다음 판: 리더보드 가능",
 		"next_no": "다음 판: 리더보드 불가 - %s",
-		"was_cheat": "치트 모드가 켜져 있었음",
-		"was_duel": "결투 모드가 켜져 있었음",
-		"on_cheat": "치트 모드 켜짐",
-		"on_duel": "결투 모드 켜짐",
+		"was_cheat": "치트가 켜져 있었음",
+		"was_mod": "모드가 켜져 있었음",
+		"on_cheat": "치트 켜짐",
+		"on_mod": "모드 켜짐",
+		"cm_note": "치트와 모드는 판 전체에 적용됨:\n리더보드도 STEAM 도전 과제도 없음.",
+		"tab_know": "정보",
+		"tab_health": "목숨",
+		"tab_items": "아이템",
+		"tab_gun": "산탄총",
+		"tab_rules": "규칙",
+		"tab_pool": "아이템 풀",
+		"ch_god": "무적",
+		"ch_god_desc": "사격과 상한 약으로 목숨을 잃지 않음.",
+		"ch_refill": "목숨 채우기",
+		"ch_refill_desc": "내 목숨을 가득 채움. 내 차례에만.",
+		"ch_dealer1": "딜러 목숨 1",
+		"ch_dealer1_desc": "딜러의 목숨이 1로 떨어짐. 내 차례에만.",
+		"ch_item": "아이템 선택",
+		"ch_item_desc": "가방에서 뽑는 아이템이 모두 이것이 됨.\n아이템 풀에 있어야 함 (모드 참고).",
+		"ch_items_n": "장전당 내 아이템 수",
+		"ch_items_n_desc": "내가 뽑는 아이템 수. 딜러의 수는 그대로.",
+		"ch_flip": "약실 탄 뒤집기",
+		"ch_flip_desc": "실탄은 공포탄으로, 공포탄은 실탄으로. 내 차례에만.",
+		"ch_double": "피해 2배",
+		"ch_double_desc": "딜러를 쏘면 목숨이 2배로 줄어듦.",
+		"ch_cuffed": "끝없는 수갑",
+		"ch_cuffed_desc": "수갑을 찬 딜러는 다음 장전까지 수갑을 찬 채로 있음.",
+		"md_health": "목숨",
+		"md_health_desc": "라운드 시작 시 양쪽 목숨.\n변경은 다음 라운드부터 적용.",
+		"md_shells": "장전당 탄 수",
+		"md_shells_desc": "실탄과 공포탄 비율은 게임과 거의 같음.",
+		"md_items": "장전당 아이템 수",
+		"md_items_desc": "나와 딜러 모두, 첫 라운드에도 적용.\n0 = 아이템 없음.",
+		"pool_desc": "가방에서 나올 수 있는 아이템.\n켬 = 그 아이템이 없는 게임 모드에서도 나옴.",
+		"pool_small": "아이템 풀이 너무 작음: 게임 기본 풀을 사용.",
 		"scores_note": "점수는 더블 아니면 꽝 모드에서만 업로드됨.",
 		"f1_close": "F1 = 닫기",
 		"close": "[ 닫기 ]",
@@ -3470,6 +4765,9 @@ const STRINGS := {
 		"hud_gray": "회색 = 알 수 없음",
 		"hud_flipped": "약실: 뒤집힘, 알 수 없음",
 		"hud_duel": "결투",
+		"hud_hardcore": "하드코어",
+		"hud_cheat": "치트",
+		"hud_mod": "모드",
 		"hud_no_protect": "치트 꺼짐: 리더보드 보호 없음",
 		"hud_hint": "F1 = 모드 메뉴",
 		"board_yes": "리더보드: 가능",
@@ -3530,6 +4828,16 @@ const STRINGS := {
 		"v_custom": "사용자 지정",
 		"v_on": "켬",
 		"v_off": "끔",
+		"v_random": "무작위",
+		"v_use": "사용",
+		"v_not_in_pool": "풀에 없음",
+		"v_dealer_only": "딜러만",
+		"v_you_only": "나만",
+		"v_done": "완료",
+		"v_your_turn": "내 차례에만",
+		"v_in_game": "게임 중에만",
+		"v_not_now": "지금은 불가",
+		"v_no_protect": "보호 없음",
 		"v_bilinear": "이중선형",
 		"v_trilinear": "삼중선형",
 		"v_aniso": "이방성 %dX",
@@ -3557,26 +4865,61 @@ const STRINGS := {
 		"credit": "AUTOR MODA: RHEINWOLF - AUTOR GRY: MIKE KLUBNIKA",
 		"memory_aid": "PODPOWIEDŹ",
 		"memory_aid_desc": "POKAZUJE, ILE OSTRYCH I ŚLEPYCH NABOJÓW ZOSTAŁO.\nNABOJE POKAZANE PRZEZ TELEFON LUB LUPĘ SĄ KOLOROWE.\nTYLKO TO, CO MOŻNA ZAPAMIĘTAĆ SAMODZIELNIE.",
-		"cheat": "TRYB OSZUSTWA",
-		"cheat_desc": "DODATKOWO ZAWSZE POKAZUJE DOKŁADNĄ KOLEJNOŚĆ.",
-		"duel": "TRYB POJEDYNKU",
-		"duel_desc": "KRUPIER TEŻ ZNA KAŻDY NABÓJ.\nKARTY NA STÓŁ PO OBU STRONACH.",
+		"cheat": "KOLEJNOŚĆ NABOJÓW",
+		"cheat_desc": "ZAWSZE POKAZUJE DOKŁADNĄ KOLEJNOŚĆ WSZYSTKICH NABOJÓW.\n{magnifier} I {phone} JUŻ CI NIE WYPADAJĄ:\nINNE PRZEDMIOTY WYPADAJĄ CZĘŚCIEJ. KRUPIER DALEJ JE DOSTAJE.",
+		"duel": "KRUPIER WIE WSZYSTKO",
+		"duel_desc": "KRUPIER ZNA KAŻDY NABÓJ. OSOBNO = HARDCORE.\nZ KOLEJNOŚCIĄ NABOJÓW = POJEDYNEK NA RÓWNI.\nKRUPIEROWI NIE WYPADAJĄ JUŻ {magnifier} I {phone}.",
 		"size": "DUŻY WSKAŹNIK",
 		"size_desc": "PODWAJA WSKAŹNIK NABOJÓW.",
 		"debug_log": "DZIENNIK DEBUGOWANIA",
 		"debug_log_desc": "ZAPISUJE NA BIEŻĄCO DZIAŁANIA MODA, FPS I BŁĘDY\nW BUCKSHOT_MODMENU.LOG W FOLDERZE MODS. DO 128 MB.",
+		"cheats": "OSZUSTWA",
+		"cheats_desc": "KOLEJNOŚĆ NABOJÓW, ŻYCIA, PRZEDMIOTY, STRZELBA.",
+		"mods": "MODY",
+		"mods_desc": "KRUPIER WIE WSZYSTKO, ŻYCIA,\nNABOJE I PRZEDMIOTY NA ŁADOWANIE, PULA PRZEDMIOTÓW.",
+		"n_on": "WŁ.: %d",
 		"eff_open": "RANKING POZOSTAJE OTWARTY",
-		"eff_block": "BLOKUJE RANKING",
 		"eff_confirm": "KLIKNIJ PONOWNIE, BY POTWIERDZIĆ",
 		"this_ok": "TA ROZGRYWKA: RANKING MOŻLIWY",
 		"this_no": "TA ROZGRYWKA: BEZ RANKINGU - %s",
 		"this_void": "TA ROZGRYWKA: OSZUSTWA NIEAKTYWNE (BRAK OCHRONY RANKINGU)",
 		"next_ok": "NASTĘPNA ROZGRYWKA: RANKING MOŻLIWY",
 		"next_no": "NASTĘPNA ROZGRYWKA: BEZ RANKINGU - %s",
-		"was_cheat": "TRYB OSZUSTWA BYŁ WŁĄCZONY",
-		"was_duel": "TRYB POJEDYNKU BYŁ WŁĄCZONY",
-		"on_cheat": "TRYB OSZUSTWA WŁĄCZONY",
-		"on_duel": "TRYB POJEDYNKU WŁĄCZONY",
+		"was_cheat": "OSZUSTWO BYŁO WŁĄCZONE",
+		"was_mod": "MOD BYŁ WŁĄCZONY",
+		"on_cheat": "OSZUSTWO WŁĄCZONE",
+		"on_mod": "MOD WŁĄCZONY",
+		"cm_note": "OSZUSTWA I MODY DOTYCZĄ CAŁEJ ROZGRYWKI:\nBEZ RANKINGU I OSIĄGNIĘĆ STEAM.",
+		"tab_know": "WIEDZA",
+		"tab_health": "ŻYCIA",
+		"tab_items": "PRZEDMIOTY",
+		"tab_gun": "STRZELBA",
+		"tab_rules": "ZASADY",
+		"tab_pool": "PULA PRZEDMIOTÓW",
+		"ch_god": "NIEŚMIERTELNOŚĆ",
+		"ch_god_desc": "STRZAŁY I PRZETERMINOWANY LEK NIE ODBIERAJĄ CI ŻYĆ.",
+		"ch_refill": "UZUPEŁNIJ ŻYCIA",
+		"ch_refill_desc": "TWOJE ŻYCIA ZNÓW PEŁNE. W TWOJEJ TURZE.",
+		"ch_dealer1": "KRUPIER NA 1 ŻYCIE",
+		"ch_dealer1_desc": "KRUPIER SPADA DO 1 ŻYCIA. W TWOJEJ TURZE.",
+		"ch_item": "WYBIERZ PRZEDMIOT",
+		"ch_item_desc": "KAŻDY PRZEDMIOT WYCIĄGNIĘTY Z WALIZKI TO TEN.\nMUSI BYĆ W PULI PRZEDMIOTÓW (ZOBACZ MODY).",
+		"ch_items_n": "TWOJE PRZEDMIOTY NA ŁADOWANIE",
+		"ch_items_n_desc": "ILE PRZEDMIOTÓW WYCIĄGASZ. KRUPIER ZACHOWUJE SWOJĄ LICZBĘ.",
+		"ch_flip": "ODWRÓĆ NABÓJ W KOMORZE",
+		"ch_flip_desc": "OSTRY STAJE SIĘ ŚLEPY, ŚLEPY OSTRY. W TWOJEJ TURZE.",
+		"ch_double": "PODWÓJNE OBRAŻENIA",
+		"ch_double_desc": "TWOJE STRZAŁY W KRUPIERA ODBIERAJĄ MU DWA RAZY WIĘCEJ ŻYĆ.",
+		"ch_cuffed": "WIECZNE KAJDANKI",
+		"ch_cuffed_desc": "SKUTY KRUPIER ZOSTAJE SKUTY DO NASTĘPNEGO ŁADOWANIA.",
+		"md_health": "ŻYCIA",
+		"md_health_desc": "ŻYCIA OBU STRON NA POCZĄTKU RUNDY.\nZMIANA DZIAŁA OD NASTĘPNEJ RUNDY.",
+		"md_shells": "NABOJE NA ŁADOWANIE",
+		"md_shells_desc": "OSTRE I ŚLEPE ZACHOWUJĄ MNIEJ WIĘCEJ PROPORCJE GRY.",
+		"md_items": "PRZEDMIOTY NA ŁADOWANIE",
+		"md_items_desc": "DLA CIEBIE I KRUPIERA, TAKŻE W PIERWSZEJ RUNDZIE.\n0 = BEZ PRZEDMIOTÓW.",
+		"pool_desc": "JAKIE PRZEDMIOTY MOGĄ WYPAŚĆ Z WALIZKI.\nWŁ. = TAKŻE W TRYBIE GRY, KTÓRY GO POMIJA.",
+		"pool_small": "PULA PRZEDMIOTÓW ZA MAŁA: UŻYWANA JEST PULA GRY.",
 		"scores_note": "GRA WYSYŁA WYNIKI TYLKO W TRYBIE PODWÓJNA STAWKA ALBO NIC.",
 		"f1_close": "F1 = ZAMKNIJ",
 		"close": "[ ZAMKNIJ ]",
@@ -3586,6 +4929,9 @@ const STRINGS := {
 		"hud_gray": "SZARY = NIEZNANY",
 		"hud_flipped": "W KOMORZE: ODWRÓCONY, NIEZNANY",
 		"hud_duel": "POJEDYNEK",
+		"hud_hardcore": "HARDCORE",
+		"hud_cheat": "OSZUSTWA",
+		"hud_mod": "MODY",
 		"hud_no_protect": "OSZUSTWA WYŁ.: BRAK OCHRONY RANKINGU",
 		"hud_hint": "F1 = MENU MODA",
 		"board_yes": "RANKING: TAK",
@@ -3646,6 +4992,16 @@ const STRINGS := {
 		"v_custom": "WŁASNE",
 		"v_on": "WŁ.",
 		"v_off": "WYŁ.",
+		"v_random": "LOSOWO",
+		"v_use": "UŻYJ",
+		"v_not_in_pool": "NIE MA W PULI",
+		"v_dealer_only": "TYLKO KRUPIER",
+		"v_you_only": "TYLKO TY",
+		"v_done": "GOTOWE",
+		"v_your_turn": "TYLKO W TWOJEJ TURZE",
+		"v_in_game": "TYLKO W GRZE",
+		"v_not_now": "TERAZ NIEMOŻLIWE",
+		"v_no_protect": "BRAK OCHRONY",
 		"v_bilinear": "DWULINIOWY",
 		"v_trilinear": "TRÓJLINIOWY",
 		"v_aniso": "ANIZOTROPOWY %dX",
@@ -3673,26 +5029,61 @@ const STRINGS := {
 		"credit": "MOD DE RHEINWOLF - JOGO DE MIKE KLUBNIKA",
 		"memory_aid": "AJUDA DE MEMÓRIA",
 		"memory_aid_desc": "MOSTRA QUANTAS MUNIÇÕES REAIS E SEM BALA RESTAM.\nAS MUNIÇÕES VISTAS COM TELEFONE OU LUPA FICAM A CORES.\nSÓ O QUE TAMBÉM CONSEGUIRIAS MEMORIZAR.",
-		"cheat": "MODO TRAPAÇA",
-		"cheat_desc": "MOSTRA TAMBÉM A ORDEM EXATA, O TEMPO TODO.",
-		"duel": "MODO DUELO",
-		"duel_desc": "O DEALER TAMBÉM CONHECE CADA MUNIÇÃO.\nCARTAS NA MESA DOS DOIS LADOS.",
+		"cheat": "ORDEM DAS MUNIÇÕES",
+		"cheat_desc": "MOSTRA SEMPRE A ORDEM EXATA DE TODAS AS MUNIÇÕES.\nJÁ NÃO TIRAS {magnifier} NEM {phone}:\nOS TEUS OUTROS ITENS SAEM MAIS VEZES. O DEALER AINDA OS TIRA.",
+		"duel": "O DEALER SABE TUDO",
+		"duel_desc": "O DEALER CONHECE CADA MUNIÇÃO. SOZINHO = HARDCORE.\nCOM ORDEM DAS MUNIÇÕES = DUELO DE IGUAL PARA IGUAL.\nO DEALER JÁ NÃO TIRA {magnifier} NEM {phone}.",
 		"size": "PAINEL GRANDE",
 		"size_desc": "DUPLICA O PAINEL DE MUNIÇÃO.",
 		"debug_log": "LOG DE DEPURAÇÃO",
 		"debug_log_desc": "REGISTRA EM TEMPO REAL O QUE O MOD FAZ, FPS E ERROS\nEM BUCKSHOT_MODMENU.LOG NA PASTA MODS. ATÉ 128 MB.",
+		"cheats": "TRAPAÇAS",
+		"cheats_desc": "ORDEM DAS MUNIÇÕES, VIDAS, ITENS, ESPINGARDA.",
+		"mods": "MODS",
+		"mods_desc": "O DEALER SABE TUDO, VIDAS, MUNIÇÕES E ITENS POR CARGA,\nCONJUNTO DE ITENS.",
+		"n_on": "ATIVOS: %d",
 		"eff_open": "CLASSIFICAÇÃO ABERTA",
-		"eff_block": "BLOQUEIA A CLASSIFICAÇÃO",
 		"eff_confirm": "CLICA OUTRA VEZ PARA CONFIRMAR",
 		"this_ok": "ESTA PARTIDA: CLASSIFICAÇÃO POSSÍVEL",
 		"this_no": "ESTA PARTIDA: SEM CLASSIFICAÇÃO - %s",
 		"this_void": "ESTA PARTIDA: TRAPAÇAS SEM EFEITO (FALTA A PROTEÇÃO)",
 		"next_ok": "PRÓXIMA PARTIDA: CLASSIFICAÇÃO POSSÍVEL",
 		"next_no": "PRÓXIMA PARTIDA: SEM CLASSIFICAÇÃO - %s",
-		"was_cheat": "O MODO TRAPAÇA ESTEVE ATIVO",
-		"was_duel": "O MODO DUELO ESTEVE ATIVO",
-		"on_cheat": "MODO TRAPAÇA ATIVO",
-		"on_duel": "MODO DUELO ATIVO",
+		"was_cheat": "UMA TRAPAÇA ESTEVE ATIVA",
+		"was_mod": "UM MOD ESTEVE ATIVO",
+		"on_cheat": "UMA TRAPAÇA ESTÁ ATIVA",
+		"on_mod": "UM MOD ESTÁ ATIVO",
+		"cm_note": "TRAPAÇAS E MODS CONTAM PARA A PARTIDA INTEIRA:\nSEM CLASSIFICAÇÃO NEM CONQUISTAS STEAM.",
+		"tab_know": "CONHECIMENTO",
+		"tab_health": "VIDAS",
+		"tab_items": "ITENS",
+		"tab_gun": "ESPINGARDA",
+		"tab_rules": "REGRAS",
+		"tab_pool": "CONJUNTO DE ITENS",
+		"ch_god": "INVULNERÁVEL",
+		"ch_god_desc": "TIROS E REMÉDIO EXPIRADO NÃO TE TIRAM VIDAS.",
+		"ch_refill": "REPOR VIDAS",
+		"ch_refill_desc": "AS TUAS VIDAS VOLTAM AO MÁXIMO. NA TUA VEZ.",
+		"ch_dealer1": "DEALER COM 1 VIDA",
+		"ch_dealer1_desc": "O DEALER DESCE PARA 1 VIDA. NA TUA VEZ.",
+		"ch_item": "ESCOLHER ITEM",
+		"ch_item_desc": "CADA ITEM QUE TIRAS DA MALETA É ESTE.\nTEM DE ESTAR NO CONJUNTO DE ITENS (VER MODS).",
+		"ch_items_n": "OS TEUS ITENS POR CARGA",
+		"ch_items_n_desc": "QUANTOS ITENS TIRAS. O DEALER MANTÉM O SEU NÚMERO.",
+		"ch_flip": "INVERTER MUNIÇÃO NA CÂMARA",
+		"ch_flip_desc": "REAL PASSA A SEM BALA, SEM BALA PASSA A REAL. NA TUA VEZ.",
+		"ch_double": "DANO A DOBRAR",
+		"ch_double_desc": "OS TEUS TIROS NO DEALER TIRAM-LHE O DOBRO DAS VIDAS.",
+		"ch_cuffed": "ALGEMAS SEM FIM",
+		"ch_cuffed_desc": "UM DEALER ALGEMADO FICA ALGEMADO ATÉ À PRÓXIMA CARGA.",
+		"md_health": "VIDAS",
+		"md_health_desc": "VIDAS DE AMBOS OS LADOS NO INÍCIO DE UMA RONDA.\nUMA ALTERAÇÃO VALE A PARTIR DA PRÓXIMA RONDA.",
+		"md_shells": "MUNIÇÕES POR CARGA",
+		"md_shells_desc": "REAIS E SEM BALA MANTÊM MAIS OU MENOS A MISTURA DO JOGO.",
+		"md_items": "ITENS POR CARGA",
+		"md_items_desc": "PARA TI E PARA O DEALER, TAMBÉM NA PRIMEIRA RONDA.\n0 = SEM ITENS.",
+		"pool_desc": "QUE ITENS PODEM SAIR DA MALETA.\nLIGADO = TAMBÉM NUM MODO DE JOGO QUE DEIXA O ITEM DE FORA.",
+		"pool_small": "CONJUNTO DE ITENS PEQUENO DEMAIS: USA-SE O DO JOGO.",
 		"scores_note": "O JOGO SÓ ENVIA PONTUAÇÕES NO MODO O DOBRO OU NADA.",
 		"f1_close": "F1 = FECHAR",
 		"close": "[ FECHAR ]",
@@ -3702,6 +5093,9 @@ const STRINGS := {
 		"hud_gray": "CINZENTO = DESCONHECIDA",
 		"hud_flipped": "NA CÂMARA: INVERTIDA, DESCONHECIDA",
 		"hud_duel": "DUELO",
+		"hud_hardcore": "HARDCORE",
+		"hud_cheat": "TRAPAÇAS",
+		"hud_mod": "MODS",
 		"hud_no_protect": "TRAPAÇAS DESLIGADAS: FALTA A PROTEÇÃO",
 		"hud_hint": "F1 = MENU DE MODS",
 		"board_yes": "CLASSIFICAÇÃO: SIM",
@@ -3762,6 +5156,16 @@ const STRINGS := {
 		"v_custom": "PERSONALIZADO",
 		"v_on": "LIGADO",
 		"v_off": "DESLIGADO",
+		"v_random": "ALEATÓRIO",
+		"v_use": "USAR",
+		"v_not_in_pool": "FORA DO CONJUNTO",
+		"v_dealer_only": "SÓ O DEALER",
+		"v_you_only": "SÓ TU",
+		"v_done": "FEITO",
+		"v_your_turn": "SÓ NA TUA VEZ",
+		"v_in_game": "SÓ NUMA PARTIDA",
+		"v_not_now": "AGORA NÃO É POSSÍVEL",
+		"v_no_protect": "SEM PROTEÇÃO",
 		"v_bilinear": "BILINEAR",
 		"v_trilinear": "TRILINEAR",
 		"v_aniso": "ANISOTRÓPICO %dX",
@@ -3789,26 +5193,61 @@ const STRINGS := {
 		"credit": "MOD VON RHEINWOLF - SPIEL VON MIKE KLUBNIKA",
 		"memory_aid": "MERKHILFE",
 		"memory_aid_desc": "ZEIGT, WIE VIELE SCHARFE UND LEERE NOCH ÜBRIG SIND.\nVON TELEFON ODER LUPE GEZEIGTE PATRONEN SIND FARBIG.\nNUR DAS, WAS DU DIR AUCH SELBST MERKEN KÖNNTEST.",
-		"cheat": "CHEAT-MODUS",
-		"cheat_desc": "ZEIGT ZUSÄTZLICH DAUERHAFT DIE GENAUE REIHENFOLGE.",
-		"duel": "DUELL-MODUS",
-		"duel_desc": "AUCH DER DEALER KENNT JEDE PATRONE.\nOFFENE KARTEN AUF BEIDEN SEITEN.",
+		"cheat": "PATRONEN-REIHENFOLGE",
+		"cheat_desc": "ZEIGT DAUERHAFT DIE GENAUE REIHENFOLGE ALLER PATRONEN.\n{magnifier} UND {phone} ZIEHST DU NICHT MEHR:\nDEINE ANDEREN ITEMS KOMMEN ÖFTER. DER DEALER ZIEHT SIE WEITER.",
+		"duel": "DEALER WEISS ALLES",
+		"duel_desc": "DER DEALER KENNT JEDE PATRONE. ALLEIN = HARDCORE.\nMIT PATRONEN-REIHENFOLGE = DUELL AUF AUGENHÖHE.\n{magnifier} UND {phone} ZIEHT ER NICHT MEHR.",
 		"size": "GROSSE ANZEIGE",
 		"size_desc": "VERDOPPELT DIE PATRONENANZEIGE.",
 		"debug_log": "DEBUG-LOG",
 		"debug_log_desc": "SCHREIBT LIVE, WAS DIE MOD TUT, FPS UND FEHLER\nIN BUCKSHOT_MODMENU.LOG IM MODS-ORDNER. BIS 128 MB.",
+		"cheats": "CHEATS",
+		"cheats_desc": "PATRONEN-REIHENFOLGE, LEBEN, ITEMS, SCHROTFLINTE.",
+		"mods": "MODS",
+		"mods_desc": "DEALER WEISS ALLES, LEBEN, PATRONEN UND ITEMS PRO LADUNG,\nITEM-POOL.",
+		"n_on": "%d AN",
 		"eff_open": "LEADERBOARD BLEIBT OFFEN",
-		"eff_block": "SPERRT LEADERBOARD",
 		"eff_confirm": "NOCHMAL KLICKEN = BESTÄTIGEN",
 		"this_ok": "DIESER LAUF: LEADERBOARD MÖGLICH",
 		"this_no": "DIESER LAUF: KEIN LEADERBOARD - %s",
 		"this_void": "DIESER LAUF: CHEATS WIRKUNGSLOS (LEADERBOARD-SCHUTZ FEHLT)",
 		"next_ok": "NÄCHSTER LAUF: LEADERBOARD MÖGLICH",
 		"next_no": "NÄCHSTER LAUF: KEIN LEADERBOARD - %s",
-		"was_cheat": "CHEAT-MODUS WAR AN",
-		"was_duel": "DUELL-MODUS WAR AN",
-		"on_cheat": "CHEAT-MODUS AN",
-		"on_duel": "DUELL-MODUS AN",
+		"was_cheat": "EIN CHEAT WAR AN",
+		"was_mod": "EINE MOD WAR AN",
+		"on_cheat": "EIN CHEAT IST AN",
+		"on_mod": "EINE MOD IST AN",
+		"cm_note": "CHEATS UND MODS GELTEN FÜR DEN GANZEN LAUF:\nKEIN LEADERBOARD, KEINE STEAM-ERFOLGE.",
+		"tab_know": "WISSEN",
+		"tab_health": "LEBEN",
+		"tab_items": "ITEMS",
+		"tab_gun": "SCHROTFLINTE",
+		"tab_rules": "REGELN",
+		"tab_pool": "ITEM-POOL",
+		"ch_god": "UNVERWUNDBAR",
+		"ch_god_desc": "SCHÜSSE UND ABGELAUFENE MEDIKAMENTE KOSTEN DICH KEIN LEBEN.",
+		"ch_refill": "LEBEN AUFFÜLLEN",
+		"ch_refill_desc": "DEINE LEBEN WIEDER VOLL. WENN DU DRAN BIST.",
+		"ch_dealer1": "DEALER AUF 1 LEBEN",
+		"ch_dealer1_desc": "DER DEALER FÄLLT AUF 1 LEBEN. WENN DU DRAN BIST.",
+		"ch_item": "ITEM WÄHLEN",
+		"ch_item_desc": "JEDES ITEM, DAS DU AUS DEM KOFFER ZIEHST, IST DIESES.\nES MUSS IM ITEM-POOL SEIN (SIEHE MODS).",
+		"ch_items_n": "DEINE ITEMS PRO LADUNG",
+		"ch_items_n_desc": "WIE VIELE ITEMS DU ZIEHST. DER DEALER BEHÄLT SEINE ANZAHL.",
+		"ch_flip": "PATRONE IM LAUF UMDREHEN",
+		"ch_flip_desc": "SCHARF WIRD LEER, LEER WIRD SCHARF. WENN DU DRAN BIST.",
+		"ch_double": "DOPPELTER SCHADEN",
+		"ch_double_desc": "DEINE SCHÜSSE AUF DEN DEALER KOSTEN IHN DOPPELT SO VIELE LEBEN.",
+		"ch_cuffed": "ENDLOSE HANDSCHELLEN",
+		"ch_cuffed_desc": "EIN GEFESSELTER DEALER BLEIBT ES BIS ZUR NÄCHSTEN LADUNG.",
+		"md_health": "LEBEN",
+		"md_health_desc": "LEBEN BEIDER SEITEN ZU BEGINN EINER RUNDE.\nEINE ÄNDERUNG GILT AB DER NÄCHSTEN RUNDE.",
+		"md_shells": "PATRONEN PRO LADUNG",
+		"md_shells_desc": "SCHARFE UND LEERE BEHALTEN ETWA DIE MISCHUNG DES SPIELS.",
+		"md_items": "ITEMS PRO LADUNG",
+		"md_items_desc": "FÜR DICH UND DEN DEALER, AUCH IN DER ERSTEN RUNDE.\n0 = KEINE ITEMS.",
+		"pool_desc": "WELCHE ITEMS AUS DEM KOFFER KOMMEN KÖNNEN.\nAN = AUCH IN EINEM SPIELMODUS, DER DAS ITEM WEGLÄSST.",
+		"pool_small": "ITEM-POOL ZU KLEIN: DER POOL DES SPIELS WIRD GENUTZT.",
 		"scores_note": "DAS SPIEL LÄDT SCORES NUR BEI DOPPELT ODER NICHTS HOCH.",
 		"f1_close": "F1 = SCHLIESSEN",
 		"close": "[ SCHLIESSEN ]",
@@ -3818,6 +5257,9 @@ const STRINGS := {
 		"hud_gray": "GRAU = UNBEKANNT",
 		"hud_flipped": "IM LAUF: UMGEDREHT, UNBEKANNT",
 		"hud_duel": "DUELL",
+		"hud_hardcore": "HARDCORE",
+		"hud_cheat": "CHEATS",
+		"hud_mod": "MODS",
 		"hud_no_protect": "CHEATS AUS: LEADERBOARD-SCHUTZ FEHLT",
 		"hud_hint": "F1 = MOD-MENÜ",
 		"board_yes": "LEADERBOARD: JA",
@@ -3878,6 +5320,16 @@ const STRINGS := {
 		"v_custom": "ANGEPASST",
 		"v_on": "AN",
 		"v_off": "AUS",
+		"v_random": "ZUFÄLLIG",
+		"v_use": "NUTZEN",
+		"v_not_in_pool": "NICHT IM POOL",
+		"v_dealer_only": "NUR DEALER",
+		"v_you_only": "NUR DU",
+		"v_done": "ERLEDIGT",
+		"v_your_turn": "NUR WENN DU DRAN BIST",
+		"v_in_game": "NUR IM SPIEL",
+		"v_not_now": "GERADE NICHT MÖGLICH",
+		"v_no_protect": "KEIN SCHUTZ",
 		"v_bilinear": "BILINEAR",
 		"v_trilinear": "TRILINEAR",
 		"v_aniso": "ANISOTROP %dX",
@@ -3905,26 +5357,61 @@ const STRINGS := {
 		"credit": "MODU YAPAN: RHEINWOLF - OYUNU YAPAN: MIKE KLUBNIKA",
 		"memory_aid": "HAFIZA YARDIMI",
 		"memory_aid_desc": "KAÇ GERÇEK FİŞEK VE KURUSIKI KALDIĞINI GÖSTERİR.\nTELEFON VEYA BÜYÜTEÇLE GÖRÜLEN FİŞEKLER RENKLİ.\nSADECE KENDİN DE AKLINDA TUTABİLECEĞİN BİLGİ.",
-		"cheat": "HİLE MODU",
-		"cheat_desc": "EK OLARAK TAM SIRAYI SÜREKLİ GÖSTERİR.",
-		"duel": "DÜELLO MODU",
-		"duel_desc": "KRUPİYE DE HER FİŞEĞİ BİLİR.\nİKİ TARAFIN DA KARTLARI AÇIK.",
+		"cheat": "FİŞEK SIRASI",
+		"cheat_desc": "TÜM FİŞEKLERİN TAM SIRASINI SÜREKLİ GÖSTERİR.\n{magnifier} VE {phone} ARTIK SANA ÇIKMAZ:\nDİĞER EŞYALARIN DAHA SIK ÇIKAR. KRUPİYE ONLARI YİNE ÇEKER.",
+		"duel": "KRUPİYE HER ŞEYİ BİLİR",
+		"duel_desc": "KRUPİYE HER FİŞEĞİ BİLİR. TEK BAŞINA = HARDCORE.\nFİŞEK SIRASI İLE = EŞİT ŞARTLARDA DÜELLO.\n{magnifier} VE {phone} ARTIK KRUPİYEYE ÇIKMAZ.",
 		"size": "BÜYÜK GÖSTERGE",
 		"size_desc": "FİŞEK GÖSTERGESİNİ İKİ KATINA ÇIKARIR.",
 		"debug_log": "HATA AYIKLAMA KAYDI",
 		"debug_log_desc": "MODUN YAPTIKLARINI, FPS'İ VE HATALARI ANINDA MODS\nKLASÖRÜNDEKİ BUCKSHOT_MODMENU.LOG'A YAZAR. EN FAZLA 128 MB.",
+		"cheats": "HİLELER",
+		"cheats_desc": "FİŞEK SIRASI, CANLAR, EŞYALAR, POMPALI TÜFEK.",
+		"mods": "MODLAR",
+		"mods_desc": "KRUPİYE HER ŞEYİ BİLİR, CANLAR, DOLUM BAŞINA FİŞEK VE EŞYA,\nEŞYA HAVUZU.",
+		"n_on": "%d AÇIK",
 		"eff_open": "SKOR TABLOSU AÇIK KALIR",
-		"eff_block": "SKOR TABLOSUNU KAPATIR",
 		"eff_confirm": "ONAYLAMAK İÇİN TEKRAR TIKLA",
 		"this_ok": "BU OYUN: SKOR TABLOSU MÜMKÜN",
 		"this_no": "BU OYUN: SKOR TABLOSU YOK - %s",
 		"this_void": "BU OYUN: HİLELER ETKİSİZ (SKOR KORUMASI YOK)",
 		"next_ok": "SONRAKİ OYUN: SKOR TABLOSU MÜMKÜN",
 		"next_no": "SONRAKİ OYUN: SKOR TABLOSU YOK - %s",
-		"was_cheat": "HİLE MODU AÇIKTI",
-		"was_duel": "DÜELLO MODU AÇIKTI",
-		"on_cheat": "HİLE MODU AÇIK",
-		"on_duel": "DÜELLO MODU AÇIK",
+		"was_cheat": "BİR HİLE AÇIKTI",
+		"was_mod": "BİR MOD AÇIKTI",
+		"on_cheat": "BİR HİLE AÇIK",
+		"on_mod": "BİR MOD AÇIK",
+		"cm_note": "HİLELER VE MODLAR TÜM OYUN İÇİN GEÇERLİ:\nSKOR TABLOSU YOK, STEAM BAŞARIMLARI YOK.",
+		"tab_know": "BİLGİ",
+		"tab_health": "CANLAR",
+		"tab_items": "EŞYALAR",
+		"tab_gun": "TÜFEK",
+		"tab_rules": "KURALLAR",
+		"tab_pool": "EŞYA HAVUZU",
+		"ch_god": "ÖLÜMSÜZLÜK",
+		"ch_god_desc": "ATIŞLAR VE SON KULLANMA TARİHİ GEÇMİŞ İLAÇ CANINI GÖTÜRMEZ.",
+		"ch_refill": "CANLARI DOLDUR",
+		"ch_refill_desc": "CANLARIN YENİDEN DOLU. SENİN SIRANDA.",
+		"ch_dealer1": "KRUPİYE 1 CANA",
+		"ch_dealer1_desc": "KRUPİYE 1 CANA DÜŞER. SENİN SIRANDA.",
+		"ch_item": "EŞYA SEÇ",
+		"ch_item_desc": "ÇANTADAN ÇEKTİĞİN HER EŞYA BU OLUR.\nEŞYA HAVUZUNDA OLMALI (BKZ. MODLAR).",
+		"ch_items_n": "DOLUM BAŞINA EŞYALARIN",
+		"ch_items_n_desc": "KAÇ EŞYA ÇEKECEĞİN. KRUPİYENİN SAYISI AYNI KALIR.",
+		"ch_flip": "NAMLUDAKİ FİŞEĞİ ÇEVİR",
+		"ch_flip_desc": "GERÇEK KURUSIKI OLUR, KURUSIKI GERÇEK OLUR. SENİN SIRANDA.",
+		"ch_double": "ÇİFT HASAR",
+		"ch_double_desc": "KRUPİYEYE ATIŞLARIN İKİ KAT CAN GÖTÜRÜR.",
+		"ch_cuffed": "SONSUZ KELEPÇE",
+		"ch_cuffed_desc": "KELEPÇELİ KRUPİYE SONRAKİ DOLUMA KADAR KELEPÇELİ KALIR.",
+		"md_health": "CANLAR",
+		"md_health_desc": "TURUN BAŞINDA İKİ TARAFIN CANLARI.\nDEĞİŞİKLİK SONRAKİ TURDAN İTİBAREN GEÇERLİ.",
+		"md_shells": "DOLUM BAŞINA FİŞEK",
+		"md_shells_desc": "GERÇEK VE KURUSIKI ORANI OYUNDAKİNE YAKIN KALIR.",
+		"md_items": "DOLUM BAŞINA EŞYA",
+		"md_items_desc": "SENİN VE KRUPİYE İÇİN, İLK TURDA DA.\n0 = EŞYA YOK.",
+		"pool_desc": "ÇANTADAN HANGİ EŞYALARIN ÇIKABİLECEĞİ.\nAÇIK = O EŞYAYI İÇERMEYEN OYUN MODUNDA DA.",
+		"pool_small": "EŞYA HAVUZU ÇOK KÜÇÜK: OYUNUN KENDİ HAVUZU KULLANILIYOR.",
 		"scores_note": "OYUN SKORLARI SADECE YA HEP YA HİÇ MODUNDA YÜKLER.",
 		"f1_close": "F1 = KAPAT",
 		"close": "[ KAPAT ]",
@@ -3934,6 +5421,9 @@ const STRINGS := {
 		"hud_gray": "GRİ = BİLİNMİYOR",
 		"hud_flipped": "NAMLUDA: TERS ÇEVRİLDİ, BİLİNMİYOR",
 		"hud_duel": "DÜELLO",
+		"hud_hardcore": "HARDCORE",
+		"hud_cheat": "HİLELER",
+		"hud_mod": "MODLAR",
 		"hud_no_protect": "HİLELER KAPALI: SKOR KORUMASI YOK",
 		"hud_hint": "F1 = MOD MENÜSÜ",
 		"board_yes": "SKOR TABLOSU: EVET",
@@ -3994,6 +5484,16 @@ const STRINGS := {
 		"v_custom": "ÖZEL",
 		"v_on": "AÇIK",
 		"v_off": "KAPALI",
+		"v_random": "RASTGELE",
+		"v_use": "KULLAN",
+		"v_not_in_pool": "HAVUZDA YOK",
+		"v_dealer_only": "SADECE KRUPİYE",
+		"v_you_only": "SADECE SEN",
+		"v_done": "TAMAM",
+		"v_your_turn": "SADECE SENİN SIRANDA",
+		"v_in_game": "SADECE OYUNDA",
+		"v_not_now": "ŞU AN OLMAZ",
+		"v_no_protect": "KORUMA YOK",
 		"v_bilinear": "BİLİNEER",
 		"v_trilinear": "TRİLİNEER",
 		"v_aniso": "ANİZOTROPİK %dX",
@@ -4021,26 +5521,61 @@ const STRINGS := {
 		"credit": "АВТОР МОДУ: RHEINWOLF - АВТОР ГРИ: MIKE KLUBNIKA",
 		"memory_aid": "ПІДКАЗКА",
 		"memory_aid_desc": "ПОКАЗУЄ, СКІЛЬКИ ЛИШИЛОСЯ БОЙОВИХ І ХОЛОСТИХ.\nНАБОЇ, ПОКАЗАНІ ТЕЛЕФОНОМ АБО ЛУПОЮ, КОЛЬОРОВІ.\nЛИШЕ ТЕ, ЩО МОЖНА ЗАПАМ'ЯТАТИ САМОСТІЙНО.",
-		"cheat": "РЕЖИМ ЧИТІВ",
-		"cheat_desc": "ДОДАТКОВО ЗАВЖДИ ПОКАЗУЄ ТОЧНИЙ ПОРЯДОК.",
-		"duel": "РЕЖИМ ДУЕЛІ",
-		"duel_desc": "КРУП'Є ТЕЖ ЗНАЄ КОЖЕН ПАТРОН.\nКАРТИ НА СТІЛ З ОБОХ БОКІВ.",
+		"cheat": "ПОРЯДОК НАБОЇВ",
+		"cheat_desc": "ЗАВЖДИ ПОКАЗУЄ ТОЧНИЙ ПОРЯДОК УСІХ НАБОЇВ.\n{magnifier} І {phone} ТОБІ БІЛЬШЕ НЕ ВИПАДАЮТЬ:\nІНШІ ПРЕДМЕТИ ЧАСТІШЕ. КРУП'Є ЇХ І ДАЛІ ОТРИМУЄ.",
+		"duel": "КРУП'Є ЗНАЄ ВСЕ",
+		"duel_desc": "КРУП'Є ЗНАЄ КОЖЕН ПАТРОН. ОКРЕМО = ХАРДКОР.\nІЗ ПОРЯДКОМ НАБОЇВ = ДУЕЛЬ НА РІВНИХ.\n{magnifier} І {phone} КРУП'Є БІЛЬШЕ НЕ ВИПАДАЮТЬ.",
 		"size": "ВЕЛИКА ПАНЕЛЬ",
 		"size_desc": "ЗБІЛЬШУЄ ПАНЕЛЬ ПАТРОНІВ ВДВІЧІ.",
 		"debug_log": "ЖУРНАЛ НАЛАГОДЖЕННЯ",
 		"debug_log_desc": "ЗАПИСУЄ ДІЇ МОДА, FPS І ПОМИЛКИ В РЕАЛЬНОМУ ЧАСІ\nУ BUCKSHOT_MODMENU.LOG У ТЕЦІ MODS. ДО 128 МБ.",
+		"cheats": "ЧИТИ",
+		"cheats_desc": "ПОРЯДОК НАБОЇВ, ЖИТТЯ, ПРЕДМЕТИ, ДРОБОВИК.",
+		"mods": "МОДИ",
+		"mods_desc": "КРУП'Є ЗНАЄ ВСЕ, ЖИТТЯ, НАБОЇ ТА ПРЕДМЕТИ ЗА ЗАРЯДЖАННЯ,\nНАБІР ПРЕДМЕТІВ.",
+		"n_on": "УВІМК: %d",
 		"eff_open": "ТАБЛИЦЯ ЛІДЕРІВ ВІДКРИТА",
-		"eff_block": "БЛОКУЄ ТАБЛИЦЮ ЛІДЕРІВ",
 		"eff_confirm": "НАТИСНИ ЩЕ РАЗ, ЩОБ ПІДТВЕРДИТИ",
 		"this_ok": "ЦЕЙ ЗАБІГ: ТАБЛИЦЯ ЛІДЕРІВ ДОСТУПНА",
 		"this_no": "ЦЕЙ ЗАБІГ: БЕЗ ТАБЛИЦІ ЛІДЕРІВ - %s",
 		"this_void": "ЦЕЙ ЗАБІГ: ЧИТИ НЕ ПРАЦЮЮТЬ (НЕМАЄ ЗАХИСТУ ТАБЛИЦІ)",
 		"next_ok": "НАСТУПНИЙ ЗАБІГ: ТАБЛИЦЯ ЛІДЕРІВ ДОСТУПНА",
 		"next_no": "НАСТУПНИЙ ЗАБІГ: БЕЗ ТАБЛИЦІ ЛІДЕРІВ - %s",
-		"was_cheat": "БУВ УВІМКНЕНИЙ РЕЖИМ ЧИТІВ",
-		"was_duel": "БУВ УВІМКНЕНИЙ РЕЖИМ ДУЕЛІ",
-		"on_cheat": "УВІМКНЕНО РЕЖИМ ЧИТІВ",
-		"on_duel": "УВІМКНЕНО РЕЖИМ ДУЕЛІ",
+		"was_cheat": "БУВ УВІМКНЕНИЙ ЧИТ",
+		"was_mod": "БУВ УВІМКНЕНИЙ МОД",
+		"on_cheat": "УВІМКНЕНО ЧИТ",
+		"on_mod": "УВІМКНЕНО МОД",
+		"cm_note": "ЧИТИ ТА МОДИ ДІЮТЬ НА ВЕСЬ ЗАБІГ:\nБЕЗ ТАБЛИЦІ ЛІДЕРІВ І ДОСЯГНЕНЬ STEAM.",
+		"tab_know": "ЗНАННЯ",
+		"tab_health": "ЖИТТЯ",
+		"tab_items": "ПРЕДМЕТИ",
+		"tab_gun": "ДРОБОВИК",
+		"tab_rules": "ПРАВИЛА",
+		"tab_pool": "НАБІР ПРЕДМЕТІВ",
+		"ch_god": "НЕВРАЗЛИВІСТЬ",
+		"ch_god_desc": "ПОСТРІЛИ Й ПРОСТРОЧЕНІ ЛІКИ НЕ ЗАБИРАЮТЬ У ТЕБЕ ЖИТТЯ.",
+		"ch_refill": "ВІДНОВИТИ ЖИТТЯ",
+		"ch_refill_desc": "ТВОЇ ЖИТТЯ ЗНОВУ ПОВНІ. У СВІЙ ХІД.",
+		"ch_dealer1": "КРУП'Є НА 1 ЖИТТЯ",
+		"ch_dealer1_desc": "У КРУП'Є ЛИШАЄТЬСЯ 1 ЖИТТЯ. У СВІЙ ХІД.",
+		"ch_item": "ОБРАТИ ПРЕДМЕТ",
+		"ch_item_desc": "КОЖЕН ПРЕДМЕТ ІЗ ВАЛІЗИ БУДЕ ЦИМ.\nВІН МАЄ БУТИ В НАБОРІ ПРЕДМЕТІВ (ДИВ. МОДИ).",
+		"ch_items_n": "ТВОЇ ПРЕДМЕТИ ЗА ЗАРЯДЖАННЯ",
+		"ch_items_n_desc": "СКІЛЬКИ ПРЕДМЕТІВ ТИ БЕРЕШ. У КРУП'Є ЧИСЛО НЕ ЗМІНЮЄТЬСЯ.",
+		"ch_flip": "ПЕРЕВЕРНУТИ НАБІЙ У СТВОЛІ",
+		"ch_flip_desc": "БОЙОВИЙ СТАЄ ХОЛОСТИМ, ХОЛОСТИЙ - БОЙОВИМ. У СВІЙ ХІД.",
+		"ch_double": "ПОДВІЙНА ШКОДА",
+		"ch_double_desc": "ТВОЇ ПОСТРІЛИ В КРУП'Є ЗАБИРАЮТЬ ВДВІЧІ БІЛЬШЕ ЖИТТІВ.",
+		"ch_cuffed": "ВІЧНІ НАРУЧНИКИ",
+		"ch_cuffed_desc": "КРУП'Є В НАРУЧНИКАХ ЛИШАЄТЬСЯ В НИХ ДО НАСТУПНОГО ЗАРЯДЖАННЯ.",
+		"md_health": "ЖИТТЯ",
+		"md_health_desc": "ЖИТТЯ ОБОХ СТОРІН НА ПОЧАТКУ РАУНДУ.\nЗМІНА ДІЄ З НАСТУПНОГО РАУНДУ.",
+		"md_shells": "НАБОЇВ ЗА ЗАРЯДЖАННЯ",
+		"md_shells_desc": "БОЙОВІ Й ХОЛОСТІ ПРИБЛИЗНО У ПРОПОРЦІЇ ГРИ.",
+		"md_items": "ПРЕДМЕТІВ ЗА ЗАРЯДЖАННЯ",
+		"md_items_desc": "ДЛЯ ТЕБЕ Й КРУП'Є, ТАКОЖ У ПЕРШОМУ РАУНДІ.\n0 = БЕЗ ПРЕДМЕТІВ.",
+		"pool_desc": "ЯКІ ПРЕДМЕТИ МОЖУТЬ ВИПАСТИ З ВАЛІЗИ.\nУВІМК = НАВІТЬ У РЕЖИМІ, ДЕ ЦЬОГО ПРЕДМЕТА НЕМАЄ.",
+		"pool_small": "НАБІР ПРЕДМЕТІВ ЗАМАЛИЙ: ВИКОРИСТОВУЄТЬСЯ НАБІР ГРИ.",
 		"scores_note": "ГРА ЗАВАНТАЖУЄ РАХУНОК ЛИШЕ В РЕЖИМІ\n«УДВІЧІ БІЛЬШЕ АБО НІЧОГО».",
 		"f1_close": "F1 = ЗАКРИТИ",
 		"close": "[ ЗАКРИТИ ]",
@@ -4050,6 +5585,9 @@ const STRINGS := {
 		"hud_gray": "СІРИЙ = НЕВІДОМО",
 		"hud_flipped": "У СТВОЛІ: ІНВЕРТОВАНО, НЕВІДОМО",
 		"hud_duel": "ДУЕЛЬ",
+		"hud_hardcore": "ХАРДКОР",
+		"hud_cheat": "ЧИТИ",
+		"hud_mod": "МОДИ",
 		"hud_no_protect": "ЧИТИ ВИМК.: НЕМАЄ ЗАХИСТУ ТАБЛИЦІ",
 		"hud_hint": "F1 = МОД-МЕНЮ",
 		"board_yes": "ТАБЛИЦЯ ЛІДЕРІВ: ТАК",
@@ -4110,6 +5648,16 @@ const STRINGS := {
 		"v_custom": "СВОЄ",
 		"v_on": "УВІМК",
 		"v_off": "ВИМК",
+		"v_random": "ВИПАДКОВО",
+		"v_use": "ЗАСТОСУВАТИ",
+		"v_not_in_pool": "НЕМАЄ В НАБОРІ",
+		"v_dealer_only": "ЛИШЕ КРУП'Є",
+		"v_you_only": "ЛИШЕ ТИ",
+		"v_done": "ГОТОВО",
+		"v_your_turn": "ЛИШЕ У СВІЙ ХІД",
+		"v_in_game": "ЛИШЕ В ГРІ",
+		"v_not_now": "ЗАРАЗ НЕМОЖЛИВО",
+		"v_no_protect": "НЕМАЄ ЗАХИСТУ",
 		"v_bilinear": "БІЛІНІЙНИЙ",
 		"v_trilinear": "ТРИЛІНІЙНИЙ",
 		"v_aniso": "АНІЗОТРОПНИЙ %dX",
@@ -4137,26 +5685,61 @@ const STRINGS := {
 		"credit": "模组作者：RHEINWOLF - 游戏作者：MIKE KLUBNIKA",
 		"memory_aid": "记忆辅助",
 		"memory_aid_desc": "显示剩余的实弹和空包弹数量。\n用电话或放大镜看到的子弹会显示颜色。\n只显示你自己也能记住的信息。",
-		"cheat": "作弊模式",
-		"cheat_desc": "额外始终显示确切的顺序。",
-		"duel": "决斗模式",
-		"duel_desc": "庄家也知道每一发子弹。双方明牌对决。",
+		"cheat": "子弹顺序",
+		"cheat_desc": "始终显示所有子弹的确切顺序。\n你不会再抽到{magnifier}和{phone}，\n其他道具因此更常出现。庄家照常会抽到。",
+		"duel": "庄家全知",
+		"duel_desc": "庄家知道每一发子弹。单独开启 = 硬核模式。\n配合子弹顺序 = 势均力敌的决斗。\n庄家不会再抽到{magnifier}和{phone}。",
 		"size": "放大显示",
 		"size_desc": "将子弹显示放大一倍。",
 		"debug_log": "调试日志",
 		"debug_log_desc": "实时记录模组的操作、FPS 和错误，\n写入 MODS 文件夹中的 BUCKSHOT_MODMENU.LOG，最多 128 MB。",
+		"cheats": "作弊",
+		"cheats_desc": "子弹顺序、生命、道具、霰弹枪。",
+		"mods": "模组",
+		"mods_desc": "庄家全知、生命、每次装弹的子弹和道具数量、道具池。",
+		"n_on": "%d 项开启",
 		"eff_open": "排行榜保持开放",
-		"eff_block": "禁用排行榜",
 		"eff_confirm": "再次点击以确认",
 		"this_ok": "本局：可上排行榜",
 		"this_no": "本局：不计入排行榜 - %s",
 		"this_void": "本局：作弊无效（缺少排行榜保护）",
 		"next_ok": "下一局：可上排行榜",
 		"next_no": "下一局：不计入排行榜 - %s",
-		"was_cheat": "曾开启作弊模式",
-		"was_duel": "曾开启决斗模式",
-		"on_cheat": "已开启作弊模式",
-		"on_duel": "已开启决斗模式",
+		"was_cheat": "曾开启作弊",
+		"was_mod": "曾开启模组",
+		"on_cheat": "已开启作弊",
+		"on_mod": "已开启模组",
+		"cm_note": "作弊和模组对整局有效：\n不计入排行榜，没有 STEAM 成就。",
+		"tab_know": "情报",
+		"tab_health": "生命",
+		"tab_items": "道具",
+		"tab_gun": "霰弹枪",
+		"tab_rules": "规则",
+		"tab_pool": "道具池",
+		"ch_god": "无敌",
+		"ch_god_desc": "射击和过期药品不会让你失去生命。",
+		"ch_refill": "回满生命",
+		"ch_refill_desc": "你的生命恢复至满。仅在你的回合。",
+		"ch_dealer1": "庄家剩 1 条命",
+		"ch_dealer1_desc": "庄家降至 1 条命。仅在你的回合。",
+		"ch_item": "指定道具",
+		"ch_item_desc": "你从手提箱抽到的每个道具都是它。\n它必须在道具池中（见模组）。",
+		"ch_items_n": "每次装弹你的道具数",
+		"ch_items_n_desc": "你抽取的道具数量。庄家的数量不变。",
+		"ch_flip": "反转膛内子弹",
+		"ch_flip_desc": "实弹变空包弹，空包弹变实弹。仅在你的回合。",
+		"ch_double": "双倍伤害",
+		"ch_double_desc": "你射向庄家的子弹造成双倍生命损失。",
+		"ch_cuffed": "无尽手铐",
+		"ch_cuffed_desc": "被铐住的庄家直到下次装弹都保持被铐。",
+		"md_health": "生命",
+		"md_health_desc": "每轮开始时双方的生命。\n更改从下一轮开始生效。",
+		"md_shells": "每次装弹的子弹数",
+		"md_shells_desc": "实弹和空包弹的比例与游戏大致相同。",
+		"md_items": "每次装弹的道具数",
+		"md_items_desc": "你和庄家都适用，第一轮也一样。\n0 = 没有道具。",
+		"pool_desc": "哪些道具可以从手提箱里出现。\n开 = 在不含该道具的游戏模式中也会出现。",
+		"pool_small": "道具池太小：使用游戏自带的道具池。",
 		"scores_note": "游戏仅在“加倍还是放弃”模式中上传分数。",
 		"f1_close": "F1 = 关闭",
 		"close": "[ 关闭 ]",
@@ -4166,6 +5749,9 @@ const STRINGS := {
 		"hud_gray": "灰色 = 未知",
 		"hud_flipped": "膛内：已反转，未知",
 		"hud_duel": "决斗",
+		"hud_hardcore": "硬核",
+		"hud_cheat": "作弊",
+		"hud_mod": "模组",
 		"hud_no_protect": "作弊已关闭：缺少排行榜保护",
 		"hud_hint": "F1 = 模组菜单",
 		"board_yes": "排行榜：是",
@@ -4226,6 +5812,16 @@ const STRINGS := {
 		"v_custom": "自定义",
 		"v_on": "开",
 		"v_off": "关",
+		"v_random": "随机",
+		"v_use": "使用",
+		"v_not_in_pool": "不在池中",
+		"v_dealer_only": "仅庄家",
+		"v_you_only": "仅你",
+		"v_done": "完成",
+		"v_your_turn": "仅在你的回合",
+		"v_in_game": "仅在游戏中",
+		"v_not_now": "现在不可用",
+		"v_no_protect": "无保护",
 		"v_bilinear": "双线性",
 		"v_trilinear": "三线性",
 		"v_aniso": "各向异性 %dX",
@@ -4253,26 +5849,61 @@ const STRINGS := {
 		"credit": "模組作者：RHEINWOLF - 遊戲作者：MIKE KLUBNIKA",
 		"memory_aid": "記憶輔助",
 		"memory_aid_desc": "顯示剩餘的實彈和空包彈數量。\n用電話或放大鏡看到的子彈會顯示顏色。\n只顯示你自己也能記住的資訊。",
-		"cheat": "作弊模式",
-		"cheat_desc": "額外始終顯示確切的次序。",
-		"duel": "決鬥模式",
-		"duel_desc": "莊家也知道每一發子彈。雙方明牌對決。",
+		"cheat": "子彈順序",
+		"cheat_desc": "始終顯示所有子彈的確切順序。\n你不會再抽到{magnifier}和{phone}，\n其他道具因此更常出現。莊家照常會抽到。",
+		"duel": "莊家全知",
+		"duel_desc": "莊家知道每一發子彈。單獨開啟 = 硬核模式。\n配合子彈順序 = 勢均力敵的決鬥。\n莊家不會再抽到{magnifier}和{phone}。",
 		"size": "放大顯示",
 		"size_desc": "將子彈顯示放大一倍。",
 		"debug_log": "除錯日誌",
 		"debug_log_desc": "即時記錄模組的操作、FPS 和錯誤，\n寫入 MODS 資料夾中的 BUCKSHOT_MODMENU.LOG，最多 128 MB。",
+		"cheats": "作弊",
+		"cheats_desc": "子彈順序、生命、道具、霰彈槍。",
+		"mods": "模組",
+		"mods_desc": "莊家全知、生命、每次裝彈的子彈和道具數量、道具池。",
+		"n_on": "%d 項開啟",
 		"eff_open": "排行榜保持開放",
-		"eff_block": "停用排行榜",
 		"eff_confirm": "再次點擊以確認",
 		"this_ok": "本局：可上排行榜",
 		"this_no": "本局：不計入排行榜 - %s",
 		"this_void": "本局：作弊無效（缺少排行榜保護）",
 		"next_ok": "下一局：可上排行榜",
 		"next_no": "下一局：不計入排行榜 - %s",
-		"was_cheat": "曾開啟作弊模式",
-		"was_duel": "曾開啟決鬥模式",
-		"on_cheat": "已開啟作弊模式",
-		"on_duel": "已開啟決鬥模式",
+		"was_cheat": "曾開啟作弊",
+		"was_mod": "曾開啟模組",
+		"on_cheat": "已開啟作弊",
+		"on_mod": "已開啟模組",
+		"cm_note": "作弊和模組對整局有效：\n不計入排行榜，沒有 STEAM 成就。",
+		"tab_know": "情報",
+		"tab_health": "生命",
+		"tab_items": "道具",
+		"tab_gun": "霰彈槍",
+		"tab_rules": "規則",
+		"tab_pool": "道具池",
+		"ch_god": "無敵",
+		"ch_god_desc": "射擊和過期藥品不會讓你失去生命。",
+		"ch_refill": "回滿生命",
+		"ch_refill_desc": "你的生命恢復至滿。僅在你的回合。",
+		"ch_dealer1": "莊家剩 1 條命",
+		"ch_dealer1_desc": "莊家降至 1 條命。僅在你的回合。",
+		"ch_item": "指定道具",
+		"ch_item_desc": "你從手提箱抽到的每個道具都是它。\n它必須在道具池中（見模組）。",
+		"ch_items_n": "每次裝彈你的道具數",
+		"ch_items_n_desc": "你抽取的道具數量。莊家的數量不變。",
+		"ch_flip": "反轉膛內子彈",
+		"ch_flip_desc": "實彈變空包彈，空包彈變實彈。僅在你的回合。",
+		"ch_double": "雙倍傷害",
+		"ch_double_desc": "你射向莊家的子彈造成雙倍生命損失。",
+		"ch_cuffed": "無盡手銬",
+		"ch_cuffed_desc": "被銬住的莊家直到下次裝彈都保持被銬。",
+		"md_health": "生命",
+		"md_health_desc": "每輪開始時雙方的生命。\n更改從下一輪開始生效。",
+		"md_shells": "每次裝彈的子彈數",
+		"md_shells_desc": "實彈和空包彈的比例與遊戲大致相同。",
+		"md_items": "每次裝彈的道具數",
+		"md_items_desc": "你和莊家都適用，第一輪也一樣。\n0 = 沒有道具。",
+		"pool_desc": "哪些道具可以從手提箱裡出現。\n開 = 在不含該道具的遊戲模式中也會出現。",
+		"pool_small": "道具池太小：使用遊戲內建的道具池。",
 		"scores_note": "遊戲僅在「加倍還是放棄」模式中上傳分數。",
 		"f1_close": "F1 = 關閉",
 		"close": "[ 關閉 ]",
@@ -4282,6 +5913,9 @@ const STRINGS := {
 		"hud_gray": "灰色 = 未知",
 		"hud_flipped": "膛內：已反轉，未知",
 		"hud_duel": "決鬥",
+		"hud_hardcore": "硬核",
+		"hud_cheat": "作弊",
+		"hud_mod": "模組",
 		"hud_no_protect": "作弊已關閉：缺少排行榜保護",
 		"hud_hint": "F1 = 模組選單",
 		"board_yes": "排行榜：是",
@@ -4342,6 +5976,16 @@ const STRINGS := {
 		"v_custom": "自訂",
 		"v_on": "開",
 		"v_off": "關",
+		"v_random": "隨機",
+		"v_use": "使用",
+		"v_not_in_pool": "不在池中",
+		"v_dealer_only": "僅莊家",
+		"v_you_only": "僅你",
+		"v_done": "完成",
+		"v_your_turn": "僅在你的回合",
+		"v_in_game": "僅在遊戲中",
+		"v_not_now": "現在不可用",
+		"v_no_protect": "無保護",
 		"v_bilinear": "雙線性",
 		"v_trilinear": "三線性",
 		"v_aniso": "各向異性 %dX",

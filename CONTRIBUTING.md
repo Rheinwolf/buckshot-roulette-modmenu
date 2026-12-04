@@ -57,8 +57,8 @@ code (`EN`, `EE`, `RU`, `ES LATAM`, `ES`, `FR`, `IT`, `JA`, `KO`, `PL`, `PT`, `D
 - Use tabs for indentation, like the rest of the file.
 - Code comments, log lines, commit messages and docs are in **English**.
 - Single-player only. Features that give an advantage in multiplayer or upload cheated scores
-  will not be accepted. Anything that shows more than the memory aid must block the leaderboard for
-  that run.
+  will not be accepted. Anything that shows more than the memory aid or changes the rules (cheats and
+  mods) must block the leaderboard and the Steam achievements for that run.
 
 ### Testing
 

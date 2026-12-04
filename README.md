@@ -6,27 +6,64 @@
 > affiliated with or endorsed by them.
 >
 > **This repository contains no game data:** no game files, no extracted scripts, no models, textures or
-> sounds. It only consists of the mod script and an installer. You need your own, legally purchased copy
-> of the game.
+> sounds. It only consists of the mod script and an installer (plus screenshots of the game in `docs/`).
+> You need your own, legally purchased copy of the game.
 
 A small mod menu for Buckshot Roulette (Steam version). Press **F1** to open it. On the game's main menu,
 the line with the game's version at the bottom left shows that the mod is loaded, for example
-`V2.2.0 (STEAM) - V1.5.0 MOD MENU LOADED (BY RHEINWOLF)`. The first time you open the menu, a short intro
+`V2.2.0 (STEAM) - V1.6.0 MOD MENU LOADED (BY RHEINWOLF)`. The first time you open the menu, a short intro
 plays:
 
 ![Intro](docs/intro.png)
 
 ![Mod menu](docs/menu.png)
 
+## What the engine can do
+
+The game's own engine, with the mod's graphics settings turned all the way up and rendered at
+**15360×8640 (16K)**. Not a single new texture or model: only what the installed game ships with.
+
+[![The dealer's table, rendered at 15360x8640 and scaled down to 3840x2160](docs/render-table-4k.jpg)](docs/render-table-4k.jpg)
+
+![Left: the game's own 960x540 picture. Right: the same view, rendered at 15360x8640](docs/render-compare.jpg)
+
+![The dealer's face: 192x108 pixels in the original, 3072x1728 pixels with the mod](docs/render-zoom.jpg)
+
+<details>
+<summary>More renders</summary>
+
+![The player's view of the table](docs/render-player-view.jpg)
+
+![The player's view: original and mod side by side](docs/render-compare-player-view.jpg)
+
+![The dealer up close](docs/render-dealer.jpg)
+
+![The restroom](docs/render-restroom.jpg)
+
+![The defibrillator and the boombox](docs/render-defibrillator.jpg)
+
+![The club](docs/render-club.jpg)
+
+![A guest of the club](docs/render-smoker.jpg)
+</details>
+
+*How these were made:* each picture is one frame of 15360×8640, rendered on a GeForce RTX 3050 (6 GB) at
+about 1 frame per second, then scaled down to 4K or 1080p. Settings: anisotropic filtering 16x, shadow
+resolution 16384, shadow filter Ultra, FXAA, debanding, retro filter off. The camera sits at the game's own
+camera positions. For these pictures the scene ran without the game's scripts, so nothing lies on the table
+and the click markers `[ ]` are always visible. The "original" side is the game's own 960×540 picture with
+its retro filter, enlarged without smoothing. In the game, the same size is 3D resolution 4320p with 200 %
+supersampling and render limit 8x on a 1080p or 1440p screen (see [Beta render limit](#beta-render-limit)).
+
 ## Features
 
-| Option | Default | What it does | Leaderboard |
+| Option | Default | What it does | Leaderboard and achievements |
 |---|---|---|---|
-| **Memory aid** | **on** | Shows how many live and blank shells are left. The game announces these numbers itself when it loads the shotgun; you would just have to keep count. Below the numbers, one gray outline per shell. A shell you saw with the **burner phone** or the **magnifier** gets its color and moves along as shells are fired. | stays open |
-| **Cheat mode** | off | Colors every shell in the row, so you see the exact order all the time. The shell in the chamber is marked yellow. | blocked |
-| **Duel mode** | off | The dealer knows every shell too. Cards on the table on both sides. | blocked |
+| **Memory aid** | **on** | Shows how many live and blank shells are left. The game announces these numbers itself when it loads the shotgun; you would just have to keep count. Below the numbers, one gray outline per shell. A shell you saw with the **burner phone** or the **magnifier** gets its color and moves along as shells are fired. | stay open |
 | **Large display** | off | Doubles the size of the shell display. | no effect |
 | **Debug log** | off | Writes what the mod does, FPS, stutters and errors into `mods\buckshot_modmenu.log` in the game folder, line by line as it happens. At most 128 MB, kept across sessions, so problems can be tracked down later. See [Debug log](#debug-log). | no effect |
+| **Cheats** | off | Opens the cheats page with four tabs: the shell order, invulnerable, refill your lives, the dealer down to 1 life, choose the item you draw, your items per load, flip the chambered shell, double damage and endless handcuffs. See [Cheats](#cheats). | blocked |
+| **Mods** | original | Opens the mods page with two tabs: *dealer knows all* (a hardcore game), lives, shells and items per load, and the item pool. See [Mods](#mods). | blocked |
 | **Graphics** | original | Opens the graphics page with three tabs: 3D resolution up to 8K, supersampling, a beta render limit up to 16x, MSAA, FXAA, TAA, texture filters, shadow quality, bloom, the retro filter, brightness, sharpening, debanding, VSync, an FPS limit, and where the FPS display and the shell display sit. See [Graphics](#graphics). | no effect |
 
 While you play, the **shell display** (top left unless you move it on the graphics page) always shows
@@ -36,7 +73,76 @@ screen the whole match, also between two loads ("0 LIVE 0 BLANK"), so the displa
 ![Shell display](docs/hud.png)
 
 *Left: memory aid only. The burner phone showed that shell 3 is live, the rest is unknown (gray).
-Right: with cheat mode and duel mode.*
+Middle: shell order and dealer knows all together, a duel on equal terms (DUEL). Right: dealer knows all
+alone, a hardcore game (HARDCORE), plus a mod for the lives (MODS).*
+
+## Cheats
+
+The **Cheats** row opens a page with four tabs: **KNOWLEDGE**, **LIVES**, **ITEMS** and **SHOTGUN**. Everything
+is off by default. A star (\*) next to a tab name means that something on that tab is on. **Click** a setting
+to switch to the next value and **right-click** to go back. **[ RESET ]** turns all cheats off.
+
+Every cheat costs the run it was used in: **no leaderboard, no Steam achievements**, see
+[Fairness and leaderboard](#fairness-and-leaderboard).
+
+![Cheats page, KNOWLEDGE tab](docs/cheats.png)
+
+<details>
+<summary>The LIVES, ITEMS and SHOTGUN tabs</summary>
+
+![Cheats page, LIVES tab](docs/cheats-lives.png)
+
+![Cheats page, ITEMS tab](docs/cheats-items.png)
+
+![Cheats page, SHOTGUN tab](docs/cheats-shotgun.png)
+</details>
+
+*Example values.*
+
+| Tab | Cheat | Values | What it does |
+|---|---|---|---|
+| KNOWLEDGE | **Shell order** | **Off**, On | Colors every shell in the shell display, so you see the exact order all the time. The shell in the chamber is marked yellow. You no longer draw the magnifying glass or the burner phone, they would be useless to you: your other items come more often instead. The dealer still gets them. (Called *cheat mode* up to v1.5.1.) |
+| LIVES | **Invulnerable** | **Off**, On | Shots and expired medicine cost you no lives. |
+| LIVES | **Refill lives** | [ USE ] | Your lives back to full. Only on your turn. |
+| LIVES | **Dealer to 1 life** | [ USE ] | The dealer drops to 1 life. Only on your turn. |
+| ITEMS | **Choose item** | **Random**, one of the 9 items | Every item you draw from the briefcase is this one. It has to be in the item pool of the current game (see [Mods](#mods)); otherwise the row says "NOT IN POOL" and you draw at random. |
+| ITEMS | **Your items per load** | **Original**, 1 to 8 | How many items you draw per load. The dealer keeps his number. |
+| SHOTGUN | **Flip chambered shell** | [ USE ] | Live becomes blank, blank becomes live. Only on your turn. |
+| SHOTGUN | **Double damage** | **Off**, On | Your shots at the dealer take twice the lives. |
+| SHOTGUN | **Endless handcuffs** | **Off**, On | A cuffed dealer stays cuffed until the next load. |
+
+**[ USE ]** buttons act once and need your turn: if it is not your turn or there is nothing to do (for example
+your lives are already full), the button says so instead.
+
+## Mods
+
+The **Mods** row opens a page with two tabs: **RULES** and **ITEM POOL**. Mods change the rules of a game instead
+of helping you: *dealer knows all* even makes it much harder. Everything starts at the game's own rules,
+and **[ RESET ]** brings them back. Like the cheats, a mod costs the run: **no leaderboard, no Steam
+achievements**.
+
+![Mods page, RULES tab](docs/mods.png)
+
+<details>
+<summary>The ITEM POOL tab</summary>
+
+![Mods page, ITEM POOL tab](docs/mods-pool.png)
+</details>
+
+*Example values. With shell order on, the magnifying glass and the burner phone show DEALER ONLY.*
+
+| Tab | Mod | Values | What it does |
+|---|---|---|---|
+| RULES | **Dealer knows all** | **Off**, On | The dealer knows every shell, all the time. Alone, that is a hardcore game: the shell display shows HARDCORE. Together with the cheat *shell order*, both sides know everything: a duel on equal terms, shown as DUEL. The dealer no longer draws the magnifying glass or the burner phone, his other items come more often instead. (Called *duel mode* up to v1.5.1.) |
+| RULES | **Lives** | **Original**, 1 to 6 | The lives of both sides at the start of a round. A change shows from the next round on. |
+| RULES | **Shells per load** | **Original**, 2 to 8 | How many shells go into the shotgun per load. Live and blank keep about the game's mix. |
+| RULES | **Items per load** | **Original**, 0 to 8 | How many items you and the dealer draw per load, also in the first round. 0 = no items. |
+| ITEM POOL | **Hand saw, magnifying glass, beer, cigarette pack, handcuffs, expired medicine, burner phone, adrenaline, inverter** | **Original**, On, Off | Which items can come out of the briefcase. *On* = also in a game mode that leaves the item out (the main game only has the first five). *Off* = never. If the pool would get too small for the game, its own pool is used and the page says so. |
+
+**Magnifying glass and burner phone** only show shells, so they are useless to a side that knows every shell.
+With *shell order* on, you no longer draw them; with *dealer knows all* on, the dealer no longer does. Their
+rows in the item pool then show who still gets them, in yellow: DEALER ONLY, YOU ONLY, or OFF when both
+sides know everything. Set a row to **On** to keep that item for both sides.
 
 ## Graphics
 
@@ -144,7 +250,8 @@ a filter averages it back down into the window. The game's own screen effects, l
 still lie on top. Clicks work as usual.
 
 - **It is a beta and extremely demanding.** Meant for testing what a strong graphics card can do. An
-  integrated Intel GPU managed about 1 FPS at 10240×5760.
+  integrated Intel GPU managed about 1 FPS at 10240×5760, a GeForce RTX 3050 (6 GB) about 1 FPS at
+  15360×8640 (see [What the engine can do](#what-the-engine-can-do)).
 - **The highest picture is 15360×8640 (16K):** 4320p with 200 % supersampling. The render limit it needs
   depends on your screen: 4x on a 4K screen, 8x on 1080p and 1440p, 16x on smaller screens such as
   1366×768. If the render limit is lower, the mod renders as much as it allows and the FPS display adds
@@ -177,7 +284,7 @@ feel free to open an issue or a pull request.
 2. Double-click **`install.bat`**. The installer finds the Steam installation automatically,
    also in other Steam libraries.
 3. Start the game. At the bottom left of the main menu, the game's version is now followed by
-   `- V1.5.0 MOD MENU LOADED (BY RHEINWOLF)` (with the mod version you installed). Press **F1**.
+   `- V1.6.0 MOD MENU LOADED (BY RHEINWOLF)` (with the mod version you installed). Press **F1**.
 
 If the game lives somewhere else, pass the folder that contains `Buckshot Roulette.exe` by hand:
 
@@ -207,18 +314,21 @@ If an `override.cfg` already exists, add the `[autoload]` entry to it.
 
 ## Usage
 
-- On the game's main menu, `- V1.5.0 MOD MENU LOADED (BY RHEINWOLF)` next to the game's version shows that
+- On the game's main menu, `- V1.6.0 MOD MENU LOADED (BY RHEINWOLF)` next to the game's version shows that
   the mod is running and which version you have. If it is missing, the game did not load the mod (see the
   [Troubleshooting](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki/Troubleshooting) page).
 - **F1** opens and closes the menu. The first time per game session, the intro plays: one click shows the
   whole text, the next one opens the menu.
-- Click an option to toggle it. To turn on cheat mode or duel mode in the middle of a clean run, you have
-  to click a second time within 4 seconds, so you don't lock yourself out of the leaderboard by accident.
-- On the graphics page, the tabs **QUALITY**, **DETAILS** and **SCREEN** switch between the groups of
-  settings. A click switches a setting to the next value and a right-click to the previous one.
+- Click an option to toggle it. **Cheats**, **Mods** and **Graphics** open a page of their own.
+- On those pages, the tabs switch between the groups of settings. A click switches a setting to the next
+  value and a right-click to the previous one. **[ RESET ]** sets the whole page back to the original and
   **[ BACK ]** returns to the main page.
+- To turn on the first cheat or mod in the middle of a clean run, you have to click a second time within
+  4 seconds, so you don't lock yourself out of the leaderboard and the achievements by accident.
 - While the menu is open, the game receives no input.
 - Settings are saved to `%APPDATA%\Godot\app_userdata\Buckshot Roulette\buckshot_modmenu.cfg`.
+  Settings from older versions are taken over: *cheat mode* becomes the cheat *shell order*, *duel mode*
+  the mod *dealer knows all*.
 
 ### Debug log
 
@@ -229,10 +339,11 @@ nothing is lost if the game crashes or freezes:
 - the start and end of every game session (a start without an end means the game crashed or froze),
   your system (Windows version, CPU, graphics card, and the driver version if the log is on when the game
   starts) and all mod settings,
-- everything the mod does (options, graphics changes, leaderboard protection),
+- everything the mod does (options, cheats and mods, graphics changes, leaderboard and achievement
+  protection),
 - what everyone at the table sees anyway: each new load with its numbers and each shell that is fired or
-  ejected. The hidden order only appears while cheat mode or duel mode is on, when the run no longer
-  counts anyway,
+  ejected. The hidden order only appears while *shell order* or *dealer knows all* is on, when the run no
+  longer counts anyway,
 - FPS, 3D resolution and graphics memory every 10 seconds, and stutters,
 - the error lines of the game's own log from your last game session. Other runs of the game exe in
   between (for example mod tests or tools) are skipped, so their errors never show up as yours.
@@ -251,11 +362,15 @@ user name are masked. If the game folder is not writable, the log goes next to t
 - It also colors the shells **you** saw with the burner phone or the magnifier, and keeps track of them
   while shells are fired, ejected or inverted. That is the same information the game showed you. Shells
   the dealer looks at stay gray. After the next load, everything is unknown again.
-- As soon as **cheat mode or duel mode** was on during a run, even briefly, that run is marked. The mod then
-  blocks the score upload for exactly that run. Turning the mode off again does not remove the mark.
-  A new run starts clean.
-- If the upload cannot be blocked safely (for example after a game update), cheat mode and duel mode have
-  no effect in Double or Nothing. So the mod never uploads a cheated score.
+- As soon as **a cheat or a mod** was on during a run, even briefly, or a cheat button was used, that run is
+  marked. The mod then blocks the score upload for exactly that run and keeps the game's **Steam
+  achievements** from unlocking until the run is over. Turning it off again does not remove the mark.
+  A new run starts clean. The menu and the shell display always say whether the current run still counts.
+- *Dealer knows all* makes the game harder, not easier, but it changes the rules, so it counts as a mod
+  like all the others.
+- If the upload or the achievements cannot be blocked safely (for example after a game update), cheats and
+  mods have no effect in that run; the menu then says "CHEATS INACTIVE (NO LEADERBOARD PROTECTION)". So the
+  mod never uploads a cheated score and never unlocks an achievement in a run with cheats or mods.
 - In **multiplayer** the menu and all gameplay features are off. Only the graphics settings you chose
   stay active, because they just change how the game is drawn on your own screen.
 
@@ -276,6 +391,11 @@ and through its `[autoload]` section the game loads the mod script as well. This
 - **No game file is changed:** no patching of the exe, no unpacking of the game archive, no DLL,
   no memory hacking.
 - At runtime, the mod reads the state of the running match, just like the game's own scripts do.
+- Cheats and mods work through the game's own variables (lives, damage, the item counts its random draw
+  looks at, the settings of its rounds), at the moments the game itself reads them. What it changes in the
+  game's round settings is given back when you set an option to *Original* or the scene changes.
+- To keep the achievements locked, the mod gives the game's achievement manager a stand-in with the same
+  two functions that unlocks nothing, for that run only. The score upload is blocked the same way.
 - On the main menu it adds its line to the text of the game's version label. Nothing else changes there:
   the version the game compares when you join a multiplayer lobby is a separate value, and multiplayer
   scenes are left alone.
@@ -305,10 +425,12 @@ and through its `[autoload]` section the game loads the mod script as well. This
 ## Credits
 
 - **Mod:** made by [Rheinwolf](https://github.com/Rheinwolf).
+- **Screenshots:** the pictures in `docs/` show the game's own content, rendered by its own engine with the
+  mod's settings.
 - **Buckshot Roulette:** a game by **Mike Klubnika**, published by **CRITICAL REFLEX**. The mod runs inside
   the game and uses its pixel font, but none of the game's content is included in this repository.
 
 ## License
 
 The code of this mod is licensed under the [MIT License](LICENSE). Buckshot Roulette and all of the game's
-content belong to their respective owners.
+content, also as seen in the screenshots, belong to their respective owners.

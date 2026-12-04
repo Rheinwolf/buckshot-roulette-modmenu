@@ -26,9 +26,13 @@ what its known limits are and how to report a barrier.
   (up to 200 %) or darker (down to 50 %), for example if the game's dark rooms are hard to see or bright
   scenes are uncomfortable. Sharpening makes edges and textures of the 3D scene crisper. Menus and texts
   stay unchanged by both.
-- **Tabs without scrolling:** the graphics page is split into three tabs (QUALITY, DETAILS, SCREEN), so
-  every setting fits on screen without scrolling. Tabs are switched with a left click, and a star (\*) next
+- **Tabs without scrolling:** the graphics, cheats and mods pages are split into tabs (for example QUALITY,
+  DETAILS, SCREEN), so every setting fits on screen without scrolling. Tabs are switched with a left click, and a star (\*) next
   to a tab name shows that a setting on it was changed, as a sign and not only as a color.
+- **A game that fits you:** if the game is too hard, too fast or too stressful, the cheats and mods can
+  make it gentler: *shell order* takes away the counting and remembering, *invulnerable*, *refill lives*
+  or more lives (mods page) take away the pressure. They only cost that run's leaderboard entry and Steam
+  achievements. The other way round, *dealer knows all* makes it harder.
 - **Less heat and fan noise:** the FPS limit caps the frame rate, which can make the PC quieter.
 - **Safe way back from the graphics beta:** the beta render limit warns on the page itself that MSAA and
   TAA should be off first. If the game still does not end cleanly while the beta is on, the next start
@@ -36,8 +40,8 @@ what its known limits are and how to report a barrier.
 - **16 languages:** the mod follows the game's own language setting automatically.
 - **Settings are remembered** between game sessions, so you only set things up once.
 - **No accidental input:** while the menu is open, the game receives no input. The only timed action is
-  the confirmation click for cheat mode or duel mode (a second click within 4 seconds), which protects
-  against turning them on by accident.
+  the confirmation click for the first cheat or mod in a clean run (a second click within 4 seconds),
+  which protects against turning one on by accident.
 
 ## Supported environment
 
@@ -52,7 +56,7 @@ what its known limits are and how to report a barrier.
 - **Small pixel font.** The mod uses the game's pixel font, laid out for the game's 960×540 resolution.
   The menu itself cannot be made bigger, only the shell display (with "Large display"). A
   higher 3D resolution on the graphics page makes the font sharper, but not larger.
-- **Colors in the shell row.** Known shells (all of them in cheat mode, otherwise the ones you saw with
+- **Colors in the shell row.** Known shells (all of them with *shell order*, otherwise the ones you saw with
   the burner phone or magnifier) are shown as red (live) and blue (blank) blocks, with a yellow mark
   under the shell in the chamber. The row has no text alternative yet; the numbers above it do.
 - **No screen reader support.** The game itself does not expose its interface to screen readers, and

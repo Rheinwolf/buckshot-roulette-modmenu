@@ -6,7 +6,8 @@ Only the latest release gets fixes.
 
 | Version | Supported |
 |---|---|
-| 1.0.x | yes |
+| 1.6.x | yes |
+| older | no, please update |
 
 ## What counts as a security problem
 
@@ -23,8 +24,8 @@ Please report, for example:
 Not security problems (please use a normal issue or Discussions instead):
 
 - bugs, crashes or wrong numbers in the mod,
-- ways to cheat in the game itself. The mod only works in single-player and blocks the leaderboard when
-  cheat mode or duel mode was on.
+- ways to cheat in the game itself. The mod only works in single-player and blocks the leaderboard and
+  the Steam achievements for a run in which a cheat or a mod was on.
 
 ## How to report
 

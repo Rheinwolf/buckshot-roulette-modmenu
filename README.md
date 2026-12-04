@@ -11,7 +11,7 @@
 
 A small mod menu for Buckshot Roulette (Steam version). Press **F1** to open it. On the game's main menu,
 the line with the game's version at the bottom left shows that the mod is loaded, for example
-`V2.2.0 (STEAM) - V1.6.0 MOD MENU LOADED (BY RHEINWOLF)`. The first time you open the menu, a short intro
+`V2.2.0 (STEAM) - V1.6.1 MOD MENU LOADED (BY RHEINWOLF)`. The first time you open the menu, a short intro
 plays:
 
 ![Intro](docs/intro.png)
@@ -284,7 +284,7 @@ feel free to open an issue or a pull request.
 2. Double-click **`install.bat`**. The installer finds the Steam installation automatically,
    also in other Steam libraries.
 3. Start the game. At the bottom left of the main menu, the game's version is now followed by
-   `- V1.6.0 MOD MENU LOADED (BY RHEINWOLF)` (with the mod version you installed). Press **F1**.
+   `- V1.6.1 MOD MENU LOADED (BY RHEINWOLF)` (with the mod version you installed). Press **F1**.
 
 If the game lives somewhere else, pass the folder that contains `Buckshot Roulette.exe` by hand:
 
@@ -314,7 +314,7 @@ If an `override.cfg` already exists, add the `[autoload]` entry to it.
 
 ## Usage
 
-- On the game's main menu, `- V1.6.0 MOD MENU LOADED (BY RHEINWOLF)` next to the game's version shows that
+- On the game's main menu, `- V1.6.1 MOD MENU LOADED (BY RHEINWOLF)` next to the game's version shows that
   the mod is running and which version you have. If it is missing, the game did not load the mod (see the
   [Troubleshooting](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki/Troubleshooting) page).
 - **F1** opens and closes the menu. The first time per game session, the intro plays: one click shows the
@@ -434,3 +434,21 @@ and through its `[autoload]` section the game loads the mod script as well. This
 
 The code of this mod is licensed under the [MIT License](LICENSE). Buckshot Roulette and all of the game's
 content, also as seen in the screenshots, belong to their respective owners.
+
+## Project statistics
+
+How big the mod has grown, counted from the files in this repository.
+
+| | |
+|---|---|
+| **Mod script** | 6,007 lines in one GDScript file: 2,586 lines of code in 182 functions, 368 lines of comments, 427 blank lines and 2,626 lines of translations |
+| **Translations** | 16 languages with 162 texts each, 2,592 in all |
+| **Settings in the menu** | 44: 9 cheats, 13 mods, 19 graphics settings and 3 on the main page |
+| **Installer** | 201 lines in 3 files |
+| **Documentation** | 1,064 lines in 11 files and forms (the README alone has 5,250 words), plus the [wiki](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki) |
+| **Images** | 22 files, 3.9 MB |
+| **Repository** | 41 files, 4.2 MB |
+| **Download** | 198 KB (the release zip, without the showcase renders) |
+| **History** | 16 commits and 14 releases since December 3, 2026 |
+
+*As of v1.6.1. Counted by [`.github/project-stats.ps1`](.github/project-stats.ps1).*

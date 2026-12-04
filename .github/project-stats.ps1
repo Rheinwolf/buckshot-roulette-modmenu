@@ -1,0 +1,113 @@
+# Project statistics of the mod repository: files, size, lines of code, translations, history.
+#   Summary:             powershell -File .github\project-stats.ps1 [-Since <commit or tag>]
+#   README section:      powershell -File .github\project-stats.ps1 -Markdown
+# Counts the files git knows (tracked plus new, not ignored). Not part of the release zip.
+param([string]$Since = '', [switch]$Markdown)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$en = [Globalization.CultureInfo]::GetCultureInfo('en-US')
+function N($x) { ([double]$x).ToString('N0', $en) }
+function MB($b) { ([double]$b / 1MB).ToString('N1', $en) }
+function KB($b) { ([double]$b / 1KB).ToString('N0', $en) }
+# Not called "Git": PowerShell would find the function itself instead of git.exe.
+function Invoke-RepoGit { & git.exe -C $root -c core.quotepath=off @args }
+function Get-Lines($f) { @([IO.File]::ReadAllLines((Join-Path $root $f))) }
+function Get-Size($list) { [double](($list | ForEach-Object { (Get-Item -LiteralPath (Join-Path $root $_)).Length } | Measure-Object -Sum).Sum) }
+
+$files = @(Invoke-RepoGit ls-files -co --exclude-standard | Sort-Object -Unique |
+	Where-Object { $_ -and (Test-Path -LiteralPath (Join-Path $root $_)) })
+$size = Get-Size $files
+
+# The mod script: code, comments and blank lines before the translation table, then the table.
+$modFile = 'mods/buckshot_modmenu.gd'
+$mod = Get-Lines $modFile
+$src = [IO.File]::ReadAllText((Join-Path $root $modFile))
+$strStart = [array]::FindIndex($mod, [Predicate[string]] { param($l) $l -match '^const STRINGS := \{' })
+$codePart = $mod[0..($strStart - 1)]
+$table = $mod[$strStart..($mod.Count - 1)]
+$blank = @($codePart | Where-Object { $_.Trim() -eq '' }).Count
+$comment = @($codePart | Where-Object { $_.Trim().StartsWith('#') }).Count
+$code = $codePart.Count - $blank - $comment
+$funcs = @($codePart | Where-Object { $_ -match '^func ' }).Count
+$langs = @($table | Where-Object { $_ -match '^\t"[^"]+": \{' }).Count
+$texts = @($table | Where-Object { $_ -match '^\t\t"[^"]+": ' }).Count
+$keys = if ($langs) { [int]($texts / $langs) } else { 0 }
+
+# Settings in the menu, read from the mod's own tables
+function Get-DictKeys($name) {
+	if ($src -match "(?s)\nconst $name := \{(.*?)\n\}") {
+		@([regex]::Matches($Matches[1], '(?m)^\t"([a-z0-9_]+)":') | ForEach-Object { $_.Groups[1].Value })
+	} else { @() }
+}
+function Get-ListItems($name) {
+	if ($src -match "(?s)\nconst $name := \[(.*?)\]") {
+		@([regex]::Matches($Matches[1], '"([a-z0-9_]+)"') | ForEach-Object { $_.Groups[1].Value })
+	} else { @() }
+}
+$gfx = (Get-DictKeys 'GFX_CHOICES').Count
+$cm = Get-DictKeys 'CM_CHOICES'
+$modIds = Get-ListItems 'MOD_IDS'
+$mods = @($cm | Where-Object { $_ -in $modIds }).Count
+$cheats = @($cm | Where-Object { $_ -notin $modIds }).Count + (Get-ListItems 'CM_ACTIONS').Count
+$main = [regex]::Matches($src, 'cfg\.set_value\("mod", ').Count
+$version = if ($src -match 'const VERSION := "([^"]+)"') { $Matches[1] } else { '?' }
+
+$installer = @('install.ps1', 'install.bat', 'uninstall.bat' | Where-Object { $_ -in $files })
+$instLines = ($installer | ForEach-Object { (Get-Lines $_).Count } | Measure-Object -Sum).Sum
+$docs = @($files | Where-Object { $_ -match '\.(md|yml)$' })
+$docLines = ($docs | ForEach-Object { (Get-Lines $_).Count } | Measure-Object -Sum).Sum
+$readmeWords = @([IO.File]::ReadAllText((Join-Path $root 'README.md')) -split '\s+' | Where-Object { $_ }).Count
+$imgs = @($files | Where-Object { $_ -match '\.(png|jpg)$' })
+$imgSize = Get-Size $imgs
+
+# Uncommitted changes count as the next commit, so a README updated right before its commit is exact.
+$pending = @(Invoke-RepoGit status --porcelain | Where-Object { $_ }).Count -gt 0
+$commits = [int](Invoke-RepoGit rev-list --count HEAD) + [int]$pending
+$tags = @(Invoke-RepoGit tag --list 'v*')
+$first = [datetime]::ParseExact((Invoke-RepoGit log --reverse --format=%ad --date=short | Select-Object -First 1), 'yyyy-MM-dd', $en)
+# The release zip as git builds it from the working tree (stash create changes nothing); export-ignore
+# leaves out .github and the showcase renders.
+$tree = Invoke-RepoGit stash create
+if (-not $tree) { $tree = 'HEAD' }
+$zip = Join-Path ([IO.Path]::GetTempPath()) "bmm-stats-$PID.zip"
+Invoke-RepoGit archive --format=zip "--prefix=buckshot-roulette-modmenu-v$version/" -o $zip $tree
+$zipSize = (Get-Item -LiteralPath $zip).Length
+Remove-Item -LiteralPath $zip
+
+if ($Markdown) {
+	'| | |'
+	'|---|---|'
+	"| **Mod script** | $(N $mod.Count) lines in one GDScript file: $(N $code) lines of code in $(N $funcs) functions, $(N $comment) lines of comments, $(N $blank) blank lines and $(N $table.Count) lines of translations |"
+	"| **Translations** | $(N $langs) languages with $(N $keys) texts each, $(N $texts) in all |"
+	"| **Settings in the menu** | $(N ($cheats + $mods + $gfx + $main)): $(N $cheats) cheats, $(N $mods) mods, $(N $gfx) graphics settings and $(N $main) on the main page |"
+	"| **Installer** | $(N $instLines) lines in $(N $installer.Count) files |"
+	"| **Documentation** | $(N $docLines) lines in $(N $docs.Count) files and forms (the README alone has $(N $readmeWords) words), plus the [wiki](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki) |"
+	"| **Images** | $(N $imgs.Count) files, $(MB $imgSize) MB |"
+	"| **Repository** | $(N $files.Count) files, $(MB $size) MB |"
+	"| **Download** | $(KB $zipSize) KB (the release zip, without the showcase renders) |"
+	"| **History** | $(N $commits) commits and $(N $tags.Count) releases since $($first.ToString('MMMM d, yyyy', $en)) |"
+	''
+	"*As of v$version. Counted by [``.github/project-stats.ps1``](.github/project-stats.ps1).*"
+} else {
+	"Project v${version}: $(N $files.Count) files, $(MB $size) MB (release zip $(KB $zipSize) KB)"
+	"  Mod script: $(N $mod.Count) lines = $(N $code) code ($(N $funcs) functions), $(N $comment) comments, $(N $blank) blank, $(N $table.Count) translations"
+	"  Translations: $(N $langs) languages x $(N $keys) texts = $(N $texts)"
+	"  Settings: $(N $cheats) cheats, $(N $mods) mods, $(N $gfx) graphics, $(N $main) on the main page"
+	"  Installer: $(N $instLines) lines; docs and forms: $(N $docs.Count) files, $(N $docLines) lines (README $(N $readmeWords) words)"
+	"  Images: $(N $imgs.Count) files, $(MB $imgSize) MB"
+	"  History: $(N $commits) commits, $(N $tags.Count) releases since $($first.ToString('yyyy-MM-dd', $en))"
+	if ($Since) {
+		# Committed changes since $Since plus what is not committed yet
+		$changed = @(Invoke-RepoGit diff --name-status -M $Since | Where-Object { $_ })
+		$untracked = @(Invoke-RepoGit ls-files -o --exclude-standard | Where-Object { $_ })
+		$added = @(@($changed | Where-Object { $_ -like 'A*' } | ForEach-Object { ($_ -split "`t")[1] }) + $untracked)
+		$removed = @($changed | Where-Object { $_ -like 'D*' }).Count
+		$shortstat = (Invoke-RepoGit diff --shortstat $Since) -replace '^\s+', ''
+		"  Since ${Since}: $(N $added.Count) new, $(N $removed) removed, $(N ($changed.Count - $added.Count + $untracked.Count - $removed)) changed ($shortstat)"
+		$added | Group-Object { $d = Split-Path $_ -Parent; if ($d) { $d -replace '[\\]', '/' } else { '.' } } | ForEach-Object {
+			$names = @($_.Group | ForEach-Object { Split-Path $_ -Leaf })
+			$list = if ($names.Count -gt 8) { "$($names.Count) files" } else { $names -join ', ' }
+			"    + $($_.Name)/: $list"
+		}
+	}
+}

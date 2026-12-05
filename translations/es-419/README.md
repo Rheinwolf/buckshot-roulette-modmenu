@@ -1,4 +1,4 @@
-<!-- translation: README.md e6771a32c7dc2403 -->
+<!-- translation: README.md 877ed461aa4f5e50 -->
 # <a name="buckshot-roulette--mod-menu"></a>Buckshot Roulette – menú de mods
 
 <!-- languages -->
@@ -72,7 +72,7 @@ pantalla de 1080p o 1440p (ver [Límite de render beta](#beta-render-limit)).
 | **Panel grande** | no | Duplica el tamaño del panel de balas. | sin efecto |
 | **Registro de depuración** | no | Escribe lo que hace el mod, los FPS, los tirones y los errores en `mods\buckshot_modmenu.log` en la carpeta del juego, línea por línea a medida que ocurre. Como máximo 128 MB, conservado entre sesiones, para poder rastrear problemas después. Ver [Registro de depuración](#debug-log). | sin efecto |
 | **Trampas** | no | Abre la página de trampas con cuatro pestañas: el orden de las balas, invulnerable, rellenar tus vidas, el dealer a 1 vida, elegir el objeto que sacas, tus objetos por carga, invertir la bala en la recámara, daño doble y esposas infinitas. Ver [Trampas](#cheats). | bloqueados |
-| **Mods** | original | Abre la página de mods con dos pestañas: *el dealer lo sabe todo* (una partida hardcore), vidas, balas y objetos por carga, y el pool de objetos. Ver [Mods](#mods). | bloqueados |
+| **Mods** | original | Abre la página de mods con tres pestañas: *el dealer lo sabe todo* (una partida hardcore), vidas, balas y objetos por carga, el pool de objetos y un objeto propio que manda la bala de la recámara al fondo. Ver [Mods](#mods). | bloqueados |
 | **Gráficos** | original | Abre la página de gráficos con tres pestañas: resolución 3D hasta 8K, supermuestreo, un límite de render beta hasta 16x, MSAA, FXAA, TAA, filtros de texturas, calidad de sombras, resplandor, el filtro retro, brillo, nitidez, anti-bandas, VSync, un límite de FPS, y dónde se ubican el contador de FPS y el panel de balas. Ver [Gráficos](#graphics). | sin efecto |
 
 Mientras juegas, el **panel de balas** (arriba a la izquierda, salvo que lo muevas en la página de
@@ -84,8 +84,8 @@ así que el panel no aparece y desaparece:
 
 *Izquierda: solo la ayuda de memoria. El teléfono desechable mostró que la bala 3 está cargada, el resto es
 desconocido (gris). Centro: orden de las balas y el dealer lo sabe todo juntos, un duelo de igual a igual
-(DUELO). Derecha: el dealer lo sabe todo solo, una partida hardcore (HARDCORE), más un mod para las vidas
-(MODS).*
+(DUELO). Derecha: el dealer lo sabe todo solo, una partida hardcore (HARDCORE), más otros mods (MODS): el
+objeto propio *bala al fondo*, con dos usos restantes en esta carga.*
 
 ## <a name="cheats"></a>Trampas
 
@@ -128,17 +128,19 @@ Los botones **[ USAR ]** actúan una vez y necesitan tu turno: si no es tu turno
 
 ## Mods
 
-La fila **Mods** abre una página con dos pestañas: **REGLAS** y **POOL DE OBJETOS**. Los mods cambian las
-reglas de una partida en lugar de ayudarte: *el dealer lo sabe todo* incluso la hace mucho más difícil.
-Todo empieza con las reglas propias del juego, y **[ RESTABLECER ]** las devuelve. Como las trampas, un mod
-cuesta la partida: **sin clasificación, sin logros de Steam**.
+La fila **Mods** abre una página con tres pestañas: **REGLAS**, **POOL DE OBJETOS** y **OBJETOS PROPIOS**. Los
+mods cambian las reglas de una partida en lugar de ayudarte: *el dealer lo sabe todo* incluso la hace mucho
+más difícil. Todo empieza con las reglas propias del juego, y **[ RESTABLECER ]** las devuelve. Como las
+trampas, un mod cuesta la partida: **sin clasificación, sin logros de Steam**.
 
 ![Página de mods, pestaña REGLAS](../../docs/mods.png)
 
 <details>
-<summary>La pestaña POOL DE OBJETOS</summary>
+<summary>Las pestañas POOL DE OBJETOS y OBJETOS PROPIOS</summary>
 
 ![Página de mods, pestaña POOL DE OBJETOS](../../docs/mods-pool.png)
+
+![Página de mods, pestaña OBJETOS PROPIOS](../../docs/mods-custom.png)
 </details>
 
 *Valores de ejemplo. Con el orden de las balas activado, la lupa y el teléfono desechable muestran SOLO EL
@@ -151,6 +153,13 @@ DEALER.*
 | REGLAS | **Balas por carga** | **Original**, 2 a 8 | Cuántas balas entran en la escopeta por carga. Las cargadas y las de fogueo mantienen más o menos la mezcla del juego. |
 | REGLAS | **Objetos por carga** | **Original**, 0 a 8 | Cuántos objetos sacan tú y el dealer por carga, también en la primera ronda. 0 = sin objetos. |
 | POOL DE OBJETOS | **Serrucho, lupa, cerveza, paquete de cigarrillos, esposas, medicina vencida, teléfono desechable, adrenalina, inversor** | **Original**, Sí, No | Qué objetos pueden salir del maletín. *Sí* = también en un modo de juego que deja fuera ese objeto (el juego principal solo tiene los cinco primeros). *No* = nunca. Si el pool quedara demasiado pequeño para el juego, se usa el propio del juego y la página lo indica. |
+| OBJETOS PROPIOS | **Bala al fondo** | **No**, 1 a 3 | Un objeto propio solo para ti, que puedes usar hasta esa cantidad de veces por carga: la bala de la recámara va al fondo de la escopeta y sube la siguiente. Úsalo en tu turno con **F2**, o con **[ USAR ]** en la fila de abajo. El panel de balas muestra cuántos usos quedan. |
+
+**Bala al fondo** funciona como un objeto que no está en el maletín. Lo que tú y el dealer sabían de las balas
+se mueve con ellas: una bala que viste con la lupa sigue siendo conocida al fondo, y el dealer olvida la bala
+de la recámara que conocía (con *el dealer lo sabe todo* conoce la nueva al instante). Con una sola bala no
+hay nada que mandar al fondo, y justo después del inversor, mientras no conozcas la bala de la recámara,
+espera hasta que la conozcas. El mod solo ocupa F2 mientras el objeto está activado.
 
 **La lupa y el teléfono desechable** solo muestran balas, así que no le sirven a un lado que conoce cada
 bala. Con *orden de las balas* activado, tú ya no los sacas; con *el dealer lo sabe todo* activado, el
@@ -393,6 +402,11 @@ Si ya existe un `override.cfg`, agrégale la entrada `[autoload]`.
   página [Solución de problemas](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki/Troubleshooting-es-419)).
 - **F1** abre y cierra el menú. La primera vez en cada sesión de juego se reproduce la introducción: un
   clic muestra todo el texto, el siguiente abre el menú.
+- **Esc** vuelve atrás: de una página a la página principal, y desde la página principal sale del menú.
+  Retroceso y los botones Start y B de un control hacen lo mismo, como en el menú del propio juego. Mientras
+  el menú está abierto, mantener Esc no te saca del juego por accidente.
+- **F2** usa en tu turno el objeto propio *bala al fondo*, si está activado (página de mods, pestaña OBJETOS
+  PROPIOS). Si no, F2 sigue siendo del juego.
 - Haz clic en una opción para cambiarla. **Trampas**, **Mods** y **Gráficos** abren una página propia.
 - En esas páginas, las pestañas cambian entre los grupos de ajustes. Un clic pasa un ajuste al siguiente
   valor y un clic derecho al anterior. **[ RESTABLECER ]** devuelve toda la página al original y
@@ -516,6 +530,9 @@ través de su sección `[autoload]` el juego también carga el script del mod. E
 ## <a name="credits"></a>Créditos
 
 - **Mod:** hecho por [Rheinwolf](https://github.com/Rheinwolf).
+- **Idea del objeto propio *bala al fondo*:**
+  [u/StinkySlinky1218](https://www.reddit.com/user/StinkySlinky1218/) en Reddit, que propuso objetos propios,
+  por ejemplo uno que manda la bala actual al fondo. ¡Gracias!
 - **Capturas:** las imágenes de `docs/` muestran el contenido propio del juego, renderizado por su propio
   motor con los ajustes del mod.
 - **Buckshot Roulette:** un juego de **Mike Klubnika**, publicado por **CRITICAL REFLEX**. El mod funciona

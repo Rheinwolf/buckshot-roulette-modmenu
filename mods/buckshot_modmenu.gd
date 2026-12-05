@@ -50,7 +50,11 @@ extends CanvasLayer
 ## Settings: user://buckshot_modmenu.cfg
 
 const MENU_KEY := KEY_F1
-const VERSION := "1.7.0"
+const ITEM_KEY := KEY_F2       # uses the custom item SHELL TO THE BACK (mods page), when it is on
+# In the open menu, Esc and the game's own back keys (also rebound ones, also on a controller) go one
+# page back, and on the main page close the menu.
+const BACK_ACTIONS := ["exit game", "ui_cancel"]
+const VERSION := "1.7.1"
 const SETTINGS_PATH := "user://buckshot_modmenu.cfg"
 const TAG := "[ModMenu] "
 const VERSION_LINE := " - V%s MOD MENU LOADED (BY RHEINWOLF)"   # added to the game's version label
@@ -173,11 +177,13 @@ const CM_CHOICES := {
 	"pool_phone": ["original", "on", "off"],
 	"pool_adrenaline": ["original", "on", "off"],
 	"pool_inverter": ["original", "on", "off"],
+	"md_back": ["off", "1", "2", "3"],      # custom item SHELL TO THE BACK: uses per load
 }
-const CM_ACTIONS := ["ch_refill", "ch_dealer1", "ch_flip"]
+const CM_ACTIONS := ["ch_refill", "ch_dealer1", "ch_flip", "md_back_use"]
 # Settings that count as mods (the mods page); everything else in CM_CHOICES / CM_ACTIONS is a cheat.
 const MOD_IDS := ["duel", "md_health", "md_shells", "md_items", "pool_handsaw", "pool_magnifier", "pool_beer",
-	"pool_cigarettes", "pool_handcuffs", "pool_medicine", "pool_phone", "pool_adrenaline", "pool_inverter"]
+	"pool_cigarettes", "pool_handcuffs", "pool_medicine", "pool_phone", "pool_adrenaline", "pool_inverter",
+	"md_back", "md_back_use"]
 const CHEAT_TABS := [
 	["tab_know", ["cheat"]],
 	["tab_health", ["ch_god", "ch_refill", "ch_dealer1"]],
@@ -188,6 +194,7 @@ const MOD_TABS := [
 	["tab_rules", ["duel", "md_health", "md_shells", "md_items"]],
 	["tab_pool", ["pool_desc", "pool_handsaw", "pool_magnifier", "pool_beer", "pool_cigarettes", "pool_handcuffs",
 		"pool_medicine", "pool_phone", "pool_adrenaline", "pool_inverter"]],
+	["tab_custom", ["md_back", "md_back_use"]],
 ]
 # The game draws a random item from all items a side does not hold the pool's maximum of. A side
 # holds at most 8 items, so a pool of at least 9 (the handsaw not counted: the game leaves it out
@@ -264,6 +271,7 @@ var _last_seq_log := ""
 var _hint_until := 0
 var _prev_seq: Array = []
 var _chamber_flipped := false  # inverter used, chambered shell not ejected since
+var _back_used := 0            # SHELL TO THE BACK: how often it was used in this load
 var _seq_ref = null            # the spawner's array: the game makes a new one for every load
 var _known: Array = []         # per shell: true = the game showed it to you (phone, magnifier)
 var _dialogue = null           # the game's Dialogue: the burner phone speaks there
@@ -351,6 +359,8 @@ var _intro_seen := false
 var _intro_t := 0.0
 var _intro_done := false
 var _paused_inputs: Array = []
+var _exit_held: Array = []      # the game's "hold to exit" managers paused while the menu is open: [node, exitAllowed]
+var _exit_release_wait := false # menu closed, but the back key is still down: give them back on release
 var _wanted_mouse_mode: Input.MouseMode = Input.MOUSE_MODE_VISIBLE
 var _confirm_id := ""
 var _confirm_until := 0
@@ -434,6 +444,16 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		_on_menu_key()
 		return
+	# F2 only belongs to the mod while SHELL TO THE BACK is on, in a game, with the menu closed.
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == ITEM_KEY \
+			and not _menu_open and _in_game and _cm_on("md_back"):
+		get_viewport().set_input_as_handled()
+		_use_back(false)
+		return
+	if _menu_open and _is_back_event(event):
+		get_viewport().set_input_as_handled()
+		_on_back_key()
+		return
 	# While the menu is open, the game gets no key presses. Mouse clicks are caught by the
 	# menu backdrop, and the scene's mouse handlers are paused.
 	if _menu_open and (event is InputEventKey or event is InputEventJoypadButton or event is InputEventJoypadMotion):
@@ -441,6 +461,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if _exit_release_wait and not _menu_open and not _back_key_down():
+		_hold_game_exit(false)
 	_check_language()
 	var scene = get_tree().current_scene
 	if scene != _scene:
@@ -488,9 +510,9 @@ func _process(delta: float) -> void:
 		_arm_late_apply()
 	_apply_cheats(allowed)
 
-	var state := "%s|%s|%s%s%s%s|%s%s%s%s%s|%s%s%s|%s" % [str(seq), str(_known), _memory_aid, _cheat, _duel,
+	var state := "%s|%s|%s%s%s%s|%s%s%s%s%s|%s%s%s|%s|%d" % [str(seq), str(_known), _memory_aid, _cheat, _duel,
 		_size, _chamber_flipped, _run_tainted, _board_blocked, _is_endless(), allowed, _colorblind(),
-		_hint_visible(), _spawner != null, _cm_active_count()]
+		_hint_visible(), _spawner != null, _cm_active_count(), _back_left()]
 	if state == _last_state:
 		return
 	_last_state = state
@@ -568,6 +590,8 @@ func _on_scene_changed(scene: Node) -> void:
 		_menu_open = false
 		_menu_root.visible = false
 		_paused_inputs.clear()
+	_exit_held.clear()   # those nodes belonged to the old scene
+	_exit_release_wait = false
 	# The game keeps the rounds and item pool of its main scene as shared resources: they outlive
 	# the scene and would carry the mods into the next game. So they get their values back here.
 	_restore_round_mods()
@@ -600,6 +624,7 @@ func _on_scene_changed(scene: Node) -> void:
 	_taint_reason = ""
 	_prev_seq = []
 	_chamber_flipped = false
+	_back_used = 0
 	_seq_ref = null
 	_known = []
 	_dialogue = null
@@ -710,6 +735,7 @@ func _track_knowledge(seq: Array) -> void:
 		_seq_ref = seq
 		_known = []
 		_chamber_flipped = false
+		_back_used = 0
 		_grab_count = 0   # the items of the next load are drawn after this one
 		# Only what the game shows everyone: the shells laid out on the table before loading.
 		if not seq.is_empty():
@@ -727,6 +753,7 @@ func _track_knowledge(seq: Array) -> void:
 		_known = []
 		_chamber_flipped = false
 		if _prev_seq.is_empty():   # a load that filled an empty array
+			_back_used = 0
 			_dbg("game", "new load: %d shells, %d live, %d blank" % [seq.size(), seq.count("live"), seq.count("blank")])
 	_known.resize(seq.size())   # new entries are null = not seen
 	_prev_seq = seq.duplicate()
@@ -1451,6 +1478,9 @@ func _action_check(id: String) -> String:
 
 
 func _use_action(id: String) -> void:
+	if id == "md_back_use":
+		_use_back(true)
+		return
 	var why := _action_check(id)
 	if why != "":
 		_flash(id, _t(why), COL_MARK)
@@ -1483,6 +1513,76 @@ func _use_action(id: String) -> void:
 			seq[0] = "blank" if seq[0] == "live" else "live"
 			_log("cheat: chambered shell flipped")
 	_flash(id, _t("v_done"), COL_OK)
+	_last_state = ""
+
+
+# --- Custom item: SHELL TO THE BACK (a mod, idea by u/StinkySlinky1218 on Reddit)
+#
+# Used with F2 in the game or with its row on the mods page, on your turn, as often per load as
+# set. The chambered shell goes to the back of the shotgun and the next one comes up. The game
+# only reads sequenceArray[0] when a shell is fired, ejected or looked at, so turning the array
+# in place is all it takes. What you and the dealer know moves along with the shells.
+
+func _back_left() -> int:
+	if not _cm_on("md_back"):
+		return 0
+	return maxi(0, int(_cm["md_back"]) - _back_used)
+
+
+# "" if the item can be used now, else the string key of the reason.
+func _back_check() -> String:
+	if not _cm_on("md_back"):
+		return "v_off"
+	var why := _action_check("md_back_use")
+	if why != "":
+		return why
+	if not _cheats_allowed():
+		return "v_no_protect"
+	if _back_left() <= 0:
+		return "v_none_left"
+	# With one shell nothing would change. Right after the inverter you don't know the chambered
+	# shell, and the shell display can only keep that for the chamber. (Shells of one kind only
+	# are not refused: that would tell you something you may not have counted.)
+	var seq: Array = _spawner.sequenceArray
+	if seq.size() < 2 or (_chamber_flipped and not _is_known(0)):
+		return "v_not_now"
+	return ""
+
+
+func _use_back(from_menu: bool) -> void:
+	var why := _back_check()
+	if why == "":
+		_send_back()
+	var text := _t(why) if why != "" else (_t("v_done") if from_menu else _t("back_done"))
+	if from_menu:
+		_flash("md_back_use", text, COL_OK if why == "" else COL_MARK)
+	else:
+		_show_toast(text)
+
+
+func _send_back() -> void:
+	if not _run_tainted:
+		_taint("was_mod")
+	_update_taint()
+	var seq: Array = _spawner.sequenceArray
+	seq.append(seq.pop_front())   # in place: the game keeps the same array
+	_known.resize(seq.size())
+	_known.append(_known.pop_front())
+	_chamber_flipped = false      # only allowed when the flipped chamber was known: it moved back
+	_prev_seq = seq.duplicate()   # so _track_knowledge sees no change of its own
+	_back_used += 1
+	var ai = _get_dealer()
+	if ai != null:
+		var dk = ai.sequenceArray_knownShell
+		if dk.size() == seq.size() and not dk.is_empty():
+			dk.append(dk.pop_front())
+		# It only knows the chambered shell from the magnifier or the last shell: that one moved
+		# back. With DEALER KNOWS ALL it learns the new one in the next frame.
+		ai.dealerKnowsShell = false
+		ai.knownShell = ""
+		ai.dealerTarget = ""
+		_last_dealer_log = ""
+	_log("mod: shell sent to the back (%d of %s in this load), %d shells" % [_back_used, _cm["md_back"], seq.size()])
 	_last_state = ""
 
 
@@ -1556,6 +1656,9 @@ func _render(seq: Array, allowed: bool) -> void:
 		_hud_head.add_child(_make_label(_t("hud_mod"), COL_DUEL))
 	if _cm_count(false) + _cm_count(true) > 0 and not allowed:
 		lines.append(_t("hud_no_protect"))
+	# The custom item: like an item on the table, it shows how many are left in this load.
+	if allowed and _cm_on("md_back") and _spawner != null:
+		lines.append(_t("hud_back") % _back_left())
 	if hint:
 		lines.append(_t("hud_hint"))
 
@@ -1638,6 +1741,7 @@ func _open_menu() -> void:
 	_confirm_id = ""
 	_menu_root.visible = true
 	_pause_scene_input(true)
+	_hold_game_exit(true)
 	_wanted_mouse_mode = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_dbg("ui", "menu opened")
@@ -1652,9 +1756,74 @@ func _close_menu() -> void:
 	_confirm_id = ""
 	_menu_root.visible = false
 	_pause_scene_input(false)
+	_hold_game_exit(false)
 	Input.mouse_mode = _wanted_mouse_mode
 	_last_state = ""
 	_dbg("ui", "menu closed")
+
+
+# Esc in the open menu: from a page (cheats, mods, graphics) back to the main page, from the main
+# page or the intro out of the menu.
+func _on_back_key() -> void:
+	for page in _pages:
+		if _pages[page]["panel"].visible:
+			_dbg("ui", "back key: " + page + " -> main page")
+			_show_menu_page()
+			return
+	_close_menu()
+
+
+func _is_back_event(event: InputEvent) -> bool:
+	if event is InputEventKey:
+		if not event.pressed or event.echo:
+			return false
+		if event.keycode == KEY_ESCAPE or event.physical_keycode == KEY_ESCAPE:
+			return true
+	elif not (event is InputEventJoypadButton and event.pressed):
+		return false
+	for action in BACK_ACTIONS:
+		if InputMap.has_action(action) and event.is_action_pressed(action):
+			return true
+	return false
+
+
+func _back_key_down() -> bool:
+	if Input.is_key_pressed(KEY_ESCAPE) or Input.is_physical_key_pressed(KEY_ESCAPE):
+		return true
+	for action in BACK_ACTIONS:
+		if InputMap.has_action(action) and Input.is_action_pressed(action):
+			return true
+	return false
+
+
+# The game asks for its "exit game" key (Esc) every frame, past the menu: a tap shows HOLD TO EXIT,
+# two seconds go back to the main menu. So its exit managers are paused while the menu is open, and
+# given back only once the key is up again (the press that closed the menu must not count as a hold).
+func _hold_game_exit(hold: bool) -> void:
+	if hold:
+		_exit_release_wait = false
+		if not _exit_held.is_empty():
+			return   # still paused from the last time (the key was not released yet)
+		var scene: Node = _scene if _scene != null and is_instance_valid(_scene) else get_tree().current_scene
+		if scene == null:
+			return
+		var nodes: Array = scene.find_children("*", "", true, false)
+		nodes.append(scene)
+		for n in nodes:
+			if n.has_method("ExitGame") and "exitAllowed" in n:
+				_exit_held.append([n, n.exitAllowed])
+				n.exitAllowed = false
+				if "total" in n:
+					n.total = 0
+		return
+	if _back_key_down():
+		_exit_release_wait = true
+		return
+	_exit_release_wait = false
+	for e in _exit_held:
+		if is_instance_valid(e[0]):
+			e[0].exitAllowed = e[1]
+	_exit_held.clear()
 
 
 # Pauses the _input handlers of the current scene (e.g. the InteractionManager, which handles
@@ -1682,6 +1851,10 @@ func _update_menu(delta: float, now: int) -> void:
 	if Input.mouse_mode != Input.MOUSE_MODE_VISIBLE:
 		_wanted_mouse_mode = Input.mouse_mode   # the game switched it: remember it for closing
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	for e in _exit_held:
+		if is_instance_valid(e[0]) and e[0].exitAllowed:
+			e[1] = true   # its start timer (0.5 s after the scene loads) ran out meanwhile
+			e[0].exitAllowed = false
 	if _intro_box.visible:
 		_intro_t += delta
 		_update_intro()
@@ -1916,6 +2089,9 @@ func _refresh_menu() -> void:
 		elif _flash_id == id:
 			val.text = _flash_text
 			val.add_theme_color_override("font_color", _flash_col)
+		elif id == "md_back_use" and not _cm_on("md_back"):
+			val.text = _t("v_off")
+			val.add_theme_color_override("font_color", COL_DIM)
 		else:
 			val.text = "[ " + _t("v_use") + " ]"
 			val.add_theme_color_override("font_color", COL_MARK)
@@ -3424,7 +3600,7 @@ const STRINGS := {
 		"cheats": "CHEATS",
 		"cheats_desc": "SHELL ORDER, LIVES, ITEMS, SHOTGUN.",
 		"mods": "MODS",
-		"mods_desc": "DEALER KNOWS ALL, LIVES, SHELLS AND ITEMS PER LOAD,\nITEM POOL.",
+		"mods_desc": "DEALER KNOWS ALL, LIVES, SHELLS AND ITEMS PER LOAD,\nITEM POOL, A CUSTOM ITEM.",
 		"n_on": "%d ON",
 		"eff_open": "LEADERBOARD STAYS OPEN",
 		"eff_confirm": "CLICK AGAIN TO CONFIRM",
@@ -3444,6 +3620,7 @@ const STRINGS := {
 		"tab_gun": "SHOTGUN",
 		"tab_rules": "RULES",
 		"tab_pool": "ITEM POOL",
+		"tab_custom": "CUSTOM ITEMS",
 		"ch_god": "INVULNERABLE",
 		"ch_god_desc": "SHOTS AND EXPIRED MEDICINE COST YOU NO LIVES.",
 		"ch_refill": "REFILL LIVES",
@@ -3468,6 +3645,11 @@ const STRINGS := {
 		"md_items_desc": "FOR YOU AND THE DEALER, ALSO IN THE FIRST ROUND.\n0 = NO ITEMS.",
 		"pool_desc": "WHICH ITEMS CAN COME OUT OF THE BRIEFCASE.\nON = ALSO IN A GAME MODE THAT LEAVES THE ITEM OUT.",
 		"pool_small": "ITEM POOL TOO SMALL: THE GAME'S OWN POOL IS USED.",
+		"md_back": "SHELL TO THE BACK",
+		"md_back_desc": "A CUSTOM ITEM ONLY FOR YOU: THE CHAMBERED SHELL GOES\nTO THE BACK, THE NEXT ONE COMES UP. HOW OFTEN PER LOAD.",
+		"md_back_use": "SEND THE SHELL TO THE BACK",
+		"md_back_use_desc": "ON YOUR TURN. IN THE GAME ALSO WITH F2.",
+		"back_done": "SHELL SENT TO THE BACK",
 		"scores_note": "THE GAME ONLY UPLOADS SCORES IN DOUBLE OR NOTHING.",
 		"f1_close": "F1 = CLOSE",
 		"close": "[ CLOSE ]",
@@ -3482,6 +3664,7 @@ const STRINGS := {
 		"hud_mod": "MODS",
 		"hud_no_protect": "CHEATS OFF: NO LEADERBOARD PROTECTION",
 		"hud_hint": "F1 = MOD MENU",
+		"hud_back": "F2 = SHELL TO THE BACK (%d LEFT)",
 		"board_yes": "LEADERBOARD: YES",
 		"board_no": "LEADERBOARD: NO",
 		"mp_off": "MOD MENU IS OFF IN MULTIPLAYER",
@@ -3549,6 +3732,7 @@ const STRINGS := {
 		"v_your_turn": "ONLY ON YOUR TURN",
 		"v_in_game": "ONLY IN A GAME",
 		"v_not_now": "NOT POSSIBLE NOW",
+		"v_none_left": "NONE LEFT IN THIS LOAD",
 		"v_no_protect": "NO PROTECTION",
 		"v_bilinear": "BILINEAR",
 		"v_trilinear": "TRILINEAR",
@@ -3588,7 +3772,7 @@ const STRINGS := {
 		"cheats": "PETUD",
 		"cheats_desc": "PADRUNITE JÄRJEKORD, ELUD, ESEMED, HAAVLIPÜSS.",
 		"mods": "MODID",
-		"mods_desc": "DIILER TEAB KÕIKE, ELUD, PADRUNID JA ESEMED LAADIMISES,\nESEMETE KOGUM.",
+		"mods_desc": "DIILER TEAB KÕIKE, ELUD, PADRUNID JA ESEMED LAADIMISES,\nESEMETE KOGUM, OMA ESE.",
 		"n_on": "%d SEES",
 		"eff_open": "EDETABEL JÄÄB AVATUKS",
 		"eff_confirm": "KINNITAMISEKS KLÕPSA UUESTI",
@@ -3608,6 +3792,7 @@ const STRINGS := {
 		"tab_gun": "HAAVLIPÜSS",
 		"tab_rules": "REEGLID",
 		"tab_pool": "ESEMETE KOGUM",
+		"tab_custom": "OMA ESEMED",
 		"ch_god": "HAAVAMATU",
 		"ch_god_desc": "LASUD JA AEGUNUD RAVIM EI VÕTA SINULT ELUSID.",
 		"ch_refill": "TÄIDA ELUD",
@@ -3632,6 +3817,11 @@ const STRINGS := {
 		"md_items_desc": "SULLE JA DIILERILE, KA ESIMESES VOORUS.\n0 = ESEMETETA.",
 		"pool_desc": "MILLISED ESEMED VÕIVAD KOHVRIST TULLA.\nSEES = KA MÄNGUREŽIIMIS, KUS SEDA ESET MUIDU POLE.",
 		"pool_small": "ESEMETE KOGUM LIIGA VÄIKE: KASUTATAKSE MÄNGU OMA.",
+		"md_back": "PADRUN TAHA",
+		"md_back_desc": "OMA ESE AINULT SULLE: RAUAS OLEV PADRUN LÄHEB TAHA,\nJÄRGMINE TULEB ETTE. MITU KORDA LAADIMISES.",
+		"md_back_use": "SAADA PADRUN TAHA",
+		"md_back_use_desc": "SINU KÄIGUL. MÄNGUS KA KLAHVIGA F2.",
+		"back_done": "PADRUN SAADETI TAHA",
 		"scores_note": "MÄNG LAADIB TULEMUSI ÜLES AINULT\nREŽIIMIS TOPELT VÕI MITTE MIDAGI.",
 		"f1_close": "F1 = SULGE",
 		"close": "[ SULGE ]",
@@ -3646,6 +3836,7 @@ const STRINGS := {
 		"hud_mod": "MODID",
 		"hud_no_protect": "PETUD VÄLJAS: EDETABELI KAITSE PUUDUB",
 		"hud_hint": "F1 = MODIMENÜÜ",
+		"hud_back": "F2 = PADRUN TAHA (%d JÄREL)",
 		"board_yes": "EDETABEL: JAH",
 		"board_no": "EDETABEL: EI",
 		"mp_off": "MODIMENÜÜ ON MITMIKMÄNGUS VÄLJAS",
@@ -3713,6 +3904,7 @@ const STRINGS := {
 		"v_your_turn": "AINULT SINU KÄIGUL",
 		"v_in_game": "AINULT MÄNGUS",
 		"v_not_now": "PRAEGU EI SAA",
+		"v_none_left": "SELLES LAADIMISES OTSAS",
 		"v_no_protect": "KAITSE PUUDUB",
 		"v_bilinear": "BILINEAARNE",
 		"v_trilinear": "TRILINEAARNE",
@@ -3752,7 +3944,7 @@ const STRINGS := {
 		"cheats": "ЧИТЫ",
 		"cheats_desc": "ПОРЯДОК ПАТРОНОВ, ЖИЗНИ, ПРЕДМЕТЫ, ДРОБОВИК.",
 		"mods": "МОДЫ",
-		"mods_desc": "ДИЛЕР ЗНАЕТ ВСЁ, ЖИЗНИ, ПАТРОНЫ И ПРЕДМЕТЫ ЗА ЗАРЯДКУ,\nНАБОР ПРЕДМЕТОВ.",
+		"mods_desc": "ДИЛЕР ЗНАЕТ ВСЁ, ЖИЗНИ, ПАТРОНЫ И ПРЕДМЕТЫ ЗА ЗАРЯДКУ,\nНАБОР ПРЕДМЕТОВ, СВОЙ ПРЕДМЕТ.",
 		"n_on": "ВКЛ: %d",
 		"eff_open": "ТАБЛИЦА ЛИДЕРОВ ОТКРЫТА",
 		"eff_confirm": "НАЖМИ ЕЩЁ РАЗ ДЛЯ ПОДТВЕРЖДЕНИЯ",
@@ -3772,6 +3964,7 @@ const STRINGS := {
 		"tab_gun": "ДРОБОВИК",
 		"tab_rules": "ПРАВИЛА",
 		"tab_pool": "НАБОР ПРЕДМЕТОВ",
+		"tab_custom": "СВОИ ПРЕДМЕТЫ",
 		"ch_god": "НЕУЯЗВИМОСТЬ",
 		"ch_god_desc": "ВЫСТРЕЛЫ И ПРОСРОЧЕННОЕ ЛЕКАРСТВО НЕ ОТНИМАЮТ ЖИЗНИ.",
 		"ch_refill": "ВОССТАНОВИТЬ ЖИЗНИ",
@@ -3796,6 +3989,11 @@ const STRINGS := {
 		"md_items_desc": "ДЛЯ ТЕБЯ И ДИЛЕРА, ТАКЖЕ В ПЕРВОМ РАУНДЕ.\n0 = БЕЗ ПРЕДМЕТОВ.",
 		"pool_desc": "КАКИЕ ПРЕДМЕТЫ МОГУТ ВЫПАСТЬ ИЗ ЧЕМОДАНА.\nВКЛ = ДАЖЕ В РЕЖИМЕ, ГДЕ ЭТОГО ПРЕДМЕТА НЕТ.",
 		"pool_small": "НАБОР ПРЕДМЕТОВ МАЛ: ИСПОЛЬЗУЕТСЯ НАБОР ИГРЫ.",
+		"md_back": "ПАТРОН НАЗАД",
+		"md_back_desc": "СВОЙ ПРЕДМЕТ ТОЛЬКО ДЛЯ ТЕБЯ: ПАТРОН ИЗ СТВОЛА УХОДИТ\nВ КОНЕЦ, НА ЕГО МЕСТО - СЛЕДУЮЩИЙ.\nСКОЛЬКО РАЗ ЗА ЗАРЯДКУ.",
+		"md_back_use": "ОТПРАВИТЬ ПАТРОН НАЗАД",
+		"md_back_use_desc": "В СВОЙ ХОД. В ИГРЕ ТАКЖЕ КЛАВИШЕЙ F2.",
+		"back_done": "ПАТРОН ОТПРАВЛЕН НАЗАД",
 		"scores_note": "ИГРА ЗАГРУЖАЕТ СЧЁТ ТОЛЬКО В РЕЖИМЕ «ВСЕ ИЛИ НИЧЕГО».",
 		"f1_close": "F1 = ЗАКРЫТЬ",
 		"close": "[ ЗАКРЫТЬ ]",
@@ -3810,6 +4008,7 @@ const STRINGS := {
 		"hud_mod": "МОДЫ",
 		"hud_no_protect": "ЧИТЫ ВЫКЛ.: НЕТ ЗАЩИТЫ ТАБЛИЦЫ",
 		"hud_hint": "F1 = МОД-МЕНЮ",
+		"hud_back": "F2 = ПАТРОН НАЗАД (ОСТАЛОСЬ %d)",
 		"board_yes": "ТАБЛИЦА ЛИДЕРОВ: ДА",
 		"board_no": "ТАБЛИЦА ЛИДЕРОВ: НЕТ",
 		"mp_off": "МОД-МЕНЮ ОТКЛЮЧЕНО В МУЛЬТИПЛЕЕРЕ",
@@ -3877,6 +4076,7 @@ const STRINGS := {
 		"v_your_turn": "ТОЛЬКО В СВОЙ ХОД",
 		"v_in_game": "ТОЛЬКО В ИГРЕ",
 		"v_not_now": "СЕЙЧАС НЕЛЬЗЯ",
+		"v_none_left": "В ЭТОЙ ЗАРЯДКЕ БОЛЬШЕ НЕТ",
 		"v_no_protect": "НЕТ ЗАЩИТЫ",
 		"v_bilinear": "БИЛИНЕЙНЫЙ",
 		"v_trilinear": "ТРИЛИНЕЙНЫЙ",
@@ -3916,7 +4116,7 @@ const STRINGS := {
 		"cheats": "TRAMPAS",
 		"cheats_desc": "ORDEN DE LAS BALAS, VIDAS, OBJETOS, ESCOPETA.",
 		"mods": "MODS",
-		"mods_desc": "EL DEALER LO SABE TODO, VIDAS,\nBALAS Y OBJETOS POR CARGA, POOL DE OBJETOS.",
+		"mods_desc": "EL DEALER LO SABE TODO, VIDAS, BALAS Y OBJETOS\nPOR CARGA, POOL DE OBJETOS, UN OBJETO PROPIO.",
 		"n_on": "ACTIVOS: %d",
 		"eff_open": "CLASIFICACIÓN ABIERTA",
 		"eff_confirm": "HAZ CLIC OTRA VEZ PARA CONFIRMAR",
@@ -3936,6 +4136,7 @@ const STRINGS := {
 		"tab_gun": "ESCOPETA",
 		"tab_rules": "REGLAS",
 		"tab_pool": "POOL DE OBJETOS",
+		"tab_custom": "OBJETOS PROPIOS",
 		"ch_god": "INVULNERABLE",
 		"ch_god_desc": "LOS DISPAROS Y LA MEDICINA VENCIDA NO TE QUITAN VIDAS.",
 		"ch_refill": "RELLENAR VIDAS",
@@ -3960,6 +4161,11 @@ const STRINGS := {
 		"md_items_desc": "PARA TI Y EL DEALER, TAMBIÉN EN LA PRIMERA RONDA.\n0 = SIN OBJETOS.",
 		"pool_desc": "QUÉ OBJETOS PUEDEN SALIR DEL MALETÍN.\nSÍ = TAMBIÉN EN UN MODO DE JUEGO QUE NO TIENE ESE OBJETO.",
 		"pool_small": "POOL DE OBJETOS DEMASIADO PEQUEÑO: SE USA EL DEL JUEGO.",
+		"md_back": "BALA AL FONDO",
+		"md_back_desc": "UN OBJETO PROPIO SOLO PARA TI: LA BALA DE LA RECÁMARA\nVA AL FONDO Y SUBE LA SIGUIENTE. CUÁNTAS VECES POR CARGA.",
+		"md_back_use": "MANDAR LA BALA AL FONDO",
+		"md_back_use_desc": "EN TU TURNO. EN EL JUEGO TAMBIÉN CON F2.",
+		"back_done": "BALA ENVIADA AL FONDO",
 		"scores_note": "EL JUEGO SOLO SUBE PUNTUACIONES EN DOBLE O NADA.",
 		"f1_close": "F1 = CERRAR",
 		"close": "[ CERRAR ]",
@@ -3974,6 +4180,7 @@ const STRINGS := {
 		"hud_mod": "MODS",
 		"hud_no_protect": "TRAMPAS DESACTIVADAS: FALTA LA PROTECCIÓN",
 		"hud_hint": "F1 = MENÚ DE MODS",
+		"hud_back": "F2 = BALA AL FONDO (QUEDAN %d)",
 		"board_yes": "CLASIFICACIÓN: SÍ",
 		"board_no": "CLASIFICACIÓN: NO",
 		"mp_off": "EL MENÚ DE MODS ESTÁ DESACTIVADO EN MULTIJUGADOR",
@@ -4041,6 +4248,7 @@ const STRINGS := {
 		"v_your_turn": "SOLO EN TU TURNO",
 		"v_in_game": "SOLO EN UNA PARTIDA",
 		"v_not_now": "AHORA NO ES POSIBLE",
+		"v_none_left": "NO QUEDAN EN ESTA CARGA",
 		"v_no_protect": "SIN PROTECCIÓN",
 		"v_bilinear": "BILINEAL",
 		"v_trilinear": "TRILINEAL",
@@ -4080,7 +4288,7 @@ const STRINGS := {
 		"cheats": "TRAMPAS",
 		"cheats_desc": "ORDEN DE LAS BALAS, VIDAS, OBJETOS, ESCOPETA.",
 		"mods": "MODS",
-		"mods_desc": "EL REPARTIDOR LO SABE TODO, VIDAS,\nBALAS Y OBJETOS POR CARGA, POOL DE OBJETOS.",
+		"mods_desc": "EL REPARTIDOR LO SABE TODO, VIDAS, BALAS Y OBJETOS\nPOR CARGA, POOL DE OBJETOS, UN OBJETO PROPIO.",
 		"n_on": "ACTIVOS: %d",
 		"eff_open": "CLASIFICACIÓN ABIERTA",
 		"eff_confirm": "HAZ CLIC OTRA VEZ PARA CONFIRMAR",
@@ -4100,6 +4308,7 @@ const STRINGS := {
 		"tab_gun": "ESCOPETA",
 		"tab_rules": "REGLAS",
 		"tab_pool": "POOL DE OBJETOS",
+		"tab_custom": "OBJETOS PROPIOS",
 		"ch_god": "INVULNERABLE",
 		"ch_god_desc": "LOS DISPAROS Y LA MEDICINA CADUCADA NO TE QUITAN VIDAS.",
 		"ch_refill": "RELLENAR VIDAS",
@@ -4124,6 +4333,11 @@ const STRINGS := {
 		"md_items_desc": "PARA TI Y EL REPARTIDOR, TAMBIÉN EN LA PRIMERA RONDA.\n0 = SIN OBJETOS.",
 		"pool_desc": "QUÉ OBJETOS PUEDEN SALIR DEL MALETÍN.\nSÍ = TAMBIÉN EN UN MODO DE JUEGO QUE NO TIENE ESE OBJETO.",
 		"pool_small": "POOL DE OBJETOS DEMASIADO PEQUEÑO: SE USA EL DEL JUEGO.",
+		"md_back": "BALA AL FONDO",
+		"md_back_desc": "UN OBJETO PROPIO SOLO PARA TI: LA BALA DE LA RECÁMARA\nVA AL FONDO Y SUBE LA SIGUIENTE. CUÁNTAS VECES POR CARGA.",
+		"md_back_use": "MANDAR LA BALA AL FONDO",
+		"md_back_use_desc": "EN TU TURNO. EN EL JUEGO TAMBIÉN CON F2.",
+		"back_done": "BALA ENVIADA AL FONDO",
 		"scores_note": "EL JUEGO SOLO SUBE PUNTUACIONES EN DOBLE O NADA.",
 		"f1_close": "F1 = CERRAR",
 		"close": "[ CERRAR ]",
@@ -4138,6 +4352,7 @@ const STRINGS := {
 		"hud_mod": "MODS",
 		"hud_no_protect": "TRAMPAS DESACTIVADAS: FALTA LA PROTECCIÓN",
 		"hud_hint": "F1 = MENÚ DE MODS",
+		"hud_back": "F2 = BALA AL FONDO (QUEDAN %d)",
 		"board_yes": "CLASIFICACIÓN: SÍ",
 		"board_no": "CLASIFICACIÓN: NO",
 		"mp_off": "EL MENÚ DE MODS ESTÁ DESACTIVADO EN MULTIJUGADOR",
@@ -4205,6 +4420,7 @@ const STRINGS := {
 		"v_your_turn": "SOLO EN TU TURNO",
 		"v_in_game": "SOLO EN UNA PARTIDA",
 		"v_not_now": "AHORA NO ES POSIBLE",
+		"v_none_left": "NO QUEDAN EN ESTA CARGA",
 		"v_no_protect": "SIN PROTECCIÓN",
 		"v_bilinear": "BILINEAL",
 		"v_trilinear": "TRILINEAL",
@@ -4244,7 +4460,7 @@ const STRINGS := {
 		"cheats": "TRICHES",
 		"cheats_desc": "ORDRE DES CARTOUCHES, VIES, OBJETS, FUSIL.",
 		"mods": "MODS",
-		"mods_desc": "LE DONNEUR SAIT TOUT, VIES,\nCARTOUCHES ET OBJETS PAR CHARGEMENT, RÉSERVE D'OBJETS.",
+		"mods_desc": "LE DONNEUR SAIT TOUT, VIES, CARTOUCHES ET OBJETS\nPAR CHARGEMENT, RÉSERVE D'OBJETS, UN OBJET PERSO.",
 		"n_on": "ACTIFS : %d",
 		"eff_open": "CLASSEMENT OUVERT",
 		"eff_confirm": "CLIQUE ENCORE POUR CONFIRMER",
@@ -4264,6 +4480,7 @@ const STRINGS := {
 		"tab_gun": "FUSIL",
 		"tab_rules": "RÈGLES",
 		"tab_pool": "RÉSERVE D'OBJETS",
+		"tab_custom": "OBJETS PERSO",
 		"ch_god": "INVULNÉRABLE",
 		"ch_god_desc": "LES TIRS ET LE MÉDICAMENT PÉRIMÉ NE TE COÛTENT AUCUNE VIE.",
 		"ch_refill": "RESTAURER LES VIES",
@@ -4288,6 +4505,11 @@ const STRINGS := {
 		"md_items_desc": "POUR TOI ET LE DONNEUR, AUSSI À LA PREMIÈRE MANCHE.\n0 = AUCUN OBJET.",
 		"pool_desc": "QUELS OBJETS PEUVENT SORTIR DE LA MALLETTE.\nOUI = AUSSI DANS UN MODE DE JEU QUI EXCLUT L'OBJET.",
 		"pool_small": "RÉSERVE D'OBJETS TROP PETITE : CELLE DU JEU EST UTILISÉE.",
+		"md_back": "CARTOUCHE AU FOND",
+		"md_back_desc": "UN OBJET PERSO POUR TOI SEUL : LA CARTOUCHE CHAMBRÉE\nPASSE AU FOND, LA SUIVANTE MONTE. NOMBRE PAR CHARGEMENT.",
+		"md_back_use": "ENVOYER LA CARTOUCHE AU FOND",
+		"md_back_use_desc": "À TON TOUR. EN JEU AUSSI AVEC F2.",
+		"back_done": "CARTOUCHE ENVOYÉE AU FOND",
 		"scores_note": "LE JEU N'ENVOIE LES SCORES QU'EN QUITTE OU DOUBLE.",
 		"f1_close": "F1 = FERMER",
 		"close": "[ FERMER ]",
@@ -4302,6 +4524,7 @@ const STRINGS := {
 		"hud_mod": "MODS",
 		"hud_no_protect": "TRICHES OFF : PAS DE PROTECTION DU CLASSEMENT",
 		"hud_hint": "F1 = MENU MOD",
+		"hud_back": "F2 = CARTOUCHE AU FOND (ENCORE %d)",
 		"board_yes": "CLASSEMENT : OUI",
 		"board_no": "CLASSEMENT : NON",
 		"mp_off": "LE MENU MOD EST DÉSACTIVÉ EN MULTIJOUEUR",
@@ -4369,6 +4592,7 @@ const STRINGS := {
 		"v_your_turn": "SEULEMENT À TON TOUR",
 		"v_in_game": "SEULEMENT EN PARTIE",
 		"v_not_now": "IMPOSSIBLE MAINTENANT",
+		"v_none_left": "ÉPUISÉ POUR CE CHARGEMENT",
 		"v_no_protect": "PAS DE PROTECTION",
 		"v_bilinear": "BILINÉAIRE",
 		"v_trilinear": "TRILINÉAIRE",
@@ -4408,7 +4632,7 @@ const STRINGS := {
 		"cheats": "TRUCCHI",
 		"cheats_desc": "ORDINE DEI COLPI, VITE, OGGETTI, FUCILE.",
 		"mods": "MOD",
-		"mods_desc": "IL BANCO SA TUTTO, VITE, COLPI E OGGETTI PER CARICAMENTO,\nPOOL DI OGGETTI.",
+		"mods_desc": "IL BANCO SA TUTTO, VITE, COLPI E OGGETTI PER CARICAMENTO,\nPOOL DI OGGETTI, UN OGGETTO PROPRIO.",
 		"n_on": "ATTIVI: %d",
 		"eff_open": "CLASSIFICA APERTA",
 		"eff_confirm": "CLICCA ANCORA PER CONFERMARE",
@@ -4428,6 +4652,7 @@ const STRINGS := {
 		"tab_gun": "FUCILE",
 		"tab_rules": "REGOLE",
 		"tab_pool": "POOL DI OGGETTI",
+		"tab_custom": "OGGETTI PROPRI",
 		"ch_god": "INVULNERABILE",
 		"ch_god_desc": "I COLPI E LA MEDICINA SCADUTA NON TI TOLGONO VITE.",
 		"ch_refill": "RICARICA VITE",
@@ -4452,6 +4677,11 @@ const STRINGS := {
 		"md_items_desc": "PER TE E IL BANCO, ANCHE NEL PRIMO ROUND.\n0 = NESSUN OGGETTO.",
 		"pool_desc": "QUALI OGGETTI POSSONO USCIRE DALLA VALIGETTA.\nSÌ = ANCHE IN UNA MODALITÀ CHE ESCLUDE L'OGGETTO.",
 		"pool_small": "POOL DI OGGETTI TROPPO PICCOLO: SI USA QUELLO DEL GIOCO.",
+		"md_back": "COLPO IN FONDO",
+		"md_back_desc": "UN OGGETTO PROPRIO SOLO PER TE: IL COLPO IN CANNA VA\nIN FONDO, SALE IL SEGUENTE. QUANTE VOLTE PER CARICAMENTO.",
+		"md_back_use": "MANDA IL COLPO IN FONDO",
+		"md_back_use_desc": "NEL TUO TURNO. IN GIOCO ANCHE CON F2.",
+		"back_done": "COLPO MANDATO IN FONDO",
 		"scores_note": "IL GIOCO CARICA I PUNTEGGI SOLO IN LASCIA O RADDOPPIA.",
 		"f1_close": "F1 = CHIUDI",
 		"close": "[ CHIUDI ]",
@@ -4466,6 +4696,7 @@ const STRINGS := {
 		"hud_mod": "MOD",
 		"hud_no_protect": "TRUCCHI OFF: MANCA LA PROTEZIONE CLASSIFICA",
 		"hud_hint": "F1 = MENU MOD",
+		"hud_back": "F2 = COLPO IN FONDO (ANCORA %d)",
 		"board_yes": "CLASSIFICA: SÌ",
 		"board_no": "CLASSIFICA: NO",
 		"mp_off": "IL MENU MOD È DISATTIVATO IN MULTIGIOCATORE",
@@ -4533,6 +4764,7 @@ const STRINGS := {
 		"v_your_turn": "SOLO NEL TUO TURNO",
 		"v_in_game": "SOLO IN PARTITA",
 		"v_not_now": "ORA NON POSSIBILE",
+		"v_none_left": "FINITI PER QUESTO CARICAMENTO",
 		"v_no_protect": "NESSUNA PROTEZIONE",
 		"v_bilinear": "BILINEARE",
 		"v_trilinear": "TRILINEARE",
@@ -4572,7 +4804,7 @@ const STRINGS := {
 		"cheats": "チート",
 		"cheats_desc": "弾の順番、ライフ、アイテム、ショットガン。",
 		"mods": "MOD",
-		"mods_desc": "ディーラーは全てを知る、ライフ、装填ごとの弾数とアイテム数、\nアイテムプール。",
+		"mods_desc": "ディーラーは全てを知る、ライフ、装填ごとの弾数とアイテム数、\nアイテムプール、オリジナルアイテム。",
 		"n_on": "%d 個オン",
 		"eff_open": "リーダーボード有効のまま",
 		"eff_confirm": "もう一度クリックで確定",
@@ -4592,6 +4824,7 @@ const STRINGS := {
 		"tab_gun": "ショットガン",
 		"tab_rules": "ルール",
 		"tab_pool": "アイテムプール",
+		"tab_custom": "オリジナルアイテム",
 		"ch_god": "無敵",
 		"ch_god_desc": "射撃や期限切れ薬でライフが減らない。",
 		"ch_refill": "ライフ全回復",
@@ -4616,6 +4849,11 @@ const STRINGS := {
 		"md_items_desc": "自分とディーラー、最初のラウンドにも適用。\n0 = アイテムなし。",
 		"pool_desc": "ケースから出る可能性のあるアイテム。\nオン = そのアイテムがないゲームモードでも出る。",
 		"pool_small": "アイテムプールが少なすぎるため、ゲーム本来のプールを使用。",
+		"md_back": "弾を最後尾へ",
+		"md_back_desc": "自分専用のオリジナルアイテム：装填中の弾を最後尾に回し、\n次の弾が装填される。装填ごとの使用回数。",
+		"md_back_use": "弾を最後尾へ送る",
+		"md_back_use_desc": "自分のターンのみ。ゲーム中はF2キーでも使える。",
+		"back_done": "弾を最後尾へ送った",
 		"scores_note": "スコアが送信されるのはダブル・オア・ナッシングのみ。",
 		"f1_close": "F1 = 閉じる",
 		"close": "[ 閉じる ]",
@@ -4630,6 +4868,7 @@ const STRINGS := {
 		"hud_mod": "MOD",
 		"hud_no_protect": "チート停止：リーダーボード保護なし",
 		"hud_hint": "F1 = MODメニュー",
+		"hud_back": "F2 = 弾を最後尾へ（残り%d回）",
 		"board_yes": "リーダーボード：対象",
 		"board_no": "リーダーボード：対象外",
 		"mp_off": "MODメニューはマルチプレイでは無効",
@@ -4697,6 +4936,7 @@ const STRINGS := {
 		"v_your_turn": "自分のターンのみ",
 		"v_in_game": "ゲーム中のみ",
 		"v_not_now": "今は使えない",
+		"v_none_left": "この装填では使い切った",
 		"v_no_protect": "保護なし",
 		"v_bilinear": "バイリニア",
 		"v_trilinear": "トライリニア",
@@ -4736,7 +4976,7 @@ const STRINGS := {
 		"cheats": "치트",
 		"cheats_desc": "탄 순서, 목숨, 아이템, 산탄총.",
 		"mods": "모드",
-		"mods_desc": "딜러가 모든 걸 앎, 목숨, 장전당 탄과 아이템 수, 아이템 풀.",
+		"mods_desc": "딜러가 모든 걸 앎, 목숨, 장전당 탄과 아이템 수, 아이템 풀,\n커스텀 아이템.",
 		"n_on": "%d개 켬",
 		"eff_open": "리더보드 유지",
 		"eff_confirm": "확인하려면 다시 클릭",
@@ -4756,6 +4996,7 @@ const STRINGS := {
 		"tab_gun": "산탄총",
 		"tab_rules": "규칙",
 		"tab_pool": "아이템 풀",
+		"tab_custom": "커스텀 아이템",
 		"ch_god": "무적",
 		"ch_god_desc": "사격과 상한 약으로 목숨을 잃지 않음.",
 		"ch_refill": "목숨 채우기",
@@ -4780,6 +5021,11 @@ const STRINGS := {
 		"md_items_desc": "나와 딜러 모두, 첫 라운드에도 적용.\n0 = 아이템 없음.",
 		"pool_desc": "가방에서 나올 수 있는 아이템.\n켬 = 그 아이템이 없는 게임 모드에서도 나옴.",
 		"pool_small": "아이템 풀이 너무 작음: 게임 기본 풀을 사용.",
+		"md_back": "탄을 맨 뒤로",
+		"md_back_desc": "나만 쓰는 커스텀 아이템: 약실의 탄을 맨 뒤로 보내고\n다음 탄이 올라온다. 장전당 사용 횟수.",
+		"md_back_use": "탄을 맨 뒤로 보내기",
+		"md_back_use_desc": "내 차례에만. 게임 중에는 F2로도 사용.",
+		"back_done": "탄을 맨 뒤로 보냈다",
 		"scores_note": "점수는 더블 아니면 꽝 모드에서만 업로드됨.",
 		"f1_close": "F1 = 닫기",
 		"close": "[ 닫기 ]",
@@ -4794,6 +5040,7 @@ const STRINGS := {
 		"hud_mod": "모드",
 		"hud_no_protect": "치트 꺼짐: 리더보드 보호 없음",
 		"hud_hint": "F1 = 모드 메뉴",
+		"hud_back": "F2 = 탄을 맨 뒤로 (%d회 남음)",
 		"board_yes": "리더보드: 가능",
 		"board_no": "리더보드: 불가",
 		"mp_off": "멀티플레이에서는 모드 메뉴가 꺼져 있음",
@@ -4861,6 +5108,7 @@ const STRINGS := {
 		"v_your_turn": "내 차례에만",
 		"v_in_game": "게임 중에만",
 		"v_not_now": "지금은 불가",
+		"v_none_left": "이번 장전에는 남지 않음",
 		"v_no_protect": "보호 없음",
 		"v_bilinear": "이중선형",
 		"v_trilinear": "삼중선형",
@@ -4900,7 +5148,7 @@ const STRINGS := {
 		"cheats": "OSZUSTWA",
 		"cheats_desc": "KOLEJNOŚĆ NABOJÓW, ŻYCIA, PRZEDMIOTY, STRZELBA.",
 		"mods": "MODY",
-		"mods_desc": "KRUPIER WIE WSZYSTKO, ŻYCIA,\nNABOJE I PRZEDMIOTY NA ŁADOWANIE, PULA PRZEDMIOTÓW.",
+		"mods_desc": "KRUPIER WIE WSZYSTKO, ŻYCIA, NABOJE I PRZEDMIOTY\nNA ŁADOWANIE, PULA PRZEDMIOTÓW, WŁASNY PRZEDMIOT.",
 		"n_on": "WŁ.: %d",
 		"eff_open": "RANKING POZOSTAJE OTWARTY",
 		"eff_confirm": "KLIKNIJ PONOWNIE, BY POTWIERDZIĆ",
@@ -4920,6 +5168,7 @@ const STRINGS := {
 		"tab_gun": "STRZELBA",
 		"tab_rules": "ZASADY",
 		"tab_pool": "PULA PRZEDMIOTÓW",
+		"tab_custom": "WŁASNE PRZEDMIOTY",
 		"ch_god": "NIEŚMIERTELNOŚĆ",
 		"ch_god_desc": "STRZAŁY I PRZETERMINOWANY LEK NIE ODBIERAJĄ CI ŻYĆ.",
 		"ch_refill": "UZUPEŁNIJ ŻYCIA",
@@ -4944,6 +5193,11 @@ const STRINGS := {
 		"md_items_desc": "DLA CIEBIE I KRUPIERA, TAKŻE W PIERWSZEJ RUNDZIE.\n0 = BEZ PRZEDMIOTÓW.",
 		"pool_desc": "JAKIE PRZEDMIOTY MOGĄ WYPAŚĆ Z WALIZKI.\nWŁ. = TAKŻE W TRYBIE GRY, KTÓRY GO POMIJA.",
 		"pool_small": "PULA PRZEDMIOTÓW ZA MAŁA: UŻYWANA JEST PULA GRY.",
+		"md_back": "NABÓJ NA KONIEC",
+		"md_back_desc": "WŁASNY PRZEDMIOT TYLKO DLA CIEBIE: NABÓJ Z KOMORY IDZIE\nNA KONIEC, WCHODZI NASTĘPNY. ILE RAZY NA ŁADOWANIE.",
+		"md_back_use": "PRZEŚLIJ NABÓJ NA KONIEC",
+		"md_back_use_desc": "W TWOJEJ TURZE. W GRZE TAKŻE KLAWISZEM F2.",
+		"back_done": "NABÓJ PRZESŁANY NA KONIEC",
 		"scores_note": "GRA WYSYŁA WYNIKI TYLKO W TRYBIE PODWÓJNA STAWKA ALBO NIC.",
 		"f1_close": "F1 = ZAMKNIJ",
 		"close": "[ ZAMKNIJ ]",
@@ -4958,6 +5212,7 @@ const STRINGS := {
 		"hud_mod": "MODY",
 		"hud_no_protect": "OSZUSTWA WYŁ.: BRAK OCHRONY RANKINGU",
 		"hud_hint": "F1 = MENU MODA",
+		"hud_back": "F2 = NABÓJ NA KONIEC (ZOSTAŁO %d)",
 		"board_yes": "RANKING: TAK",
 		"board_no": "RANKING: NIE",
 		"mp_off": "MENU MODA JEST WYŁĄCZONE W TRYBIE WIELOOSOBOWYM",
@@ -5025,6 +5280,7 @@ const STRINGS := {
 		"v_your_turn": "TYLKO W TWOJEJ TURZE",
 		"v_in_game": "TYLKO W GRZE",
 		"v_not_now": "TERAZ NIEMOŻLIWE",
+		"v_none_left": "BRAK W TYM ŁADOWANIU",
 		"v_no_protect": "BRAK OCHRONY",
 		"v_bilinear": "DWULINIOWY",
 		"v_trilinear": "TRÓJLINIOWY",
@@ -5064,7 +5320,7 @@ const STRINGS := {
 		"cheats": "TRAPAÇAS",
 		"cheats_desc": "ORDEM DAS MUNIÇÕES, VIDAS, ITENS, ESPINGARDA.",
 		"mods": "MODS",
-		"mods_desc": "O DEALER SABE TUDO, VIDAS, MUNIÇÕES E ITENS POR CARGA,\nCONJUNTO DE ITENS.",
+		"mods_desc": "O DEALER SABE TUDO, VIDAS, MUNIÇÕES E ITENS POR CARGA,\nCONJUNTO DE ITENS, UM ITEM PRÓPRIO.",
 		"n_on": "ATIVOS: %d",
 		"eff_open": "CLASSIFICAÇÃO ABERTA",
 		"eff_confirm": "CLICA OUTRA VEZ PARA CONFIRMAR",
@@ -5084,6 +5340,7 @@ const STRINGS := {
 		"tab_gun": "ESPINGARDA",
 		"tab_rules": "REGRAS",
 		"tab_pool": "CONJUNTO DE ITENS",
+		"tab_custom": "ITENS PRÓPRIOS",
 		"ch_god": "INVULNERÁVEL",
 		"ch_god_desc": "TIROS E REMÉDIO EXPIRADO NÃO TE TIRAM VIDAS.",
 		"ch_refill": "REPOR VIDAS",
@@ -5108,6 +5365,11 @@ const STRINGS := {
 		"md_items_desc": "PARA TI E PARA O DEALER, TAMBÉM NA PRIMEIRA RONDA.\n0 = SEM ITENS.",
 		"pool_desc": "QUE ITENS PODEM SAIR DA MALETA.\nLIGADO = TAMBÉM NUM MODO DE JOGO QUE DEIXA O ITEM DE FORA.",
 		"pool_small": "CONJUNTO DE ITENS PEQUENO DEMAIS: USA-SE O DO JOGO.",
+		"md_back": "MUNIÇÃO PARA O FIM",
+		"md_back_desc": "UM ITEM PRÓPRIO SÓ PARA TI: A MUNIÇÃO DA CÂMARA VAI\nPARA O FIM E SOBE A SEGUINTE. QUANTAS VEZES POR CARGA.",
+		"md_back_use": "MANDAR A MUNIÇÃO PARA O FIM",
+		"md_back_use_desc": "NA TUA VEZ. NO JOGO TAMBÉM COM F2.",
+		"back_done": "MUNIÇÃO ENVIADA PARA O FIM",
 		"scores_note": "O JOGO SÓ ENVIA PONTUAÇÕES NO MODO O DOBRO OU NADA.",
 		"f1_close": "F1 = FECHAR",
 		"close": "[ FECHAR ]",
@@ -5122,6 +5384,7 @@ const STRINGS := {
 		"hud_mod": "MODS",
 		"hud_no_protect": "TRAPAÇAS DESLIGADAS: FALTA A PROTEÇÃO",
 		"hud_hint": "F1 = MENU DE MODS",
+		"hud_back": "F2 = MUNIÇÃO PARA O FIM (RESTAM %d)",
 		"board_yes": "CLASSIFICAÇÃO: SIM",
 		"board_no": "CLASSIFICAÇÃO: NÃO",
 		"mp_off": "O MENU DE MODS ESTÁ DESLIGADO NO MULTIJOGADOR",
@@ -5189,6 +5452,7 @@ const STRINGS := {
 		"v_your_turn": "SÓ NA TUA VEZ",
 		"v_in_game": "SÓ NUMA PARTIDA",
 		"v_not_now": "AGORA NÃO É POSSÍVEL",
+		"v_none_left": "ESGOTADO NESTA CARGA",
 		"v_no_protect": "SEM PROTEÇÃO",
 		"v_bilinear": "BILINEAR",
 		"v_trilinear": "TRILINEAR",
@@ -5228,7 +5492,7 @@ const STRINGS := {
 		"cheats": "CHEATS",
 		"cheats_desc": "PATRONEN-REIHENFOLGE, LEBEN, ITEMS, SCHROTFLINTE.",
 		"mods": "MODS",
-		"mods_desc": "DEALER WEISS ALLES, LEBEN, PATRONEN UND ITEMS PRO LADUNG,\nITEM-POOL.",
+		"mods_desc": "DEALER WEISS ALLES, LEBEN, PATRONEN UND ITEMS PRO LADUNG,\nITEM-POOL, EIN EIGENES ITEM.",
 		"n_on": "%d AN",
 		"eff_open": "LEADERBOARD BLEIBT OFFEN",
 		"eff_confirm": "NOCHMAL KLICKEN = BESTÄTIGEN",
@@ -5248,6 +5512,7 @@ const STRINGS := {
 		"tab_gun": "SCHROTFLINTE",
 		"tab_rules": "REGELN",
 		"tab_pool": "ITEM-POOL",
+		"tab_custom": "EIGENE ITEMS",
 		"ch_god": "UNVERWUNDBAR",
 		"ch_god_desc": "SCHÜSSE UND ABGELAUFENE MEDIKAMENTE KOSTEN DICH KEIN LEBEN.",
 		"ch_refill": "LEBEN AUFFÜLLEN",
@@ -5272,6 +5537,11 @@ const STRINGS := {
 		"md_items_desc": "FÜR DICH UND DEN DEALER, AUCH IN DER ERSTEN RUNDE.\n0 = KEINE ITEMS.",
 		"pool_desc": "WELCHE ITEMS AUS DEM KOFFER KOMMEN KÖNNEN.\nAN = AUCH IN EINEM SPIELMODUS, DER DAS ITEM WEGLÄSST.",
 		"pool_small": "ITEM-POOL ZU KLEIN: DER POOL DES SPIELS WIRD GENUTZT.",
+		"md_back": "PATRONE NACH HINTEN",
+		"md_back_desc": "EIN EIGENES ITEM NUR FÜR DICH: DIE PATRONE IM LAUF\nKOMMT NACH HINTEN, DIE NÄCHSTE RÜCKT VOR. WIE OFT PRO LADUNG.",
+		"md_back_use": "PATRONE NACH HINTEN SCHICKEN",
+		"md_back_use_desc": "WENN DU DRAN BIST. IM SPIEL AUCH MIT F2.",
+		"back_done": "PATRONE NACH HINTEN GESCHICKT",
 		"scores_note": "DAS SPIEL LÄDT SCORES NUR BEI DOPPELT ODER NICHTS HOCH.",
 		"f1_close": "F1 = SCHLIESSEN",
 		"close": "[ SCHLIESSEN ]",
@@ -5286,6 +5556,7 @@ const STRINGS := {
 		"hud_mod": "MODS",
 		"hud_no_protect": "CHEATS AUS: LEADERBOARD-SCHUTZ FEHLT",
 		"hud_hint": "F1 = MOD-MENÜ",
+		"hud_back": "F2 = PATRONE NACH HINTEN (NOCH %d)",
 		"board_yes": "LEADERBOARD: JA",
 		"board_no": "LEADERBOARD: NEIN",
 		"mp_off": "MOD-MENÜ IST IM MULTIPLAYER AUS",
@@ -5353,6 +5624,7 @@ const STRINGS := {
 		"v_your_turn": "NUR WENN DU DRAN BIST",
 		"v_in_game": "NUR IM SPIEL",
 		"v_not_now": "GERADE NICHT MÖGLICH",
+		"v_none_left": "IN DIESER LADUNG AUFGEBRAUCHT",
 		"v_no_protect": "KEIN SCHUTZ",
 		"v_bilinear": "BILINEAR",
 		"v_trilinear": "TRILINEAR",
@@ -5392,7 +5664,7 @@ const STRINGS := {
 		"cheats": "HİLELER",
 		"cheats_desc": "FİŞEK SIRASI, CANLAR, EŞYALAR, POMPALI TÜFEK.",
 		"mods": "MODLAR",
-		"mods_desc": "KRUPİYE HER ŞEYİ BİLİR, CANLAR, DOLUM BAŞINA FİŞEK VE EŞYA,\nEŞYA HAVUZU.",
+		"mods_desc": "KRUPİYE HER ŞEYİ BİLİR, CANLAR, DOLUM BAŞINA FİŞEK VE EŞYA,\nEŞYA HAVUZU, ÖZEL EŞYA.",
 		"n_on": "%d AÇIK",
 		"eff_open": "SKOR TABLOSU AÇIK KALIR",
 		"eff_confirm": "ONAYLAMAK İÇİN TEKRAR TIKLA",
@@ -5412,6 +5684,7 @@ const STRINGS := {
 		"tab_gun": "TÜFEK",
 		"tab_rules": "KURALLAR",
 		"tab_pool": "EŞYA HAVUZU",
+		"tab_custom": "ÖZEL EŞYALAR",
 		"ch_god": "ÖLÜMSÜZLÜK",
 		"ch_god_desc": "ATIŞLAR VE SON KULLANMA TARİHİ GEÇMİŞ İLAÇ CANINI GÖTÜRMEZ.",
 		"ch_refill": "CANLARI DOLDUR",
@@ -5436,6 +5709,11 @@ const STRINGS := {
 		"md_items_desc": "SENİN VE KRUPİYE İÇİN, İLK TURDA DA.\n0 = EŞYA YOK.",
 		"pool_desc": "ÇANTADAN HANGİ EŞYALARIN ÇIKABİLECEĞİ.\nAÇIK = O EŞYAYI İÇERMEYEN OYUN MODUNDA DA.",
 		"pool_small": "EŞYA HAVUZU ÇOK KÜÇÜK: OYUNUN KENDİ HAVUZU KULLANILIYOR.",
+		"md_back": "FİŞEK ARKAYA",
+		"md_back_desc": "SADECE SANA ÖZEL BİR EŞYA: NAMLUDAKİ FİŞEK EN ARKAYA\nGİDER, SIRADAKİ ÖNE GELİR. DOLUM BAŞINA KAÇ KEZ.",
+		"md_back_use": "FİŞEĞİ ARKAYA GÖNDER",
+		"md_back_use_desc": "SENİN SIRANDA. OYUNDA F2 İLE DE.",
+		"back_done": "FİŞEK ARKAYA GÖNDERİLDİ",
 		"scores_note": "OYUN SKORLARI SADECE YA HEP YA HİÇ MODUNDA YÜKLER.",
 		"f1_close": "F1 = KAPAT",
 		"close": "[ KAPAT ]",
@@ -5450,6 +5728,7 @@ const STRINGS := {
 		"hud_mod": "MODLAR",
 		"hud_no_protect": "HİLELER KAPALI: SKOR KORUMASI YOK",
 		"hud_hint": "F1 = MOD MENÜSÜ",
+		"hud_back": "F2 = FİŞEK ARKAYA (%d KALDI)",
 		"board_yes": "SKOR TABLOSU: EVET",
 		"board_no": "SKOR TABLOSU: HAYIR",
 		"mp_off": "MOD MENÜSÜ ÇOK OYUNCULUDA KAPALI",
@@ -5517,6 +5796,7 @@ const STRINGS := {
 		"v_your_turn": "SADECE SENİN SIRANDA",
 		"v_in_game": "SADECE OYUNDA",
 		"v_not_now": "ŞU AN OLMAZ",
+		"v_none_left": "BU DOLUMDA KALMADI",
 		"v_no_protect": "KORUMA YOK",
 		"v_bilinear": "BİLİNEER",
 		"v_trilinear": "TRİLİNEER",
@@ -5556,7 +5836,7 @@ const STRINGS := {
 		"cheats": "ЧИТИ",
 		"cheats_desc": "ПОРЯДОК НАБОЇВ, ЖИТТЯ, ПРЕДМЕТИ, ДРОБОВИК.",
 		"mods": "МОДИ",
-		"mods_desc": "КРУП'Є ЗНАЄ ВСЕ, ЖИТТЯ, НАБОЇ ТА ПРЕДМЕТИ ЗА ЗАРЯДЖАННЯ,\nНАБІР ПРЕДМЕТІВ.",
+		"mods_desc": "КРУП'Є ЗНАЄ ВСЕ, ЖИТТЯ, НАБОЇ ТА ПРЕДМЕТИ ЗА ЗАРЯДЖАННЯ,\nНАБІР ПРЕДМЕТІВ, ВЛАСНИЙ ПРЕДМЕТ.",
 		"n_on": "УВІМК: %d",
 		"eff_open": "ТАБЛИЦЯ ЛІДЕРІВ ВІДКРИТА",
 		"eff_confirm": "НАТИСНИ ЩЕ РАЗ, ЩОБ ПІДТВЕРДИТИ",
@@ -5576,6 +5856,7 @@ const STRINGS := {
 		"tab_gun": "ДРОБОВИК",
 		"tab_rules": "ПРАВИЛА",
 		"tab_pool": "НАБІР ПРЕДМЕТІВ",
+		"tab_custom": "ВЛАСНІ ПРЕДМЕТИ",
 		"ch_god": "НЕВРАЗЛИВІСТЬ",
 		"ch_god_desc": "ПОСТРІЛИ Й ПРОСТРОЧЕНІ ЛІКИ НЕ ЗАБИРАЮТЬ У ТЕБЕ ЖИТТЯ.",
 		"ch_refill": "ВІДНОВИТИ ЖИТТЯ",
@@ -5600,6 +5881,11 @@ const STRINGS := {
 		"md_items_desc": "ДЛЯ ТЕБЕ Й КРУП'Є, ТАКОЖ У ПЕРШОМУ РАУНДІ.\n0 = БЕЗ ПРЕДМЕТІВ.",
 		"pool_desc": "ЯКІ ПРЕДМЕТИ МОЖУТЬ ВИПАСТИ З ВАЛІЗИ.\nУВІМК = НАВІТЬ У РЕЖИМІ, ДЕ ЦЬОГО ПРЕДМЕТА НЕМАЄ.",
 		"pool_small": "НАБІР ПРЕДМЕТІВ ЗАМАЛИЙ: ВИКОРИСТОВУЄТЬСЯ НАБІР ГРИ.",
+		"md_back": "НАБІЙ НАЗАД",
+		"md_back_desc": "ВЛАСНИЙ ПРЕДМЕТ ЛИШЕ ДЛЯ ТЕБЕ: НАБІЙ ЗІ СТВОЛА ЙДЕ\nВ КІНЕЦЬ, НА ЙОГО МІСЦЕ - НАСТУПНИЙ.\nСКІЛЬКИ РАЗІВ ЗА ЗАРЯДЖАННЯ.",
+		"md_back_use": "ВІДПРАВИТИ НАБІЙ НАЗАД",
+		"md_back_use_desc": "У СВІЙ ХІД. У ГРІ ТАКОЖ КЛАВІШЕЮ F2.",
+		"back_done": "НАБІЙ ВІДПРАВЛЕНО НАЗАД",
 		"scores_note": "ГРА ЗАВАНТАЖУЄ РАХУНОК ЛИШЕ В РЕЖИМІ\n«УДВІЧІ БІЛЬШЕ АБО НІЧОГО».",
 		"f1_close": "F1 = ЗАКРИТИ",
 		"close": "[ ЗАКРИТИ ]",
@@ -5614,6 +5900,7 @@ const STRINGS := {
 		"hud_mod": "МОДИ",
 		"hud_no_protect": "ЧИТИ ВИМК.: НЕМАЄ ЗАХИСТУ ТАБЛИЦІ",
 		"hud_hint": "F1 = МОД-МЕНЮ",
+		"hud_back": "F2 = НАБІЙ НАЗАД (ЗАЛИШИЛОСЬ %d)",
 		"board_yes": "ТАБЛИЦЯ ЛІДЕРІВ: ТАК",
 		"board_no": "ТАБЛИЦЯ ЛІДЕРІВ: НІ",
 		"mp_off": "МОД-МЕНЮ ВИМКНЕНО В МУЛЬТИПЛЕЄРІ",
@@ -5681,6 +5968,7 @@ const STRINGS := {
 		"v_your_turn": "ЛИШЕ У СВІЙ ХІД",
 		"v_in_game": "ЛИШЕ В ГРІ",
 		"v_not_now": "ЗАРАЗ НЕМОЖЛИВО",
+		"v_none_left": "У ЦЬОМУ ЗАРЯДЖАННІ БІЛЬШЕ НЕМАЄ",
 		"v_no_protect": "НЕМАЄ ЗАХИСТУ",
 		"v_bilinear": "БІЛІНІЙНИЙ",
 		"v_trilinear": "ТРИЛІНІЙНИЙ",
@@ -5720,7 +6008,7 @@ const STRINGS := {
 		"cheats": "作弊",
 		"cheats_desc": "子弹顺序、生命、道具、霰弹枪。",
 		"mods": "模组",
-		"mods_desc": "庄家全知、生命、每次装弹的子弹和道具数量、道具池。",
+		"mods_desc": "庄家全知、生命、每次装弹的子弹和道具数量、道具池、自制道具。",
 		"n_on": "%d 项开启",
 		"eff_open": "排行榜保持开放",
 		"eff_confirm": "再次点击以确认",
@@ -5740,6 +6028,7 @@ const STRINGS := {
 		"tab_gun": "霰弹枪",
 		"tab_rules": "规则",
 		"tab_pool": "道具池",
+		"tab_custom": "自制道具",
 		"ch_god": "无敌",
 		"ch_god_desc": "射击和过期药品不会让你失去生命。",
 		"ch_refill": "回满生命",
@@ -5764,6 +6053,11 @@ const STRINGS := {
 		"md_items_desc": "你和庄家都适用，第一轮也一样。\n0 = 没有道具。",
 		"pool_desc": "哪些道具可以从手提箱里出现。\n开 = 在不含该道具的游戏模式中也会出现。",
 		"pool_small": "道具池太小：使用游戏自带的道具池。",
+		"md_back": "子弹移到最后",
+		"md_back_desc": "只属于你的自制道具：把膛内子弹移到最后，\n下一发顶上。每次装弹可用的次数。",
+		"md_back_use": "把子弹移到最后",
+		"md_back_use_desc": "仅在你的回合。游戏中也可按 F2。",
+		"back_done": "子弹已移到最后",
 		"scores_note": "游戏仅在“加倍还是放弃”模式中上传分数。",
 		"f1_close": "F1 = 关闭",
 		"close": "[ 关闭 ]",
@@ -5778,6 +6072,7 @@ const STRINGS := {
 		"hud_mod": "模组",
 		"hud_no_protect": "作弊已关闭：缺少排行榜保护",
 		"hud_hint": "F1 = 模组菜单",
+		"hud_back": "F2 = 子弹移到最后（剩余 %d 次）",
 		"board_yes": "排行榜：是",
 		"board_no": "排行榜：否",
 		"mp_off": "多人模式下模组菜单已关闭",
@@ -5845,6 +6140,7 @@ const STRINGS := {
 		"v_your_turn": "仅在你的回合",
 		"v_in_game": "仅在游戏中",
 		"v_not_now": "现在不可用",
+		"v_none_left": "本次装弹已用完",
 		"v_no_protect": "无保护",
 		"v_bilinear": "双线性",
 		"v_trilinear": "三线性",
@@ -5884,7 +6180,7 @@ const STRINGS := {
 		"cheats": "作弊",
 		"cheats_desc": "子彈順序、生命、道具、霰彈槍。",
 		"mods": "模組",
-		"mods_desc": "莊家全知、生命、每次裝彈的子彈和道具數量、道具池。",
+		"mods_desc": "莊家全知、生命、每次裝彈的子彈和道具數量、道具池、自製道具。",
 		"n_on": "%d 項開啟",
 		"eff_open": "排行榜保持開放",
 		"eff_confirm": "再次點擊以確認",
@@ -5904,6 +6200,7 @@ const STRINGS := {
 		"tab_gun": "霰彈槍",
 		"tab_rules": "規則",
 		"tab_pool": "道具池",
+		"tab_custom": "自製道具",
 		"ch_god": "無敵",
 		"ch_god_desc": "射擊和過期藥品不會讓你失去生命。",
 		"ch_refill": "回滿生命",
@@ -5928,6 +6225,11 @@ const STRINGS := {
 		"md_items_desc": "你和莊家都適用，第一輪也一樣。\n0 = 沒有道具。",
 		"pool_desc": "哪些道具可以從手提箱裡出現。\n開 = 在不含該道具的遊戲模式中也會出現。",
 		"pool_small": "道具池太小：使用遊戲內建的道具池。",
+		"md_back": "子彈移到最後",
+		"md_back_desc": "只屬於你的自製道具：把膛內子彈移到最後，\n下一發頂上。每次裝彈可用的次數。",
+		"md_back_use": "把子彈移到最後",
+		"md_back_use_desc": "僅在你的回合。遊戲中也可按 F2。",
+		"back_done": "子彈已移到最後",
 		"scores_note": "遊戲僅在「加倍還是放棄」模式中上傳分數。",
 		"f1_close": "F1 = 關閉",
 		"close": "[ 關閉 ]",
@@ -5942,6 +6244,7 @@ const STRINGS := {
 		"hud_mod": "模組",
 		"hud_no_protect": "作弊已關閉：缺少排行榜保護",
 		"hud_hint": "F1 = 模組選單",
+		"hud_back": "F2 = 子彈移到最後（剩餘 %d 次）",
 		"board_yes": "排行榜：是",
 		"board_no": "排行榜：否",
 		"mp_off": "多人模式下模組選單已關閉",
@@ -6009,6 +6312,7 @@ const STRINGS := {
 		"v_your_turn": "僅在你的回合",
 		"v_in_game": "僅在遊戲中",
 		"v_not_now": "現在不可用",
+		"v_none_left": "本次裝彈已用完",
 		"v_no_protect": "無保護",
 		"v_bilinear": "雙線性",
 		"v_trilinear": "三線性",

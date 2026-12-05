@@ -1,4 +1,4 @@
-<!-- translation: README.md e6771a32c7dc2403 -->
+<!-- translation: README.md 877ed461aa4f5e50 -->
 # <a name="buckshot-roulette--mod-menu"></a>Buckshot Roulette – menu moda
 
 <!-- languages -->
@@ -72,7 +72,7 @@ na stole nic nie leży, a znaczniki kliknięć `[ ]` są zawsze widoczne. Strona
 | **Duży wskaźnik** | wył. | Podwaja rozmiar wskaźnika nabojów. | bez wpływu |
 | **Dziennik debugowania** | wył. | Zapisuje, co robi mod, FPS, przycięcia i błędy do `mods\buckshot_modmenu.log` w folderze gry, linia po linii, na bieżąco. Najwyżej 128 MB, zachowywany między sesjami, żeby problemy dało się wyśledzić także później. Zobacz [Dziennik debugowania](#debug-log). | bez wpływu |
 | **Oszustwa** | wył. | Otwiera stronę oszustw z czterema kartami: kolejność nabojów, nieśmiertelność, uzupełnienie żyć, krupier na 1 życie, wybór przedmiotu, który losujesz, twoje przedmioty na ładowanie, odwrócenie naboju w komorze, podwójne obrażenia i wieczne kajdanki. Zobacz [Oszustwa](#cheats). | zablokowane |
-| **Mody** | oryginał | Otwiera stronę modów z dwiema kartami: *krupier wie wszystko* (gra hardcore), życia, naboje i przedmioty na ładowanie oraz pula przedmiotów. Zobacz [Mody](#mods). | zablokowane |
+| **Mody** | oryginał | Otwiera stronę modów z trzema kartami: *krupier wie wszystko* (gra hardcore), życia, naboje i przedmioty na ładowanie, pula przedmiotów oraz własny przedmiot, który przesyła nabój z komory na koniec. Zobacz [Mody](#mods). | zablokowane |
 | **Grafika** | oryginał | Otwiera stronę grafiki z trzema kartami: rozdzielczość 3D do 8K, supersampling, beta limitu renderowania do 16x, MSAA, FXAA, TAA, filtry tekstur, jakość cieni, poświata, filtr retro, jasność, wyostrzanie, usuwanie pasm, VSync, limit FPS oraz miejsce wyświetlania FPS i wskaźnika nabojów. Zobacz [Grafika](#graphics). | bez wpływu |
 
 Podczas gry **wskaźnik nabojów** (w lewym górnym rogu, chyba że przesuniesz go na stronie grafiki) zawsze
@@ -83,7 +83,8 @@ przez całą rundę, także między dwoma ładowaniami („OSTRE 0 ŚLEPE 0”),
 
 *Po lewej: tylko podpowiedź. Jednorazowy telefon pokazał, że nabój 3 jest ostry, reszta jest nieznana
 (szara). Pośrodku: kolejność nabojów i krupier wie wszystko razem, wyrównany pojedynek (POJEDYNEK). Po
-prawej: sam krupier wie wszystko, gra hardcore (HARDCORE), plus mod na życia (MODY).*
+prawej: sam krupier wie wszystko, gra hardcore (HARDCORE), plus inne mody (MODY): własny przedmiot *nabój na
+koniec*, którego w tym ładowaniu można użyć jeszcze dwa razy.*
 
 ## <a name="cheats"></a>Oszustwa
 
@@ -126,17 +127,19 @@ zrobienia (na przykład twoje życia są już pełne), przycisk to pokazuje.
 
 ## <a name="mods"></a>Mody
 
-Linia **Mody** otwiera stronę z dwiema kartami: **ZASADY** i **PULA PRZEDMIOTÓW**. Mody zmieniają zasady
-rozgrywki, zamiast ci pomagać: *krupier wie wszystko* czyni ją nawet dużo trudniejszą. Wszystko zaczyna
-się od zasad samej gry, a **[ RESETUJ ]** je przywraca. Tak jak oszustwa, mod kosztuje rozgrywkę: **bez
-rankingu, bez osiągnięć Steam**.
+Linia **Mody** otwiera stronę z trzema kartami: **ZASADY**, **PULA PRZEDMIOTÓW** i **WŁASNE PRZEDMIOTY**. Mody
+zmieniają zasady rozgrywki, zamiast ci pomagać: *krupier wie wszystko* czyni ją nawet dużo trudniejszą.
+Wszystko zaczyna się od zasad samej gry, a **[ RESETUJ ]** je przywraca. Tak jak oszustwa, mod kosztuje
+rozgrywkę: **bez rankingu, bez osiągnięć Steam**.
 
 ![Strona modów, karta ZASADY](../../docs/mods.png)
 
 <details>
-<summary>Karta PULA PRZEDMIOTÓW</summary>
+<summary>Karty PULA PRZEDMIOTÓW i WŁASNE PRZEDMIOTY</summary>
 
 ![Strona modów, karta PULA PRZEDMIOTÓW](../../docs/mods-pool.png)
+
+![Strona modów, karta WŁASNE PRZEDMIOTY](../../docs/mods-custom.png)
 </details>
 
 *Przykładowe wartości. Przy włączonej kolejności nabojów lupa i jednorazowy telefon pokazują TYLKO
@@ -149,6 +152,13 @@ KRUPIER.*
 | ZASADY | **Naboje na ładowanie** | **Oryginał**, 2 do 8 | Ile nabojów trafia do strzelby na ładowanie. Ostre i ślepe zachowują mniej więcej proporcje gry. |
 | ZASADY | **Przedmioty na ładowanie** | **Oryginał**, 0 do 8 | Ile przedmiotów ty i krupier losujecie na ładowanie, także w pierwszej rundzie. 0 = brak przedmiotów. |
 | PULA PRZEDMIOTÓW | **Piła, lupa, piwo, paczka papierosów, kajdanki, przeterminowany lek, jednorazowy telefon, adrenalina, inwerter** | **Oryginał**, Wł., Wył. | Które przedmioty mogą wypaść z walizki. *Wł.* = także w trybie gry, który wyklucza ten przedmiot (główna gra ma tylko pierwszych pięć). *Wył.* = nigdy. Jeśli pula stałaby się za mała dla gry, używana jest pula gry, a strona to pokazuje. |
+| WŁASNE PRZEDMIOTY | **Nabój na koniec** | **Wył.**, 1 do 3 | Własny przedmiot tylko dla ciebie, do użycia najwyżej tyle razy na ładowanie: nabój w komorze trafia na koniec strzelby, a na jego miejsce wchodzi następny. Użyj go w swojej turze klawiszem **F2** albo przyciskiem **[ UŻYJ ]** w wierszu poniżej. Wskaźnik nabojów pokazuje, ile użyć zostało. |
+
+**Nabój na koniec** działa jak przedmiot, którego nie ma w walizce. To, co ty i krupier wiedzieliście o
+nabojach, przesuwa się razem z nimi: nabój, który widziałeś przez lupę, jest nadal znany na końcu, a krupier
+zapomina nabój w komorze, który znał (przy *krupier wie wszystko* od razu poznaje nowy). Gdy został jeden
+nabój, nie ma czego przesyłać na koniec, a tuż po inwerterze, dopóki nie znasz naboju w komorze, przedmiot
+czeka, aż go poznasz. Mod zajmuje F2 tylko wtedy, gdy przedmiot jest włączony.
 
 **Lupa i jednorazowy telefon** tylko pokazują naboje, więc są bezużyteczne dla strony, która zna każdy
 nabój. Przy włączonej *kolejności nabojów* już ich nie losujesz; przy włączonym *krupier wie wszystko* nie
@@ -391,6 +401,11 @@ Jeśli `override.cfg` już istnieje, dodaj do niego wpis `[autoload]`.
   [Rozwiązywanie problemów](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki/Troubleshooting-pl)).
 - **F1** otwiera i zamyka menu. Za pierwszym razem w sesji gry odtwarza się intro: jedno kliknięcie
   pokazuje cały tekst, następne otwiera menu.
+- **Esc** cofa: ze strony na stronę główną, a na stronie głównej zamyka menu. Backspace oraz przyciski Start i
+  B na kontrolerze robią to samo, jak w menu samej gry. Gdy menu jest otwarte, przytrzymanie Esc nie wyrzuci
+  cię przypadkiem z gry.
+- **F2** używa w twojej turze własnego przedmiotu *nabój na koniec*, jeśli jest włączony (strona modów, karta
+  WŁASNE PRZEDMIOTY). W przeciwnym razie F2 zostaje dla gry.
 - Kliknij opcję, aby ją włączyć lub wyłączyć. **Oszustwa**, **Mody** i **Grafika** otwierają własną
   stronę.
 - Na tych stronach karty przełączają między grupami ustawień. Kliknięcie przestawia ustawienie na
@@ -512,6 +527,9 @@ przez jego sekcję `[autoload]` gra ładuje też skrypt moda. To oznacza:
 ## <a name="credits"></a>Podziękowania
 
 - **Mod:** stworzony przez [Rheinwolf](https://github.com/Rheinwolf).
+- **Pomysł na własny przedmiot *nabój na koniec*:**
+  [u/StinkySlinky1218](https://www.reddit.com/user/StinkySlinky1218/) z Reddita, z propozycją własnych
+  przedmiotów, na przykład takiego, który przesyła obecny nabój na koniec. Dziękuję!
 - **Zrzuty ekranu:** obrazy w `docs/` pokazują zawartość samej gry, wyrenderowaną jej własnym silnikiem z
   ustawieniami moda.
 - **Buckshot Roulette:** gra **Mike'a Klubniki**, wydana przez **CRITICAL REFLEX**. Mod działa w grze i

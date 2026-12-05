@@ -47,8 +47,10 @@ function Get-ListItem($name) {
 $gfx = (Get-DictKey 'GFX_CHOICES').Count
 $cm = Get-DictKey 'CM_CHOICES'
 $modIds = Get-ListItem 'MOD_IDS'
-$mods = @($cm | Where-Object { $_ -in $modIds }).Count
-$cheats = @($cm | Where-Object { $_ -notin $modIds }).Count + (Get-ListItem 'CM_ACTIONS').Count
+# buttons (refill, flip, send the shell to the back) count where their page is: MOD_IDS are on the mods page
+$cmAll = @($cm) + @(Get-ListItem 'CM_ACTIONS')
+$mods = @($cmAll | Where-Object { $_ -in $modIds }).Count
+$cheats = @($cmAll | Where-Object { $_ -notin $modIds }).Count
 $main = [regex]::Matches($src, 'cfg\.set_value\("mod", ').Count
 $version = if ($src -match 'const VERSION := "([^"]+)"') { $Matches[1] } else { '?' }
 

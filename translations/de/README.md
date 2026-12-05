@@ -1,4 +1,4 @@
-<!-- translation: README.md e6771a32c7dc2403 -->
+<!-- translation: README.md 877ed461aa4f5e50 -->
 # <a name="buckshot-roulette--mod-menu"></a>Buckshot Roulette – Mod-Menü
 
 <!-- languages -->
@@ -73,7 +73,7 @@ Im Spiel entspricht diese Größe 3D-Auflösung 4320p mit 200 % Supersampling un
 | **Große Anzeige** | aus | Verdoppelt die Größe der Patronenanzeige. | keine Auswirkung |
 | **Debug-Log** | aus | Schreibt, was die Mod macht, FPS, Ruckler und Fehler in `mods\buckshot_modmenu.log` im Spielordner, Zeile für Zeile, während es passiert. Höchstens 128 MB, über Sitzungen hinweg aufbewahrt, damit sich Probleme später aufspüren lassen. Siehe [Debug-Log](#debug-log). | keine Auswirkung |
 | **Cheats** | aus | Öffnet die Cheat-Seite mit vier Reitern: die Patronen-Reihenfolge, unverwundbar, deine Leben auffüllen, den Dealer auf 1 Leben, das gezogene Item wählen, deine Items pro Ladung, die Patrone im Lauf umdrehen, doppelter Schaden und endlose Handschellen. Siehe [Cheats](#cheats). | gesperrt |
-| **Mods** | original | Öffnet die Mod-Seite mit zwei Reitern: *Dealer weiß alles* (ein Hardcore-Spiel), Leben, Patronen und Items pro Ladung und der Item-Pool. Siehe [Mods](#mods). | gesperrt |
+| **Mods** | original | Öffnet die Mod-Seite mit drei Reitern: *Dealer weiß alles* (ein Hardcore-Spiel), Leben, Patronen und Items pro Ladung, der Item-Pool und ein eigenes Item, das die Patrone im Lauf nach hinten schickt. Siehe [Mods](#mods). | gesperrt |
 | **Grafik** | original | Öffnet die Grafikseite mit drei Reitern: 3D-Auflösung bis 8K, Supersampling, ein Beta-Render-Limit bis 16x, MSAA, FXAA, TAA, Texturfilter, Schattenqualität, Bloom, der Retro-Filter, Helligkeit, Schärfen, Debanding, VSync, ein FPS-Limit und wo die FPS-Anzeige und die Patronenanzeige sitzen. Siehe [Grafik](#graphics). | keine Auswirkung |
 
 Während du spielst, zeigt die **Patronenanzeige** (oben links, außer du verschiebst sie auf der
@@ -85,7 +85,8 @@ Patronenreihe bleiben das ganze Match über auf dem Bildschirm, auch zwischen zw
 
 *Links: nur die Merkhilfe. Das Wegwerfhandy hat gezeigt, dass Patrone 3 scharf ist, der Rest ist unbekannt
 (grau). Mitte: Patronen-Reihenfolge und Dealer weiß alles zusammen, ein Duell auf Augenhöhe (DUELL).
-Rechts: Dealer weiß alles allein, ein Hardcore-Spiel (HARDCORE), plus ein Mod für die Leben (MODS).*
+Rechts: Dealer weiß alles allein, ein Hardcore-Spiel (HARDCORE), plus weitere Mods (MODS): das eigene Item
+*Patrone nach hinten*, in dieser Ladung noch zweimal nutzbar.*
 
 ## Cheats
 
@@ -128,17 +129,19 @@ tun (zum Beispiel sind deine Leben schon voll), sagt der Knopf das stattdessen.
 
 ## Mods
 
-Die Zeile **Mods** öffnet eine Seite mit zwei Reitern: **REGELN** und **ITEM-POOL**. Mods ändern die Regeln
-eines Spiels, statt dir zu helfen: *Dealer weiß alles* macht es sogar deutlich schwerer. Alles beginnt mit
-den eigenen Regeln des Spiels, und **[ ZURÜCKSETZEN ]** holt sie zurück. Wie die Cheats kostet ein Mod den
-Lauf: **kein Leaderboard, keine Steam-Erfolge**.
+Die Zeile **Mods** öffnet eine Seite mit drei Reitern: **REGELN**, **ITEM-POOL** und **EIGENE ITEMS**. Mods
+ändern die Regeln eines Spiels, statt dir zu helfen: *Dealer weiß alles* macht es sogar deutlich schwerer.
+Alles beginnt mit den eigenen Regeln des Spiels, und **[ ZURÜCKSETZEN ]** holt sie zurück. Wie die Cheats
+kostet ein Mod den Lauf: **kein Leaderboard, keine Steam-Erfolge**.
 
 ![Mod-Seite, Reiter REGELN](../../docs/mods.png)
 
 <details>
-<summary>Der Reiter ITEM-POOL</summary>
+<summary>Die Reiter ITEM-POOL und EIGENE ITEMS</summary>
 
 ![Mod-Seite, Reiter ITEM-POOL](../../docs/mods-pool.png)
+
+![Mod-Seite, Reiter EIGENE ITEMS](../../docs/mods-custom.png)
 </details>
 
 *Beispielwerte. Mit eingeschalteter Patronen-Reihenfolge zeigen die Lupe und das Wegwerfhandy NUR DEALER.*
@@ -150,6 +153,14 @@ Lauf: **kein Leaderboard, keine Steam-Erfolge**.
 | REGELN | **Patronen pro Ladung** | **Original**, 2 bis 8 | Wie viele Patronen pro Ladung in die Schrotflinte kommen. Scharf und leer behalten ungefähr die Mischung des Spiels. |
 | REGELN | **Items pro Ladung** | **Original**, 0 bis 8 | Wie viele Items du und der Dealer pro Ladung zieht, auch in der ersten Runde. 0 = keine Items. |
 | ITEM-POOL | **Handsäge, Lupe, Bier, Zigarettenschachtel, Handschellen, abgelaufene Medizin, Wegwerfhandy, Adrenalin, Inverter** | **Original**, An, Aus | Welche Items aus dem Koffer kommen können. *An* = auch in einem Spielmodus, der das Item weglässt (das Hauptspiel hat nur die ersten fünf). *Aus* = nie. Würde der Pool für das Spiel zu klein, wird sein eigener Pool benutzt, und die Seite sagt das. |
+| EIGENE ITEMS | **Patrone nach hinten** | **Aus**, 1 bis 3 | Ein eigenes Item nur für dich, bis zu so oft pro Ladung nutzbar: Die Patrone im Lauf wandert ans Ende der Schrotflinte, und die nächste rückt nach. Nutz es in deinem Zug mit **F2** oder mit **[ NUTZEN ]** in der Zeile darunter. Die Patronenanzeige zeigt, wie viele Einsätze noch übrig sind. |
+
+**Patrone nach hinten** funktioniert wie ein Item, das nicht im Koffer liegt. Was du und der Dealer über die
+Patronen wusstet, wandert mit ihnen: Eine Patrone, die du mit der Lupe gesehen hast, bleibt auch hinten
+bekannt, und der Dealer vergisst die Patrone im Lauf, die er kannte (mit *Dealer weiß alles* kennt er die neue
+sofort). Bei nur noch einer Patrone gibt es nichts nach hinten zu schicken, und direkt nach dem Inverter,
+solange du die Patrone im Lauf nicht kennst, wartet es, bis du sie kennst. F2 belegt die Mod nur, solange das
+Item an ist.
 
 **Lupe und Wegwerfhandy** zeigen nur Patronen, deshalb sind sie für eine Seite, die jede Patrone kennt,
 nutzlos. Mit *Patronen-Reihenfolge* ziehst du sie nicht mehr; mit *Dealer weiß alles* zieht der Dealer sie
@@ -396,6 +407,11 @@ Gibt es schon eine `override.cfg`, füge den Eintrag `[autoload]` dort hinzu.
   [Fehlerbehebung](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki/Troubleshooting-de)).
 - **F1** öffnet und schließt das Menü. Beim ersten Mal pro Spielsitzung läuft das Intro: Ein Klick zeigt
   den ganzen Text, der nächste öffnet das Menü.
+- **Esc** geht zurück: von einer Seite zur Hauptseite und von der Hauptseite aus dem Menü. Die Rücktaste und
+  die Tasten Start und B eines Controllers machen dasselbe, wie im Menü des Spiels selbst. Solange das Menü
+  offen ist, kann dich gehaltenes Esc nicht aus Versehen aus dem Spiel werfen.
+- **F2** nutzt in deinem Zug das eigene Item *Patrone nach hinten*, wenn es an ist (Mod-Seite, Reiter EIGENE
+  ITEMS). Sonst bleibt F2 beim Spiel.
 - Klick auf eine Option, um sie umzuschalten. **Cheats**, **Mods** und **Grafik** öffnen eine eigene Seite.
 - Auf diesen Seiten wechseln die Reiter zwischen den Gruppen von Einstellungen. Ein Klick schaltet eine
   Einstellung zum nächsten Wert, ein Rechtsklick zum vorherigen. **[ ZURÜCKSETZEN ]** setzt die ganze Seite
@@ -522,6 +538,9 @@ und über deren Abschnitt `[autoload]` lädt das Spiel auch das Mod-Skript. Das 
 ## <a name="credits"></a>Danksagung
 
 - **Mod:** gemacht von [Rheinwolf](https://github.com/Rheinwolf).
+- **Idee für das eigene Item *Patrone nach hinten*:**
+  [u/StinkySlinky1218](https://www.reddit.com/user/StinkySlinky1218/) auf Reddit, mit dem Vorschlag eigener
+  Items, etwa eines, das die aktuelle Patrone nach hinten schickt. Danke!
 - **Screenshots:** Die Bilder in `docs/` zeigen die eigenen Inhalte des Spiels, gerendert von seiner
   eigenen Engine mit den Einstellungen der Mod.
 - **Buckshot Roulette:** ein Spiel von **Mike Klubnika**, veröffentlicht von **CRITICAL REFLEX**. Die Mod

@@ -1,4 +1,4 @@
-<!-- translation: README.md e6771a32c7dc2403 -->
+<!-- translation: README.md 877ed461aa4f5e50 -->
 # <a name="buckshot-roulette--mod-menu"></a>Buckshot Roulette – menu de mods
 
 <!-- languages -->
@@ -72,7 +72,7 @@ de 1080p ou 1440p (ver [Limite de render beta](#beta-render-limit)).
 | **Painel grande** | desligado | Duplica o tamanho do painel de munição. | sem efeito |
 | **Log de depuração** | desligado | Escreve o que o mod faz, os FPS, as quebras e os erros em `mods\buckshot_modmenu.log` na pasta do jogo, linha a linha, à medida que acontece. No máximo 128 MB, guardado entre sessões, para que os problemas possam ser investigados mais tarde. Ver [Log de depuração](#debug-log). | sem efeito |
 | **Trapaças** | desligado | Abre a página de trapaças com quatro separadores: a ordem das munições, invulnerável, repor as tuas vidas, o dealer com 1 vida, escolher o item que tiras, os teus itens por carga, inverter a munição na câmara, dano a dobrar e algemas sem fim. Ver [Trapaças](#cheats). | bloqueadas |
-| **Mods** | original | Abre a página de mods com dois separadores: *o dealer sabe tudo* (um jogo hardcore), vidas, munições e itens por carga, e o conjunto de itens. Ver [Mods](#mods). | bloqueadas |
+| **Mods** | original | Abre a página de mods com três separadores: *o dealer sabe tudo* (um jogo hardcore), vidas, munições e itens por carga, o conjunto de itens e um item próprio que manda a munição na câmara para o fim. Ver [Mods](#mods). | bloqueadas |
 | **Gráficos** | original | Abre a página de gráficos com três separadores: resolução 3D até 8K, superamostragem, um limite de render beta até 16x, MSAA, FXAA, TAA, filtros de textura, qualidade das sombras, bloom, o filtro retrô, brilho, nitidez, anti-bandas, VSync, um limite de FPS e onde ficam o contador de FPS e o painel de munição. Ver [Gráficos](#graphics). | sem efeito |
 
 Enquanto jogas, o **painel de munição** (em cima à esquerda, a menos que o mudes de sítio na página de
@@ -84,8 +84,8 @@ o painel não aparece e desaparece:
 
 *Esquerda: só a ajuda de memória. O telemóvel descartável mostrou que a munição 3 é real, o resto é
 desconhecido (cinzento). Centro: ordem das munições e o dealer sabe tudo juntos, um duelo de igual para
-igual (DUELO). Direita: o dealer sabe tudo sozinho, um jogo hardcore (HARDCORE), mais um mod para as vidas
-(MODS).*
+igual (DUELO). Direita: o dealer sabe tudo sozinho, um jogo hardcore (HARDCORE), mais outros mods (MODS): o
+item próprio *munição para o fim*, ainda com dois usos nesta carga.*
 
 ## <a name="cheats"></a>Trapaças
 
@@ -128,17 +128,19 @@ fazer (por exemplo, as tuas vidas já estão no máximo), o botão diz isso.
 
 ## Mods
 
-A linha **Mods** abre uma página com dois separadores: **REGRAS** e **CONJUNTO DE ITENS**. Os mods mudam as
-regras de um jogo em vez de te ajudarem: *o dealer sabe tudo* até o torna muito mais difícil. Tudo começa
-nas regras do próprio jogo, e **[ REDEFINIR ]** repõe-nas. Tal como as trapaças, um mod custa a partida:
-**sem classificação, sem conquistas do Steam**.
+A linha **Mods** abre uma página com três separadores: **REGRAS**, **CONJUNTO DE ITENS** e **ITENS PRÓPRIOS**.
+Os mods mudam as regras de um jogo em vez de te ajudarem: *o dealer sabe tudo* até o torna muito mais difícil.
+Tudo começa nas regras do próprio jogo, e **[ REDEFINIR ]** repõe-nas. Tal como as trapaças, um mod custa a
+partida: **sem classificação, sem conquistas do Steam**.
 
 ![Página de mods, separador REGRAS](../../docs/mods.png)
 
 <details>
-<summary>O separador CONJUNTO DE ITENS</summary>
+<summary>Os separadores CONJUNTO DE ITENS e ITENS PRÓPRIOS</summary>
 
 ![Página de mods, separador CONJUNTO DE ITENS](../../docs/mods-pool.png)
+
+![Página de mods, separador ITENS PRÓPRIOS](../../docs/mods-custom.png)
 </details>
 
 *Valores de exemplo. Com a ordem das munições ligada, a lupa e o telemóvel descartável mostram SÓ O
@@ -151,6 +153,13 @@ DEALER.*
 | REGRAS | **Munições por carga** | **Original**, 2 a 8 | Quantas munições entram na espingarda por carga. As reais e as sem bala mantêm mais ou menos a mistura do jogo. |
 | REGRAS | **Itens por carga** | **Original**, 0 a 8 | Quantos itens tu e o dealer tiram por carga, também na primeira ronda. 0 = sem itens. |
 | CONJUNTO DE ITENS | **Serrote, lupa, cerveja, maço de cigarros, algemas, medicamento fora de prazo, telemóvel descartável, adrenalina, inversor** | **Original**, Ligado, Desligado | Que itens podem sair da mala. *Ligado* = também num modo de jogo que deixa esse item de fora (o jogo principal só tem os cinco primeiros). *Desligado* = nunca. Se o conjunto ficasse pequeno demais para o jogo, é usado o do próprio jogo e a página diz isso. |
+| ITENS PRÓPRIOS | **Munição para o fim** | **Desligado**, 1 a 3 | Um item próprio só para ti, que podes usar até esse número de vezes por carga: a munição na câmara vai para o fim da espingarda e a seguinte sobe. Usa-o na tua vez com **F2**, ou com **[ USAR ]** na linha de baixo. O painel de munição mostra quantos usos restam. |
+
+**Munição para o fim** funciona como um item que não está na mala. O que tu e o dealer sabiam sobre as
+munições move-se com elas: uma munição que viste com a lupa continua conhecida no fim, e o dealer esquece a
+munição na câmara que conhecia (com *o dealer sabe tudo* conhece logo a nova). Com uma só munição não há nada
+para mandar para o fim, e logo a seguir ao inversor, enquanto não conheceres a munição na câmara, o item
+espera até a conheceres. O mod só ocupa o F2 enquanto o item está ligado.
 
 **A lupa e o telemóvel descartável** só mostram munições, por isso são inúteis para um lado que conhece
 cada munição. Com a *ordem das munições* ligada, deixas de os tirar; com *o dealer sabe tudo* ligado, o
@@ -394,6 +403,11 @@ Se já existir um `override.cfg`, acrescenta-lhe a entrada `[autoload]`.
   [Resolução de problemas](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki/Troubleshooting-pt)).
 - **F1** abre e fecha o menu. Da primeira vez em cada sessão de jogo passa a introdução: um clique mostra o
   texto todo, o seguinte abre o menu.
+- **Esc** volta atrás: de uma página para a página principal, e na página principal sai do menu. O Backspace e
+  os botões Start e B de um comando fazem o mesmo, como no menu do próprio jogo. Enquanto o menu está aberto,
+  manter o Esc premido não te tira do jogo por engano.
+- **F2** usa na tua vez o item próprio *munição para o fim*, se estiver ligado (página de mods, separador
+  ITENS PRÓPRIOS). Caso contrário, o F2 continua a ser do jogo.
 - Clica numa opção para a ligar ou desligar. **Trapaças**, **Mods** e **Gráficos** abrem uma página
   própria.
 - Nessas páginas, os separadores mudam entre os grupos de definições. Um clique passa uma definição ao
@@ -517,6 +531,9 @@ através da sua secção `[autoload]` o jogo carrega também o script do mod. Is
 ## <a name="credits"></a>Créditos
 
 - **Mod:** feito por [Rheinwolf](https://github.com/Rheinwolf).
+- **Ideia do item próprio *munição para o fim*:**
+  [u/StinkySlinky1218](https://www.reddit.com/user/StinkySlinky1218/) no Reddit, que sugeriu itens próprios,
+  por exemplo um que manda a munição atual para o fim. Obrigado!
 - **Capturas de ecrã:** as imagens em `docs/` mostram o conteúdo do próprio jogo, renderizado pelo seu
   próprio motor com as definições do mod.
 - **Buckshot Roulette:** um jogo de **Mike Klubnika**, publicado pela **CRITICAL REFLEX**. O mod corre

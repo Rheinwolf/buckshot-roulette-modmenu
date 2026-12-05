@@ -1,4 +1,4 @@
-<!-- translation: README.md e6771a32c7dc2403 -->
+<!-- translation: README.md 877ed461aa4f5e50 -->
 # <a name="buckshot-roulette--mod-menu"></a>Buckshot Roulette – menu mod
 
 <!-- languages -->
@@ -73,7 +73,7 @@ limite de rendu 8x sur un écran 1080p ou 1440p (voir [Limite de rendu bêta](#b
 | **Grand affichage** | non | Double la taille de l'affichage des cartouches. | aucun effet |
 | **Journal de débogage** | non | Écrit ce que fait le mod, les FPS, les saccades et les erreurs dans `mods\buckshot_modmenu.log` dans le dossier du jeu, ligne par ligne, au fur et à mesure. Au plus 128 Mo, conservé d'une session à l'autre, pour pouvoir retrouver les problèmes plus tard. Voir [Journal de débogage](#debug-log). | aucun effet |
 | **Triches** | non | Ouvre la page des triches avec quatre onglets : l'ordre des cartouches, invulnérable, restaurer tes vies, le donneur à 1 vie, choisir l'objet que tu tires, tes objets par chargement, inverser la cartouche chambrée, dégâts doubles et menottes sans fin. Voir [Triches](#cheats). | bloqués |
-| **Mods** | original | Ouvre la page des mods avec deux onglets : *le donneur sait tout* (une partie hardcore), les vies, les cartouches et les objets par chargement, et la réserve d'objets. Voir [Mods](#mods). | bloqués |
+| **Mods** | original | Ouvre la page des mods avec trois onglets : *le donneur sait tout* (une partie hardcore), les vies, les cartouches et les objets par chargement, la réserve d'objets, et un objet perso qui envoie la cartouche dans la chambre au fond. Voir [Mods](#mods). | bloqués |
 | **Graphismes** | original | Ouvre la page des graphismes avec trois onglets : résolution 3D jusqu'à 8K, suréchantillonnage, une limite de rendu bêta jusqu'à 16x, MSAA, FXAA, TAA, filtres de textures, qualité des ombres, bloom, le filtre rétro, luminosité, netteté, anti-bandes, VSync, une limite FPS, et l'emplacement de l'affichage FPS et de l'affichage des cartouches. Voir [Graphismes](#graphics). | aucun effet |
 
 Pendant que tu joues, l'**affichage des cartouches** (en haut à gauche, sauf si tu le déplaces dans la
@@ -85,8 +85,8 @@ nombres et la rangée de cartouches restent à l'écran toute la manche, y compr
 
 *À gauche : seulement l'aide-mémoire. Le téléphone jetable a montré que la cartouche 3 est réelle, le reste
 est inconnu (gris). Au centre : l'ordre des cartouches et le donneur sait tout ensemble, un duel à armes
-égales (DUEL). À droite : le donneur sait tout seul, une partie hardcore (HARDCORE), plus un mod pour les
-vies (MODS).*
+égales (DUEL). À droite : le donneur sait tout seul, une partie hardcore (HARDCORE), plus d'autres mods
+(MODS) : l'objet perso *cartouche au fond*, encore utilisable deux fois dans ce chargement.*
 
 ## <a name="cheats"></a>Triches
 
@@ -129,17 +129,19 @@ n'y a rien à faire (par exemple, tes vies sont déjà au maximum), le bouton l'
 
 ## Mods
 
-La ligne **Mods** ouvre une page avec deux onglets : **RÈGLES** et **RÉSERVE D'OBJETS**. Les mods changent
-les règles d'une partie au lieu de t'aider : *le donneur sait tout* la rend même beaucoup plus difficile.
-Tout commence avec les règles du jeu lui-même, et **[ RÉINITIALISER ]** les rétablit. Comme les triches,
-un mod coûte la partie : **pas de classement, pas de succès Steam**.
+La ligne **Mods** ouvre une page avec trois onglets : **RÈGLES**, **RÉSERVE D'OBJETS** et **OBJETS PERSO**.
+Les mods changent les règles d'une partie au lieu de t'aider : *le donneur sait tout* la rend même beaucoup
+plus difficile. Tout commence avec les règles du jeu lui-même, et **[ RÉINITIALISER ]** les rétablit. Comme
+les triches, un mod coûte la partie : **pas de classement, pas de succès Steam**.
 
 ![Page des mods, onglet RÈGLES](../../docs/mods.png)
 
 <details>
-<summary>L'onglet RÉSERVE D'OBJETS</summary>
+<summary>Les onglets RÉSERVE D'OBJETS et OBJETS PERSO</summary>
 
 ![Page des mods, onglet RÉSERVE D'OBJETS](../../docs/mods-pool.png)
+
+![Page des mods, onglet OBJETS PERSO](../../docs/mods-custom.png)
 </details>
 
 *Valeurs d'exemple. Avec l'ordre des cartouches activé, la loupe et le téléphone jetable affichent DONNEUR
@@ -152,6 +154,14 @@ SEULEMENT.*
 | RÈGLES | **Cartouches par chargement** | **Original**, 2 à 8 | Combien de cartouches entrent dans le fusil par chargement. Réelles et inertes gardent à peu près le mélange du jeu. |
 | RÈGLES | **Objets par chargement** | **Original**, 0 à 8 | Combien d'objets toi et le donneur tirez par chargement, y compris à la première manche. 0 = aucun objet. |
 | RÉSERVE D'OBJETS | **Scie, loupe, bière, paquet de cigarettes, menottes, médicament périmé, téléphone jetable, adrénaline, inverseur** | **Original**, Oui, Non | Quels objets peuvent sortir de la mallette. *Oui* = aussi dans un mode de jeu qui exclut cet objet (le jeu principal n'a que les cinq premiers). *Non* = jamais. Si la réserve devenait trop petite pour le jeu, la sienne est utilisée et la page l'indique. |
+| OBJETS PERSO | **Cartouche au fond** | **Non**, 1 à 3 | Un objet perso rien que pour toi, utilisable jusqu'à ce nombre de fois par chargement : la cartouche dans la chambre part au fond du fusil et la suivante monte. Utilise-le pendant ton tour avec **F2**, ou avec **[ UTILISER ]** dans la ligne du dessous. L'affichage des cartouches indique combien d'utilisations il reste. |
+
+**Cartouche au fond** fonctionne comme un objet qui n'est pas dans la mallette. Ce que toi et le donneur
+saviez des cartouches se déplace avec elles : une cartouche que tu as vue avec la loupe reste connue au fond,
+et le donneur oublie la cartouche dans la chambre qu'il connaissait (avec *le donneur sait tout*, il connaît
+aussitôt la nouvelle). Avec une seule cartouche, il n'y a rien à envoyer au fond, et juste après l'inverseur,
+tant que tu ne connais pas la cartouche dans la chambre, l'objet attend que tu la connaisses. Le mod ne prend
+F2 que tant que l'objet est activé.
 
 **La loupe et le téléphone jetable** ne font que montrer des cartouches, ils sont donc inutiles à un camp
 qui connaît chaque cartouche. Avec *ordre des cartouches* activé, tu ne les tires plus ; avec *le donneur
@@ -399,6 +409,11 @@ Si un `override.cfg` existe déjà, ajoute-lui l'entrée `[autoload]`.
   [Dépannage](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki/Troubleshooting-fr)).
 - **F1** ouvre et ferme le menu. La première fois par session de jeu, l'intro se lance : un clic affiche
   tout le texte, le suivant ouvre le menu.
+- **Échap** revient en arrière : d'une page à la page principale, et de la page principale hors du menu.
+  Retour arrière et les boutons Start et B d'une manette font de même, comme dans le menu du jeu lui-même.
+  Tant que le menu est ouvert, maintenir Échap ne peut pas te faire quitter la partie par accident.
+- **F2** utilise pendant ton tour l'objet perso *cartouche au fond*, s'il est activé (page des mods, onglet
+  OBJETS PERSO). Sinon, F2 reste au jeu.
 - Clique sur une option pour l'activer ou la désactiver. **Triches**, **Mods** et **Graphismes** ouvrent
   leur propre page.
 - Sur ces pages, les onglets passent d'un groupe de réglages à l'autre. Un clic passe un réglage à la
@@ -527,6 +542,9 @@ l'exe, et via sa section `[autoload]` le jeu charge aussi le script du mod. Cela
 ## <a name="credits"></a>Crédits
 
 - **Mod :** créé par [Rheinwolf](https://github.com/Rheinwolf).
+- **Idée de l'objet perso *cartouche au fond* :**
+  [u/StinkySlinky1218](https://www.reddit.com/user/StinkySlinky1218/) sur Reddit, qui a proposé des objets
+  perso, par exemple un qui envoie la cartouche actuelle au fond. Merci !
 - **Captures d'écran :** les images de `docs/` montrent le contenu du jeu lui-même, rendu par son propre
   moteur avec les réglages du mod.
 - **Buckshot Roulette :** un jeu de **Mike Klubnika**, édité par **CRITICAL REFLEX**. Le mod tourne dans

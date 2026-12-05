@@ -1,4 +1,4 @@
-<!-- translation: README.md e6771a32c7dc2403 -->
+<!-- translation: README.md 877ed461aa4f5e50 -->
 # <a name="buckshot-roulette--mod-menu"></a>Buckshot Roulette – modimenüü
 
 <!-- languages -->
@@ -71,7 +71,7 @@ koos 200 % supersamplingu ja 8x renderduse piiriga (vaata [Beeta renderduse piir
 | **Suur näidik** | väljas | Teeb padrunite näidiku kaks korda suuremaks. | mõju pole |
 | **Silumislogi** | väljas | Kirjutab, mida mod teeb, FPS-i, nõksud ja vead mängu kausta faili `mods\buckshot_modmenu.log`, rida-realt, jooksvalt. Kuni 128 MB, säilib sessioonide vahel, et probleeme saaks ka hiljem jälitada. Vaata [Silumislogi](#debug-log). | mõju pole |
 | **Petud** | väljas | Avab nelja vahekaardiga petulehe: padrunite järjekord, haavamatu, elude täitmine, diiler 1 elule, tõmmatava eseme valimine, sinu esemed laadimises, rauas oleva padruni pööramine, topeltkahju ja lõputud käerauad. Vaata [Petud](#cheats). | blokeeritud |
-| **Modid** | originaal | Avab kahe vahekaardiga modilehe: *diiler teab kõike* (hardcore-mäng), elud, padrunid ja esemed laadimises ning esemete kogum. Vaata [Modid](#mods). | blokeeritud |
+| **Modid** | originaal | Avab kolme vahekaardiga modilehe: *diiler teab kõike* (hardcore-mäng), elud, padrunid ja esemed laadimises, esemete kogum ning oma ese, mis saadab rauas oleva padruni taha. Vaata [Modid](#mods). | blokeeritud |
 | **Graafika** | originaal | Avab kolme vahekaardiga graafikalehe: 3D resolutsioon kuni 8K, supersampling, beeta renderduse piir kuni 16x, MSAA, FXAA, TAA, tekstuurifiltrid, varjude kvaliteet, helk, retrofilter, heledus, teravustamine, triibude silumine, VSync, FPS piir ning FPS näidiku ja padrunite näidiku asukoht. Vaata [Graafika](#graphics). | mõju pole |
 
 Mängimise ajal näitab **padrunite näidik** (vasakul üleval, kui sa seda graafikalehel ei liiguta) alati,
@@ -82,7 +82,8 @@ ajaks, ka kahe laadimise vahel („TERAVAID 0 TÜHJE 0”), nii et näidik ei il
 
 *Vasakul: ainult meelespea. Ühekordne telefon näitas, et padrun 3 on terav, ülejäänud on teadmata (hall).
 Keskel: padrunite järjekord ja diiler teab kõike koos, võrdne duell (DUELL). Paremal: ainult diiler teab
-kõike, hardcore-mäng (HARDCORE), pluss mod elude jaoks (MODID).*
+kõike, hardcore-mäng (HARDCORE), pluss veel mode (MODID): oma ese *padrun taha*, mida saab selles laadimises
+veel kaks korda kasutada.*
 
 ## <a name="cheats"></a>Petud
 
@@ -125,17 +126,19 @@ Iga pett maksab mängu, milles seda kasutati: **edetabelit pole, Steami saavutus
 
 ## <a name="mods"></a>Modid
 
-Rida **Modid** avab kahe vahekaardiga lehe: **REEGLID** ja **ESEMETE KOGUM**. Modid muudavad mängu
-reegleid, selle asemel et sind aidata: *diiler teab kõike* teeb selle isegi palju raskemaks. Kõik algab
+Rida **Modid** avab kolme vahekaardiga lehe: **REEGLID**, **ESEMETE KOGUM** ja **OMA ESEMED**. Modid muudavad
+mängu reegleid, selle asemel et sind aidata: *diiler teab kõike* teeb selle isegi palju raskemaks. Kõik algab
 mängu enda reeglitest ja **[ LÄHTESTA ]** toob need tagasi. Nagu petud, maksab ka mod mängu: **edetabelit
 pole, Steami saavutusi pole**.
 
 ![Modileht, vahekaart REEGLID](../../docs/mods.png)
 
 <details>
-<summary>Vahekaart ESEMETE KOGUM</summary>
+<summary>Vahekaardid ESEMETE KOGUM ja OMA ESEMED</summary>
 
 ![Modileht, vahekaart ESEMETE KOGUM](../../docs/mods-pool.png)
+
+![Modileht, vahekaart OMA ESEMED](../../docs/mods-custom.png)
 </details>
 
 *Näidisväärtused. Kui padrunite järjekord on sees, näitavad luup ja ühekordne telefon AINULT DIILER.*
@@ -147,6 +150,13 @@ pole, Steami saavutusi pole**.
 | REEGLID | **Padruneid laadimises** | **Originaal**, 2 kuni 8 | Mitu padrunit läheb laadimise kohta püssi. Teravad ja tühjad säilitavad umbes mängu segu. |
 | REEGLID | **Esemeid laadimises** | **Originaal**, 0 kuni 8 | Mitu eset sina ja diiler laadimise kohta tõmbate, ka esimeses voorus. 0 = esemeid pole. |
 | ESEMETE KOGUM | **Saag, luup, õlu, sigaretipakk, käerauad, aegunud ravim, ühekordne telefon, adrenaliin, inverter** | **Originaal**, Sees, Väljas | Millised esemed võivad kohvrist tulla. *Sees* = ka mängurežiimis, mis selle eseme välja jätab (põhimängus on ainult esimesed viis). *Väljas* = mitte kunagi. Kui kogum jääks mängu jaoks liiga väikeseks, kasutatakse mängu enda oma ja leht ütleb seda. |
+| OMA ESEMED | **Padrun taha** | **Väljas**, 1 kuni 3 | Oma ese ainult sulle, kasutatav kuni nii mitu korda laadimises: rauas olev padrun läheb püssi lõppu ja järgmine tuleb ette. Kasuta seda oma käigul klahviga **F2** või allpool oleva rea nupuga **[ KASUTA ]**. Padrunite näidik näitab, mitu kasutust on jäänud. |
+
+**Padrun taha** töötab nagu ese, mida kohvris pole. Mida sina ja diiler padrunite kohta teadsite, liigub
+nendega kaasa: padrun, mida nägid luubiga, on ka taga endiselt teada, ja diiler unustab rauas oleva padruni,
+mida ta teadis (*diiler teab kõike* korral saab ta uue kohe teada). Kui alles on üks padrun, pole midagi taha
+saata, ja kohe pärast inverterit, kuni sa rauas olevat padrunit ei tea, ootab ese, kuni sa seda tead. Mod
+võtab F2 endale ainult siis, kui ese on sees.
 
 **Luup ja ühekordne telefon** näitavad ainult padruneid, nii et need on kasutud poolele, kes teab iga
 padrunit. Kui *padrunite järjekord* on sees, ei tõmba sa neid enam; kui *diiler teab kõike* on sees, ei
@@ -387,6 +397,11 @@ Kui `override.cfg` on juba olemas, lisa sellele kirje `[autoload]`.
   [Veaotsing](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki/Troubleshooting-et)).
 - **F1** avab ja sulgeb menüü. Esimesel korral mängusessioonis mängib sissejuhatus: üks klõps näitab
   kogu teksti, järgmine avab menüü.
+- **Esc** viib tagasi: lehelt pealehele ja pealehelt menüüst välja. Tagasilüke ning mängupuldi nupud Start ja
+  B teevad sama, nagu mängu enda menüüs. Kui menüü on avatud, ei saa all hoitud Esc sind kogemata mängust
+  välja viia.
+- **F2** kasutab sinu käigul oma eset *padrun taha*, kui see on sees (modileht, vahekaart OMA ESEMED). Muidu
+  jääb F2 mängule.
 - Klõpsa valikut, et see sisse või välja lülitada. **Petud**, **Modid** ja **Graafika** avavad oma lehe.
 - Neil lehtedel vahetavad vahekaardid seadete rühmade vahel. Klõps viib seade järgmisele väärtusele ja
   paremklõps eelmisele. **[ LÄHTESTA ]** viib kogu lehe originaali juurde tagasi ja **[ TAGASI ]** naaseb
@@ -501,6 +516,8 @@ Buckshot Roulette töötab Godot 4 mootoril. Käivitamisel loeb Godot exe-faili 
 ## <a name="credits"></a>Tänusõnad
 
 - **Mod:** tegi [Rheinwolf](https://github.com/Rheinwolf).
+- **Oma eseme *padrun taha* idee:** [u/StinkySlinky1218](https://www.reddit.com/user/StinkySlinky1218/)
+  Redditis, kes pakkus välja oma esemed, näiteks sellise, mis saadab praeguse padruni taha. Aitäh!
 - **Ekraanipildid:** kausta `docs/` pildid näitavad mängu enda sisu, renderdatud selle enda mootoriga
   modi seadetega.
 - **Buckshot Roulette:** **Mike Klubnika** mäng, välja andnud **CRITICAL REFLEX**. Mod töötab mängu sees

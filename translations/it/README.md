@@ -1,4 +1,4 @@
-<!-- translation: README.md e6771a32c7dc2403 -->
+<!-- translation: README.md 877ed461aa4f5e50 -->
 # <a name="buckshot-roulette--mod-menu"></a>Buckshot Roulette – menu mod
 
 <!-- languages -->
@@ -73,7 +73,7 @@ il 200 % di supersampling e il limite di rendering 8x su uno schermo 1080p o 144
 | **Indicatore grande** | no | Raddoppia la dimensione dell'indicatore colpi. | nessun effetto |
 | **Log di debug** | no | Scrive ciò che fa la mod, gli FPS, gli scatti e gli errori in `mods\buckshot_modmenu.log` nella cartella del gioco, riga per riga, mentre succede. Al massimo 128 MB, conservato tra una sessione e l'altra, così i problemi si possono rintracciare anche dopo. Vedi [Log di debug](#debug-log). | nessun effetto |
 | **Trucchi** | no | Apre la pagina dei trucchi con quattro schede: l'ordine dei colpi, invulnerabile, ricarica vite, il banco a 1 vita, scegliere l'oggetto che peschi, i tuoi oggetti per caricamento, invertire il colpo in canna, danno doppio e manette infinite. Vedi [Trucchi](#cheats). | bloccati |
-| **Mod** | originale | Apre la pagina delle mod con due schede: *il banco sa tutto* (una partita hardcore), vite, colpi e oggetti per caricamento, e il pool di oggetti. Vedi [Mod](#mods). | bloccati |
+| **Mod** | originale | Apre la pagina delle mod con tre schede: *il banco sa tutto* (una partita hardcore), vite, colpi e oggetti per caricamento, il pool di oggetti e un oggetto proprio che manda il colpo in canna in fondo. Vedi [Mod](#mods). | bloccati |
 | **Grafica** | originale | Apre la pagina grafica con tre schede: risoluzione 3D fino a 8K, supersampling, un limite di rendering beta fino a 16x, MSAA, FXAA, TAA, filtri texture, qualità delle ombre, bagliore, il filtro retrò, luminosità, nitidezza, anti-banding, VSync, un limite FPS, e la posizione del contatore FPS e dell'indicatore colpi. Vedi [Grafica](#graphics). | nessun effetto |
 
 Mentre giochi, l'**indicatore colpi** (in alto a sinistra, a meno che non lo sposti nella pagina grafica)
@@ -85,8 +85,8 @@ l'indicatore non continua a comparire e sparire:
 
 *A sinistra: solo il promemoria. Il telefono usa e getta ha mostrato che il colpo 3 è vero, il resto è
 sconosciuto (grigio). Al centro: ordine dei colpi e il banco sa tutto insieme, un duello alla pari
-(DUELLO). A destra: solo il banco sa tutto, una partita hardcore (HARDCORE), più una mod per le vite
-(MOD).*
+(DUELLO). A destra: solo il banco sa tutto, una partita hardcore (HARDCORE), più altre mod (MOD): l'oggetto
+proprio *colpo in fondo*, ancora usabile due volte in questo caricamento.*
 
 ## <a name="cheats"></a>Trucchi
 
@@ -129,17 +129,19 @@ da fare (per esempio, le tue vite sono già al massimo), il pulsante lo dice.
 
 ## <a name="mods"></a>Mod
 
-La riga **Mod** apre una pagina con due schede: **REGOLE** e **POOL DI OGGETTI**. Le mod cambiano le
-regole di una partita invece di aiutarti: *il banco sa tutto* la rende persino molto più difficile. Tutto
-parte dalle regole del gioco stesso, e **[ RIPRISTINA ]** le riporta. Come i trucchi, una mod costa la
-partita: **niente classifica, niente obiettivi di Steam**.
+La riga **Mod** apre una pagina con tre schede: **REGOLE**, **POOL DI OGGETTI** e **OGGETTI PROPRI**. Le mod
+cambiano le regole di una partita invece di aiutarti: *il banco sa tutto* la rende persino molto più
+difficile. Tutto parte dalle regole del gioco stesso, e **[ RIPRISTINA ]** le riporta. Come i trucchi, una mod
+costa la partita: **niente classifica, niente obiettivi di Steam**.
 
 ![Pagina delle mod, scheda REGOLE](../../docs/mods.png)
 
 <details>
-<summary>La scheda POOL DI OGGETTI</summary>
+<summary>Le schede POOL DI OGGETTI e OGGETTI PROPRI</summary>
 
 ![Pagina delle mod, scheda POOL DI OGGETTI](../../docs/mods-pool.png)
+
+![Pagina delle mod, scheda OGGETTI PROPRI](../../docs/mods-custom.png)
 </details>
 
 *Valori di esempio. Con l'ordine dei colpi attivo, la lente d'ingrandimento e il telefono usa e getta
@@ -152,6 +154,13 @@ mostrano SOLO IL BANCO.*
 | REGOLE | **Colpi per caricamento** | **Originale**, da 2 a 8 | Quanti colpi entrano nel fucile per caricamento. Veri e a salve mantengono più o meno il mix del gioco. |
 | REGOLE | **Oggetti per caricamento** | **Originale**, da 0 a 8 | Quanti oggetti peschi tu e pesca il banco per caricamento, anche nel primo round. 0 = nessun oggetto. |
 | POOL DI OGGETTI | **Sega, lente d'ingrandimento, birra, pacchetto di sigarette, manette, medicina scaduta, telefono usa e getta, adrenalina, invertitore** | **Originale**, Sì, No | Quali oggetti possono uscire dalla valigetta. *Sì* = anche in una modalità di gioco che esclude quell'oggetto (il gioco principale ha solo i primi cinque). *No* = mai. Se il pool diventasse troppo piccolo per il gioco, viene usato il suo e la pagina lo dice. |
+| OGGETTI PROPRI | **Colpo in fondo** | **No**, da 1 a 3 | Un oggetto proprio solo per te, usabile fino a tante volte per caricamento: il colpo in canna va in fondo al fucile e sale il successivo. Usalo nel tuo turno con **F2**, oppure con **[ USA ]** nella riga sotto. L'indicatore colpi mostra quanti usi restano. |
+
+**Colpo in fondo** funziona come un oggetto che non è nella valigetta. Quello che tu e il banco sapevate dei
+colpi si sposta insieme a loro: un colpo che hai visto con la lente d'ingrandimento resta noto anche in fondo,
+e il banco dimentica il colpo in canna che conosceva (con *il banco sa tutto* conosce subito il nuovo). Con un
+solo colpo rimasto non c'è niente da mandare in fondo, e subito dopo l'invertitore, finché non conosci il
+colpo in canna, l'oggetto aspetta che tu lo conosca. La mod occupa F2 solo finché l'oggetto è attivo.
 
 **La lente d'ingrandimento e il telefono usa e getta** mostrano soltanto colpi, quindi sono inutili per
 una parte che conosce ogni colpo. Con *ordine dei colpi* attivo non li peschi più; con *il banco sa tutto*
@@ -395,6 +404,11 @@ Se esiste già un `override.cfg`, aggiungigli la voce `[autoload]`.
   (vedi la pagina [Risoluzione dei problemi](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki/Troubleshooting-it)).
 - **F1** apre e chiude il menu. La prima volta per sessione di gioco parte l'intro: un clic mostra tutto il
   testo, il successivo apre il menu.
+- **Esc** torna indietro: da una pagina alla pagina principale, e dalla pagina principale esce dal menu.
+  Backspace e i tasti Start e B di un controller fanno lo stesso, come nel menu del gioco stesso. Finché il
+  menu è aperto, tenere premuto Esc non può farti uscire dalla partita per sbaglio.
+- **F2** usa nel tuo turno l'oggetto proprio *colpo in fondo*, se è attivo (pagina delle mod, scheda OGGETTI
+  PROPRI). Altrimenti F2 resta al gioco.
 - Clicca su un'opzione per attivarla o disattivarla. **Trucchi**, **Mod** e **Grafica** aprono una loro
   pagina.
 - In quelle pagine, le schede passano da un gruppo di impostazioni all'altro. Un clic porta
@@ -522,6 +536,9 @@ tramite la sua sezione `[autoload]` il gioco carica anche lo script della mod. Q
 ## <a name="credits"></a>Riconoscimenti
 
 - **Mod:** creata da [Rheinwolf](https://github.com/Rheinwolf).
+- **Idea per l'oggetto proprio *colpo in fondo*:**
+  [u/StinkySlinky1218](https://www.reddit.com/user/StinkySlinky1218/) su Reddit, che ha proposto oggetti
+  propri, per esempio uno che manda il colpo attuale in fondo. Grazie!
 - **Screenshot:** le immagini in `docs/` mostrano il contenuto del gioco stesso, renderizzato dal suo
   motore con le impostazioni della mod.
 - **Buckshot Roulette:** un gioco di **Mike Klubnika**, pubblicato da **CRITICAL REFLEX**. La mod gira nel

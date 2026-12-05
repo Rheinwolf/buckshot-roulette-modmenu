@@ -50,7 +50,7 @@ extends CanvasLayer
 ## Settings: user://buckshot_modmenu.cfg
 
 const MENU_KEY := KEY_F1
-const VERSION := "1.6.4"
+const VERSION := "1.6.5"
 const SETTINGS_PATH := "user://buckshot_modmenu.cfg"
 const TAG := "[ModMenu] "
 const VERSION_LINE := " - V%s MOD MENU LOADED (BY RHEINWOLF)"   # added to the game's version label

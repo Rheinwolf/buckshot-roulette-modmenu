@@ -11,7 +11,7 @@
 
 A small mod menu for Buckshot Roulette (Steam version). Press **F1** to open it. On the game's main menu,
 the line with the game's version at the bottom left shows that the mod is loaded, for example
-`V2.2.0 (STEAM) - V1.6.3 MOD MENU LOADED (BY RHEINWOLF)`. The first time you open the menu, a short intro
+`V2.2.0 (STEAM) - V1.6.4 MOD MENU LOADED (BY RHEINWOLF)`. The first time you open the menu, a short intro
 plays:
 
 ![Intro](docs/intro.png)
@@ -274,8 +274,17 @@ Spanish (Spain), French, Italian, Japanese, Korean, Polish, Portuguese, German, 
 Simplified Chinese and Traditional Chinese. Where possible, the translations use the game's own terms
 (for example the words for live and blank shells, the dealer and "Double or Nothing").
 
+The **setup** speaks the same 16 languages. It opens in the language you play the game in. If you haven't
+started the game yet, it uses your Windows language, or English if that isn't one of the 16. The language
+button at its top right switches it. `install.bat` and `uninstall.bat` are in English.
+
+<p>
+  <img src="docs/setup-languages-en.png" width="49%" alt="The setup in English, with its list of the 16 languages open">
+  <img src="docs/setup-languages-ja.png" width="49%" alt="The same setup in Japanese">
+</p>
+
 Translations were written for this mod and are not official. If something reads wrong in your language,
-feel free to open an issue or a pull request. The setup window and the installers are in English only.
+feel free to open an issue or a pull request.
 
 ## Installation
 
@@ -287,6 +296,8 @@ feel free to open an issue or a pull request. The setup window and the installer
    choose `Buckshot Roulette.exe` in the game folder (in Steam: right-click the game, then
    *Manage > Browse local files*).
 3. Click **Install**, then **Start the game** and press **F1**. You can close the setup right away.
+
+The setup opens in your game's language; the button with the globe at the top right switches it.
 
 <p>
   <img src="docs/setup.png" width="49%" alt="The setup found the game and is ready to install">
@@ -311,7 +322,7 @@ also has **Repair** and **Remove mod**. It needs nothing else: Windows 10 and 11
 2. Double-click **`install.bat`**. The installer finds the Steam installation automatically,
    also in other Steam libraries.
 3. Start the game. At the bottom left of the main menu, the game's version is now followed by
-   `- V1.6.3 MOD MENU LOADED (BY RHEINWOLF)` (with the mod version you installed). Press **F1**.
+   `- V1.6.4 MOD MENU LOADED (BY RHEINWOLF)` (with the mod version you installed). Press **F1**.
 
 If the game lives somewhere else, pass the folder that contains `Buckshot Roulette.exe` by hand:
 
@@ -345,7 +356,7 @@ If an `override.cfg` already exists, add the `[autoload]` entry to it.
 
 ## Usage
 
-- On the game's main menu, `- V1.6.3 MOD MENU LOADED (BY RHEINWOLF)` next to the game's version shows that
+- On the game's main menu, `- V1.6.4 MOD MENU LOADED (BY RHEINWOLF)` next to the game's version shows that
   the mod is running and which version you have. If it is missing, the game did not load the mod (see the
   [Troubleshooting](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki/Troubleshooting) page).
 - **F1** opens and closes the menu. The first time per game session, the intro plays: one click shows the
@@ -439,10 +450,11 @@ and through its `[autoload]` section the game loads the mod script as well. This
   over the 3D picture only. For the beta render limit it adds a hidden viewport of its own that shows the
   same 3D scene. It does not touch the game's settings file, and [ RESET ] restores the original values.
 - For its display it uses the pixel font that comes with the installed game. The font is not included here.
-- The setup (`setup/Setup.cs`, a small Windows Forms program) carries the mod file inside and writes
-  exactly the same two things as `install.ps1`: the mod file in `mods\` and the `override.cfg`. It finds
-  the game through Steam's own list of libraries and changes nothing else on your PC. Neither installer
-  downloads anything.
+- The setup (`setup/Setup.cs`, a small Windows Forms program, with its texts in `setup/Strings.cs`)
+  carries the mod file inside and writes exactly the same two things as `install.ps1`: the mod file in
+  `mods\` and the `override.cfg`. It finds the game through Steam's own list of libraries and changes
+  nothing else on your PC. To open in your language, it only reads the language setting from the game's
+  own options file. Neither installer downloads anything.
 
 ## Compatibility
 
@@ -484,11 +496,11 @@ How big the mod has grown, counted from the files in this repository.
 | **Translations** | 16 languages with 162 texts each, 2,592 in all |
 | **Settings in the menu** | 44: 9 cheats, 13 mods, 19 graphics settings and 3 on the main page |
 | **Installer** | 217 lines in 3 files (install.ps1 with its two .bat files) |
-| **Setup** | 1,379 lines of C# in one file, plus a build script of 94 lines |
-| **Documentation** | 1,157 lines in 11 files and forms (the README alone has 5,656 words), plus the [wiki](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki) |
-| **Images** | 24 files, 4.4 MB |
-| **Repository** | 45 files, 4.8 MB |
-| **Download** | 201 KB (the release zip, without the showcase renders) or 320 KB (the setup exe, with the mod inside) |
-| **History** | 18 commits and 17 releases since December 3, 2026 |
+| **Setup** | 2,961 lines of C# in 2 files (16 languages with 64 texts each), plus a build script of 96 lines |
+| **Documentation** | 1,182 lines in 11 files and forms (the README alone has 5,770 words), plus the [wiki](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki) |
+| **Images** | 26 files, 4.9 MB |
+| **Repository** | 48 files, 5.3 MB |
+| **Download** | 201 KB (the release zip, without the showcase renders) or 415 KB (the setup exe, with the mod inside) |
+| **History** | 19 commits and 18 releases since December 3, 2026 |
 
-*As of v1.6.3. Counted by [`.github/project-stats.ps1`](.github/project-stats.ps1).*
+*As of v1.6.4. Counted by [`.github/project-stats.ps1`](.github/project-stats.ps1).*

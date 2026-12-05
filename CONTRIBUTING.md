@@ -50,6 +50,12 @@ code (`EN`, `EE`, `RU`, `ES LATAM`, `ES`, `FR`, `IT`, `JA`, `KO`, `PL`, `PT`, `D
   the inverter). Switch the game to your language and look at how it says these things.
 - Keep the upper-case style for scripts that have it, like the game does.
 
+The setup has its own, shorter table: [`setup/Strings.cs`](setup/Strings.cs), with the same language
+codes. The same rules apply, with `{0}` and `{1}` as its placeholders. Steam's menu names (*Manage*,
+*Browse local files*) should match what Steam shows in that language. After a change, build the setup
+(see below) and look at the window in your language: start it with `--lang <code>`, for example
+`--lang PL`.
+
 ## Code
 
 - The whole mod is one GDScript file for the game's Godot 4.1 engine:
@@ -74,8 +80,9 @@ Then run `install.bat` and test the change in the game.
 
 ### The setup
 
-The graphical installer is [`setup/Setup.cs`](setup/Setup.cs), a Windows Forms program in C# 5 that
-the .NET Framework 4 compiler of every Windows 10 and 11 can build, so no SDK or download is needed:
+The graphical installer is [`setup/Setup.cs`](setup/Setup.cs) with its texts in
+[`setup/Strings.cs`](setup/Strings.cs), a Windows Forms program in C# 5 that the .NET Framework 4
+compiler of every Windows 10 and 11 can build, so no SDK or download is needed:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File setup\build.ps1
@@ -88,6 +95,8 @@ The setup and [`install.ps1`](install.ps1) must stay in step: they write the sam
 restore a foreign `override.cfg` the same way, and both refuse links. A change to one needs the same
 change in the other. The setup can also run without a window (`--install` or `--uninstall`, optionally
 with `--path "<game folder>"`), which is handy for testing it against a copy of the game folder.
+`--lang <code>` starts the window in one of the 16 languages instead of the detected one (game code
+like `DE` or `ES LATAM`, or a Windows name like `pt-BR`).
 
 ## No game data
 

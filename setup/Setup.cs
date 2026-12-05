@@ -5,16 +5,20 @@
 //
 // The window is drawn by hand (Theme, FancyButton, PathCard, StatusCard, SetupForm): no title bar
 // of Windows, the shells of the mod's shell display in the header, three steps, rounded cards.
+// It speaks the 16 languages of the game (texts in Strings.cs): the one set in the game, else the
+// one of Windows, else English. The globe button in the corner switches it.
 //
 // Command line (optional):
 //   --path "<game folder>"    use this folder instead of searching
-//   --install | --uninstall   no window; exit code 0 = done, 1 = failed
+//   --lang <code>             the language, a game code (DE, ES LATAM, ZHS) or a Windows one (de-DE)
+//   --install | --uninstall   no window; exit code 0 = done, 1 = failed (the output is English)
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
+using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -232,9 +236,7 @@ namespace BuckshotModMenuSetup
 				paths.Add(Path.Combine(Path.GetDirectoryName(SettingsFile), name));
 			}
 			foreach (string p in paths)
-				if (IsLink(p))
-					throw new IOException(p + " is a link (symbolic link or junction). For safety, the setup does not touch links. "
-						+ "Please remove it and try again.");
+				if (IsLink(p)) throw new LinkException(p);
 		}
 
 		public static void Install(string game, List<string> log)
@@ -313,6 +315,128 @@ namespace BuckshotModMenuSetup
 		}
 	}
 
+	// A path the setup refuses because it is a symbolic link or a junction.
+	class LinkException : IOException
+	{
+		public readonly string Where;
+
+		public LinkException(string path)
+			: base(path + " is a link (symbolic link or junction). For safety, the setup does not touch links. "
+				+ "Please remove it and try again.")
+		{
+			Where = path;
+		}
+	}
+
+	// ====================================================================== language
+
+	// The texts are in Strings.cs. Code is the language in use, one of the game's codes.
+	static partial class L
+	{
+		public static string Code = "EN";
+
+		public static string Get(string key, params object[] args)
+		{
+			Dictionary<string, string> d;
+			string s;
+			if (!(T.TryGetValue(Code, out d) && d.TryGetValue(key, out s)) && !T["EN"].TryGetValue(key, out s)) s = key;
+			return args.Length == 0 ? s : string.Format(s, args);
+		}
+
+		public static int Index { get { return Array.IndexOf(Codes, Code); } }
+
+		// Japanese, Korean and Chinese need fonts of their own.
+		public static bool Cjk { get { return Code == "JA" || Code == "KO" || Code == "ZHS" || Code == "ZHT"; } }
+
+		// Two sentences in a row: Japanese and Chinese put no space between them.
+		public static string Join(string a, string b)
+		{
+			if (string.IsNullOrEmpty(b)) return a;
+			if (string.IsNullOrEmpty(a)) return b;
+			return a + (Code == "JA" || Code == "ZHS" || Code == "ZHT" ? "" : " ") + b;
+		}
+
+		// The language the game is set to, else the one of Windows, else English.
+		public static string Detect()
+		{
+			return FromGame() ?? FromCulture(CultureInfo.CurrentUICulture) ?? "EN";
+		}
+
+		// A code from the command line: a game code ("DE", "ES LATAM", "es-latam") or a Windows one ("de-DE").
+		public static string Parse(string value)
+		{
+			string v = (value ?? "").Trim().ToUpperInvariant().Replace('-', ' ').Replace('_', ' ');
+			if (v == "BR") v = "PT";
+			if (Array.IndexOf(Codes, v) >= 0) return v;
+			try { return FromCulture(new CultureInfo(value.Trim())); }
+			catch (Exception) { return null; }
+		}
+
+		public static string FromCulture(CultureInfo c)
+		{
+			string name = c.Name.ToLowerInvariant();
+			switch (c.TwoLetterISOLanguageName)
+			{
+				case "en": return "EN";
+				case "et": return "EE";
+				case "ru": return "RU";
+				case "es": return name == "es" || name.StartsWith("es-es") ? "ES" : "ES LATAM";
+				case "fr": return "FR";
+				case "it": return "IT";
+				case "ja": return "JA";
+				case "ko": return "KO";
+				case "pl": return "PL";
+				case "pt": return "PT";
+				case "de": return "DE";
+				case "tr": return "TR";
+				case "uk": return "UA";
+				case "zh":
+					return name.Contains("hant") || name.EndsWith("-tw") || name.EndsWith("-hk") || name.EndsWith("-mo") ? "ZHT" : "ZHS";
+			}
+			return null;
+		}
+
+		// The game keeps its options in buckshotroulette_options_<n>.shell, a Godot dictionary saved with
+		// store_var: the key "setting_language" is followed by its value, a string like "DE".
+		public static string FromGame()
+		{
+			try
+			{
+				string dir = Path.GetDirectoryName(Mod.SettingsFile);
+				string best = null;
+				int bestN = -1;
+				foreach (string f in Directory.GetFiles(dir, "buckshotroulette_options_*.shell"))
+				{
+					int n;
+					string num = Path.GetFileNameWithoutExtension(f).Substring("buckshotroulette_options_".Length);
+					if (int.TryParse(num, out n) && n > bestN)
+					{
+						bestN = n;
+						best = f;
+					}
+				}
+				if (best == null) return null;
+				byte[] b = File.ReadAllBytes(best);
+				byte[] key = Encoding.ASCII.GetBytes("setting_language");
+				for (int i = 8; i + key.Length + 8 <= b.Length; i++)
+				{
+					int k = 0;
+					while (k < key.Length && b[i + k] == key[k]) k++;
+					if (k < key.Length || BitConverter.ToInt32(b, i - 4) != key.Length) continue;
+					int p = i + key.Length + (4 - key.Length % 4) % 4;   // strings are padded to 4 bytes
+					if (p + 8 > b.Length || (BitConverter.ToInt32(b, p) & 0xFF) != 4) return null;   // no string value
+					int len = BitConverter.ToInt32(b, p + 4);
+					if (len < 2 || len > 16 || p + 8 + len > b.Length) return null;
+					string code = Encoding.UTF8.GetString(b, p + 8, len).Trim().ToUpperInvariant();
+					if (code == "BR") code = "PT";
+					return Array.IndexOf(Codes, code) >= 0 ? code : null;
+				}
+			}
+			catch (Exception) { }
+			return null;
+		}
+	}
+
 	// ====================================================================== look
 
 	static class Theme
@@ -332,18 +456,67 @@ namespace BuckshotModMenuSetup
 		public static readonly Color Warn = Color.FromArgb(255, 196, 72);
 		public static readonly Color Bad = Color.FromArgb(255, 96, 92);
 
+		// The game's name and the version pill stay in Segoe UI; the other fonts follow the language.
 		public static readonly Font Kicker = new Font("Segoe UI Semibold", 8.5F);
-		public static readonly Font Title = Display(34F);
-		public static readonly Font Body = new Font("Segoe UI", 10F);
-		public static readonly Font Small = new Font("Segoe UI", 9F);
-		public static readonly Font Label = new Font("Segoe UI Semibold", 7.5F);
-		public static readonly Font Step = new Font("Segoe UI Semibold", 8F);
-		public static readonly Font Heading = new Font("Segoe UI Semibold", 12.5F);
-		public static readonly Font Button = new Font("Segoe UI", 10F);
-		public static readonly Font ButtonBold = new Font("Segoe UI Semibold", 10.5F);
-		public static readonly Font Key = new Font("Segoe UI Semibold", 9.5F);
+		public static Font Title, Body, Small, Label, Step, Heading, Button, ButtonBold, Key;
+		public static float Tracking = 1F;   // letter spacing of the upper-case labels (little for CJK)
 
 		public static float K = 1F;   // display scale, 1 = 96 dpi (100 %)
+
+		static Theme() { UseFonts(); }
+
+		// Segoe UI for the Latin and Cyrillic languages; Japanese, Korean and Chinese get the UI font of
+		// Windows made for them, so their characters don't fall back to boxes in hand-drawn text.
+		public static void UseFonts()
+		{
+			string[] cjk = null;
+			switch (L.Code)
+			{
+				case "JA": cjk = new[] { "Yu Gothic UI", "Meiryo UI", "MS UI Gothic" }; break;
+				case "KO": cjk = new[] { "Malgun Gothic", "Gulim" }; break;
+				case "ZHS": cjk = new[] { "Microsoft YaHei UI", "Microsoft YaHei", "SimHei" }; break;
+				case "ZHT": cjk = new[] { "Microsoft JhengHei UI", "Microsoft JhengHei", "PMingLiU" }; break;
+			}
+			if (cjk == null)
+			{
+				Title = Display(34F);
+				Body = new Font("Segoe UI", 10F);
+				Small = new Font("Segoe UI", 9F);
+				Label = new Font("Segoe UI Semibold", 7.5F);
+				Step = new Font("Segoe UI Semibold", 8F);
+				Heading = new Font("Segoe UI Semibold", 12.5F);
+				Button = new Font("Segoe UI", 10F);
+				ButtonBold = new Font("Segoe UI Semibold", 10.5F);
+				Key = new Font("Segoe UI Semibold", 9.5F);
+				Tracking = 1F;
+				return;
+			}
+			string face = "Segoe UI";
+			foreach (string name in cjk)
+				if (Installed(name)) { face = name; break; }
+			Title = Make(face, 30F, true);
+			Body = Make(face, 10F, false);
+			Small = Make(face, 9F, false);
+			Label = Make(face, 8.5F, true);
+			Step = Make(face, 9F, true);
+			Heading = Make(face, 12.5F, true);
+			Button = Make(face, 10F, false);
+			ButtonBold = Make(face, 10.5F, true);
+			Key = new Font("Segoe UI Semibold", 9.5F);
+			Tracking = 0.3F;
+		}
+
+		static bool Installed(string name)
+		{
+			using (Font f = new Font(name, 10F)) return f.Name == name;
+		}
+
+		// The semibold face if the family has one, else bold.
+		static Font Make(string face, float pt, bool strong)
+		{
+			if (strong && Installed(face + " Semibold")) return new Font(face + " Semibold", pt);
+			return new Font(face, pt, strong ? FontStyle.Bold : FontStyle.Regular);
+		}
 
 		public static int S(float v) { return (int)Math.Round(v * K); }
 		public static float F(float v) { return v * K; }
@@ -405,6 +578,14 @@ namespace BuckshotModMenuSetup
 					x += g.MeasureString(s, font, PointF.Empty, typo).Width + tracking;
 				}
 			return x - tracking;
+		}
+
+		// How wide Tracked draws the text.
+		public static float TrackedWidth(Graphics g, string text, Font font, float tracking)
+		{
+			float w = 0;
+			foreach (char c in text) w += g.MeasureString(c.ToString(), font, PointF.Empty, typo).Width + tracking;
+			return text.Length == 0 ? 0 : w - tracking;
 		}
 
 		// The same as an outline, for a gradient fill.
@@ -541,10 +722,11 @@ namespace BuckshotModMenuSetup
 		}
 	}
 
-	// A button drawn by hand: brass (primary), outlined (ghost), red (danger), or a title-bar button.
+	// A button drawn by hand: brass (primary), outlined (ghost), red (danger), or a title-bar button
+	// (minimize, close, and the language: a globe with the language's short name).
 	class FancyButton : Control, IButtonControl
 	{
-		public enum Kind { Primary, Ghost, Danger, Minimize, Close }
+		public enum Kind { Primary, Ghost, Danger, Minimize, Close, Lang }
 		Kind kind;
 		bool hover, down;
 
@@ -568,7 +750,7 @@ namespace BuckshotModMenuSetup
 			set
 			{
 				kind = value;
-				Font = value == Kind.Primary || value == Kind.Danger ? Theme.ButtonBold : Theme.Button;
+				Font = value == Kind.Primary || value == Kind.Danger ? Theme.ButtonBold : value == Kind.Lang ? Theme.Kicker : Theme.Button;
 				Invalidate();
 			}
 		}
@@ -620,7 +802,7 @@ namespace BuckshotModMenuSetup
 		{
 			Graphics g = e.Graphics;
 			g.SmoothingMode = SmoothingMode.AntiAlias;
-			bool chrome = kind == Kind.Minimize || kind == Kind.Close;
+			bool chrome = kind == Kind.Minimize || kind == Kind.Close || kind == Kind.Lang;
 			RectangleF r = new RectangleF(Theme.F(3), Theme.F(3), Width - Theme.F(6), Height - Theme.F(6));
 			float rad = chrome ? Theme.F(7) : Theme.F(10);
 			Color text = Enabled ? Theme.Fore : Theme.Faint;
@@ -662,6 +844,24 @@ namespace BuckshotModMenuSetup
 				using (GraphicsPath fp = Theme.Round(f, rad + Theme.F(2.2F)))
 				using (Pen pen = new Pen(Theme.BrassLight, Theme.F(1.6F))) g.DrawPath(pen, fp);
 			}
+			if (kind == Kind.Lang)
+			{
+				Color col = !Enabled ? Theme.Faint : hover ? Color.White : Theme.Dim;
+				float gx = Theme.F(20), gy = Height / 2F, gr = Theme.F(7.5F);
+				using (Pen pen = new Pen(col, Theme.F(1.2F)))
+				{
+					g.DrawEllipse(pen, gx - gr, gy - gr, 2 * gr, 2 * gr);
+					g.DrawEllipse(pen, gx - gr * 0.42F, gy - gr, gr * 0.84F, 2 * gr);
+					g.DrawLine(pen, gx - gr, gy, gx + gr, gy);
+					// a small chevron: this opens a list
+					float vx = Width - Theme.F(15), vy = gy - Theme.F(1);
+					g.DrawLines(pen, new[] { new PointF(vx - Theme.F(3.5F), vy - Theme.F(1.8F)), new PointF(vx, vy + Theme.F(1.8F)),
+						new PointF(vx + Theme.F(3.5F), vy - Theme.F(1.8F)) });
+				}
+				TextRenderer.DrawText(g, Text, Font, new Rectangle(Theme.S(33), 0, Width - Theme.S(33), Height), col,
+					TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+				return;
+			}
 			if (chrome)
 			{
 				float cx = Width / 2F, cy = Height / 2F, u = Theme.F(5);
@@ -684,7 +884,7 @@ namespace BuckshotModMenuSetup
 	// The game folder: a card with a folder, the path and a Change button.
 	class PathCard : Control
 	{
-		public readonly FancyButton Change = new FancyButton("Change...", FancyButton.Kind.Ghost);
+		public readonly FancyButton Change = new FancyButton("", FancyButton.Kind.Ghost);
 		string path = "";
 
 		public PathCard()
@@ -704,15 +904,36 @@ namespace BuckshotModMenuSetup
 			{
 				path = value ?? "";
 				Text = path;
-				AccessibleName = "Game folder: " + (path == "" ? "not found yet" : path);
+				AccessibleName = L.Get("folder_acc", path == "" ? L.Get("not_found_yet") : path);
 				Invalidate();
 			}
+		}
+
+		// The texts in the language in use; the Change button grows with its word.
+		public void ApplyLanguage()
+		{
+			Change.Look = Change.Look;
+			Change.Text = L.Get("change");
+			PathText = path;
+			LayoutChange();
+		}
+
+		int ChangeWidth
+		{
+			get { return Math.Max(Theme.S(116), TextRenderer.MeasureText(Change.Text, Change.Font).Width + Theme.S(40)); }
+		}
+
+		void LayoutChange()
+		{
+			int w = ChangeWidth;
+			Change.SetBounds(Width - Theme.S(12) - w, (Height - Theme.S(44)) / 2, w, Theme.S(44));
+			Invalidate();
 		}
 
 		protected override void OnResize(EventArgs e)
 		{
 			base.OnResize(e);
-			Change.SetBounds(Width - Theme.S(128), (Height - Theme.S(44)) / 2, Theme.S(116), Theme.S(44));
+			LayoutChange();
 		}
 
 		protected override void OnPaint(PaintEventArgs e)
@@ -739,9 +960,9 @@ namespace BuckshotModMenuSetup
 			using (LinearGradientBrush b = new LinearGradientBrush(front, Theme.BrassLight, Theme.Brass, LinearGradientMode.Vertical))
 				g.FillPath(b, fp);
 			float tx = Theme.F(66);
-			Theme.Tracked(g, "GAME FOLDER", Theme.Label, Theme.Dim, tx, Height / 2F - Theme.F(20), Theme.F(1.8F));
-			Rectangle pr = new Rectangle(Theme.S(66), Height / 2 - Theme.S(4), Width - Theme.S(66) - Theme.S(142), Theme.S(24));
-			TextRenderer.DrawText(g, path == "" ? "Not found yet" : path, Theme.Body, pr, path == "" ? Theme.Faint : Theme.Fore,
+			Theme.Tracked(g, L.Get("game_folder"), Theme.Label, Theme.Dim, tx, Height / 2F - Theme.F(20), Theme.F(1.8F) * Theme.Tracking);
+			Rectangle pr = new Rectangle(Theme.S(66), Height / 2 - Theme.S(4), Change.Left - Theme.S(14) - Theme.S(66), Theme.S(24));
+			TextRenderer.DrawText(g, path == "" ? L.Get("not_found_yet") : path, Theme.Body, pr, path == "" ? Theme.Faint : Theme.Fore,
 				TextFormatFlags.PathEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 		}
 	}
@@ -783,6 +1004,23 @@ namespace BuckshotModMenuSetup
 
 		public bool Busy { get { return mood == Mood.Busy; } }
 
+		const TextFormatFlags Wrap = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.WordBreak;
+
+		// The height of the heading (it may take two lines) and where the text below it starts.
+		static int HeadHeight(string head, int width)
+		{
+			return TextRenderer.MeasureText(head, Theme.Heading, new Size(width, 10000), Wrap).Height;
+		}
+
+		// How tall the card has to be for this heading and text (with the key cap line or not).
+		public static int Needed(int cardWidth, string head, string detail, bool key)
+		{
+			int w = cardWidth - Theme.S(60);
+			int y = Theme.S(2) + HeadHeight(head, w) + Theme.S(8) + (key ? Theme.S(34) : 0);
+			if (!string.IsNullOrEmpty(detail)) y += TextRenderer.MeasureText(detail, Theme.Small, new Size(w, 10000), Wrap).Height;
+			return Math.Max(Theme.S(44), y + Theme.S(4));
+		}
+
 		protected override void OnPaint(PaintEventArgs e)
 		{
 			Graphics g = e.Graphics;
@@ -790,8 +1028,9 @@ namespace BuckshotModMenuSetup
 			Color c = mood == Mood.Ok ? Theme.Ok : mood == Mood.Warn ? Theme.Warn : mood == Mood.Bad ? Theme.Bad : Theme.Brass;
 			Theme.Badge(g, new RectangleF(Theme.F(2), Theme.F(2), Theme.F(40), Theme.F(40)), c, mood);
 			int x = Theme.S(60);
-			TextRenderer.DrawText(g, heading, Theme.Heading, new Point(x, Theme.S(2)), Theme.Fore, TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
-			int y = Theme.S(32);
+			int hh = HeadHeight(heading, Width - x);
+			TextRenderer.DrawText(g, heading, Theme.Heading, new Rectangle(x, Theme.S(2), Width - x, hh), Theme.Fore, Wrap);
+			int y = Theme.S(2) + hh + Theme.S(8);
 			TextFormatFlags flat = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
 			if (keycap != null)
 			{
@@ -811,40 +1050,92 @@ namespace BuckshotModMenuSetup
 					g.DrawLine(shadow, kr.X + Theme.F(4), kr.Bottom + Theme.F(1), kr.Right - Theme.F(4), kr.Bottom + Theme.F(1));
 				TextRenderer.DrawText(g, keycap, Theme.Key, Rectangle.Round(kr), Theme.Fore,
 					flat | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-				kx = (int)kr.Right + Theme.S(8);
+				// a comma or period right after the key cap sits close to it
+				bool punct = keyAfter.Length > 0 && ",.;:!?".IndexOf(keyAfter[0]) >= 0;
+				kx = (int)kr.Right + Theme.S(punct ? 3 : 8);
 				TextRenderer.DrawText(g, keyAfter, Theme.Body, new Point(kx, y + Theme.S(3)), Theme.Dim, flat);
 				y += Theme.S(34);
 			}
-			TextRenderer.DrawText(g, detail, Theme.Small, new Rectangle(x, y, Width - x, Height - y), Theme.Dim,
-				TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
+			TextRenderer.DrawText(g, detail, Theme.Small, new Rectangle(x, y, Width - x, Height - y), Theme.Dim, Wrap);
 		}
+	}
+
+	// The language list in the colors of the window.
+	class DarkMenu : ToolStripProfessionalRenderer
+	{
+		public DarkMenu() : base(new DarkMenuColors()) { RoundedEdges = false; }
+
+		protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+		{
+			e.TextColor = e.Item.Selected ? Color.White : Theme.Fore;
+			base.OnRenderItemText(e);
+		}
+
+		protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
+		{
+			Graphics g = e.Graphics;
+			g.SmoothingMode = SmoothingMode.AntiAlias;
+			Rectangle r = e.ImageRectangle;
+			float cx = r.X + r.Width / 2F, cy = r.Y + r.Height / 2F, u = Math.Min(r.Width, r.Height) / 2F;
+			using (Pen p = new Pen(Theme.Brass, Theme.F(2)))
+			{
+				p.StartCap = p.EndCap = LineCap.Round;
+				g.DrawLines(p, new[] { new PointF(cx - u * 0.55F, cy), new PointF(cx - u * 0.12F, cy + u * 0.42F),
+					new PointF(cx + u * 0.6F, cy - u * 0.4F) });
+			}
+		}
+	}
+
+	class DarkMenuColors : ProfessionalColorTable
+	{
+		static readonly Color Back = Color.FromArgb(24, 24, 27), Hover = Color.FromArgb(56, 46, 26);
+		public override Color ToolStripDropDownBackground { get { return Back; } }
+		public override Color ImageMarginGradientBegin { get { return Back; } }
+		public override Color ImageMarginGradientMiddle { get { return Back; } }
+		public override Color ImageMarginGradientEnd { get { return Back; } }
+		public override Color MenuBorder { get { return Theme.Line; } }
+		public override Color MenuItemBorder { get { return Theme.BrassDark; } }
+		public override Color MenuItemSelected { get { return Hover; } }
+		public override Color MenuItemSelectedGradientBegin { get { return Hover; } }
+		public override Color MenuItemSelectedGradientEnd { get { return Hover; } }
+		public override Color CheckBackground { get { return Back; } }
+		public override Color CheckSelectedBackground { get { return Hover; } }
+		public override Color CheckPressedBackground { get { return Hover; } }
+		public override Color ButtonSelectedBorder { get { return Theme.BrassDark; } }
 	}
 
 	class SetupForm : Form
 	{
-		const int W = 720, H = 556;   // at 100 % display scale
+		const int W = 720, H = 556;   // at 100 % display scale; H grows for languages with longer texts
+		const int DisclaimerWidth = 410;
 		enum Next { Install, StartGame, RunAsAdmin, ConfirmRemove, Busy }
 
-		readonly FancyButton minBtn = new FancyButton("Minimize", FancyButton.Kind.Minimize);
-		readonly FancyButton xBtn = new FancyButton("Close the window", FancyButton.Kind.Close);
+		readonly FancyButton langBtn = new FancyButton("", FancyButton.Kind.Lang);
+		readonly FancyButton minBtn = new FancyButton("", FancyButton.Kind.Minimize);
+		readonly FancyButton xBtn = new FancyButton("", FancyButton.Kind.Close);
 		readonly PathCard card = new PathCard();
 		readonly StatusCard status = new StatusCard();
-		readonly FancyButton removeBtn = new FancyButton("Remove mod", FancyButton.Kind.Danger);
-		readonly FancyButton repairBtn = new FancyButton("Repair", FancyButton.Kind.Ghost);
-		readonly FancyButton mainBtn = new FancyButton("Install", FancyButton.Kind.Primary);
-		readonly FancyButton closeBtn = new FancyButton("Close", FancyButton.Kind.Ghost);
+		readonly FancyButton removeBtn = new FancyButton("", FancyButton.Kind.Danger);
+		readonly FancyButton repairBtn = new FancyButton("", FancyButton.Kind.Ghost);
+		readonly FancyButton mainBtn = new FancyButton("", FancyButton.Kind.Primary);
+		readonly FancyButton closeBtn = new FancyButton("", FancyButton.Kind.Ghost);
 		readonly LinkLabel link = new LinkLabel();
+		readonly ContextMenuStrip langMenu = new ContextMenuStrip();
 		readonly Timer anim = new Timer();
 		readonly Timer fade = new Timer();
 		Bitmap backdrop;
 		bool ownBorder = true;
 		string game, before;
 		Next next = Next.Install;
+		Action view;              // shows the current state again, after a language switch
 		int step = 1;             // 1 find the game, 2 install, 3 play
 		float progress = -1F;     // the thin bar while installing (-1 = hidden)
+		int extra;                // more height for the texts of this language, at 100 %
 		int t0;
-		bool installing, workDone;
+		bool installing, workDone, showRemove, showRepair;
 		List<string> log = new List<string>();
+
+		const TextFormatFlags Wrap = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.WordBreak;
 
 		[DllImport("dwmapi.dll")]
 		static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
@@ -855,43 +1146,36 @@ namespace BuckshotModMenuSetup
 			AutoScaleMode = AutoScaleMode.None;
 			FormBorderStyle = FormBorderStyle.None;
 			MaximizeBox = false;
-			Text = "Buckshot Roulette Mod Menu Setup";
 			StartPosition = FormStartPosition.CenterScreen;
-			ClientSize = new Size(Theme.S(W), Theme.S(H));
 			BackColor = Theme.Back;
 			ForeColor = Theme.Fore;
-			Font = Theme.Body;
 			Opacity = 0;
 			try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); }
 			catch (Exception) { }
 
+			foreach (Control c in new Control[] { langBtn, minBtn, xBtn, link, card, status, removeBtn, repairBtn, mainBtn, closeBtn })
+				Controls.Add(c);
+			Place(langBtn, W - 14 - 46 - 46 - 4 - 74, 10, 74, 36);
 			Place(minBtn, W - 14 - 46 - 46, 10, 46, 36);
 			Place(xBtn, W - 14 - 46, 10, 46, 36);
+			Place(card, 40, 262, W - 80, 76);
 			minBtn.TabStop = xBtn.TabStop = false;
 			minBtn.Click += delegate { WindowState = FormWindowState.Minimized; };
 			xBtn.Click += delegate { Close(); };
+			langBtn.Click += delegate { ShowLanguages(); };
 
 			link.Text = Mod.Site.Replace("https://", "");
-			link.Font = Theme.Small;
 			link.LinkColor = link.VisitedLinkColor = Theme.Shade(Theme.Brass, 0.9F);
 			link.ActiveLinkColor = Theme.BrassLight;
 			link.LinkBehavior = LinkBehavior.HoverUnderline;
 			link.BackColor = Color.Transparent;
 			link.AutoSize = true;
-			link.Location = new Point(Theme.S(40), Theme.S(160));
 			link.LinkClicked += delegate
 			{
 				try { Process.Start(Mod.Site); }
 				catch (Exception) { }
 			};
-			Controls.Add(link);
 
-			Place(card, 40, 262, W - 80, 76);
-			Place(status, 40, 358, W - 80, 96);
-			Place(removeBtn, 37, 482, 146, 52);
-			Place(repairBtn, 37 + 146 + 4, 482, 110, 52);
-			Place(closeBtn, W - 37 - 118, 482, 118, 52);
-			Place(mainBtn, W - 37 - 118 - 6 - 240, 482, 240, 52);
 			card.Change.Click += delegate { Browse(); };
 			removeBtn.Click += delegate { AskRemove(); };
 			repairBtn.Click += delegate { Begin(true); };
@@ -905,6 +1189,20 @@ namespace BuckshotModMenuSetup
 			mainBtn.TabIndex = 3;
 			closeBtn.TabIndex = 4;
 			link.TabIndex = 5;
+			langBtn.TabIndex = 6;
+
+			langMenu.Renderer = new DarkMenu();
+			langMenu.ShowImageMargin = false;
+			langMenu.ShowCheckMargin = true;
+			langMenu.Font = new Font("Segoe UI", 10F);
+			for (int i = 0; i < L.Codes.Length; i++)
+			{
+				string code = L.Codes[i];
+				ToolStripMenuItem item = new ToolStripMenuItem(L.Names[i]);
+				item.ForeColor = Theme.Fore;
+				item.Click += delegate { SetLanguage(code); };
+				langMenu.Items.Add(item);
+			}
 
 			anim.Interval = 15;
 			anim.Tick += delegate { Animate(); };
@@ -916,13 +1214,14 @@ namespace BuckshotModMenuSetup
 			};
 
 			game = startPath != null ? Mod.Resolve(startPath) : Mod.FindGame();
+			ApplyLanguage();
 			ShowState();
 		}
 
-		void Place(Control c, int x, int y, int w, int h)
+		// x, y, width and height at 100 % display scale
+		static void Place(Control c, int x, int y, int w, int h)
 		{
 			c.SetBounds(Theme.S(x), Theme.S(y), Theme.S(w), Theme.S(h));
-			Controls.Add(c);
 		}
 
 		protected override CreateParams CreateParams
@@ -971,6 +1270,83 @@ namespace BuckshotModMenuSetup
 			}
 		}
 
+		// ------------------------------------------------------------------ language
+
+		void ShowLanguages()
+		{
+			for (int i = 0; i < langMenu.Items.Count; i++)
+				((ToolStripMenuItem)langMenu.Items[i]).Checked = L.Codes[i] == L.Code;
+			langMenu.Show(langBtn, new Point(langBtn.Width - langMenu.PreferredSize.Width, langBtn.Height));
+		}
+
+		void SetLanguage(string code)
+		{
+			if (code == L.Code || next == Next.Busy) return;
+			L.Code = code;
+			Theme.UseFonts();
+			ApplyLanguage();
+			Present(view);
+			langBtn.Focus();
+		}
+
+		// Fonts, fixed texts and sizes for the language in use. The window gets taller for a language
+		// whose longest status text needs more room than English.
+		void ApplyLanguage()
+		{
+			Text = L.Get("window_title");
+			Font = Theme.Body;
+			link.Font = Theme.Small;
+			foreach (FancyButton b in new[] { removeBtn, repairBtn, mainBtn, closeBtn }) b.Look = b.Look;
+			minBtn.Text = L.Get("minimize");
+			xBtn.Text = L.Get("close_window");
+			langBtn.Text = L.Short[L.Index];
+			langBtn.AccessibleName = L.Get("language") + ": " + L.Names[L.Index];
+			card.ApplyLanguage();
+
+			extra = Math.Max(0, (int)Math.Ceiling(NeededStatus() / Theme.K) - 96);
+			ClientSize = new Size(Theme.S(W), Theme.S(H + extra));
+			Place(status, 40, 358, W - 80, 96 + extra);
+			int dh = TextRenderer.MeasureText(L.Get("disclaimer"), Theme.Body, new Size(Theme.S(DisclaimerWidth), 10000), Wrap).Height;
+			link.Location = new Point(Theme.S(40), Theme.S(132) + dh + Theme.S(10));
+			if (IsHandleCreated)
+			{
+				Rectangle area = Screen.FromControl(this).WorkingArea;
+				if (Bottom > area.Bottom) Top = Math.Max(area.Top, area.Bottom - Height);
+			}
+			if (backdrop != null)
+			{
+				backdrop.Dispose();
+				backdrop = null;
+			}
+			Invalidate(true);
+		}
+
+		// The tallest status text this language can show: every state, the longest variant of each.
+		int NeededStatus()
+		{
+			string v = Mod.Version, old = "1.0.0", run = L.Get("running");
+			string path = @"C:\Program Files (x86)\Steam\steamapps\common\Buckshot Roulette\Buckshot Roulette_windows\mods\buckshot_modmenu.old.log";
+			int w = Theme.S(W - 80);
+			string[][] cases =
+			{
+				new[] { L.Get("nf_head"), L.Get("nf_text", L.Get("change"), L.Get("steam_path")) },
+				new[] { L.Get("ready_head"), L.Join(L.Get("ready_text"), run) },
+				new[] { L.Get("partial_head"), L.Join(L.Get("partial_text"), run) },
+				new[] { L.Get("newer_head", v), L.Join(L.Get("newer_text", v), run) },
+				new[] { L.Get("update_head", old, v), L.Join(L.Get("update_text", old), run) },
+				new[] { L.Get("wrong_head"), L.Get("wrong_text", L.Get("steam_path")) },
+				new[] { L.Get("remove_head"), L.Get("remove_text") },
+				new[] { L.Get("removed_head"), L.Get("removed_text") + "\n" + L.Get("note_foreign") },
+				new[] { L.Get("noaccess_head"), L.Get("noaccess_text", L.Get("run_admin")) },
+				new[] { L.Get("failed_head"), L.Get("failed_text", L.Get("err_link", path)) },
+			};
+			int need = 0;
+			foreach (string[] c in cases) need = Math.Max(need, StatusCard.Needed(w, c[0], c[1], false));
+			need = Math.Max(need, StatusCard.Needed(w, L.Get("uptodate_head", v), L.Join(L.Get("uptodate_text"), run), true));
+			need = Math.Max(need, StatusCard.Needed(w, L.Get("done_updated", v), L.Get("note_backup"), true));
+			return need;
+		}
+
 		// ------------------------------------------------------------------ painting
 
 		// Everything that never changes, painted once: background, light, grain, shells, title.
@@ -987,8 +1363,9 @@ namespace BuckshotModMenuSetup
 				using (SolidBrush b = new SolidBrush(Theme.Back)) g.FillRectangle(b, 0, 0, backdrop.Width, backdrop.Height);
 				Theme.Glow(g, new RectangleF(f * (W - 360), f * -90, f * 420, f * 380), Theme.Alpha(Theme.Brass, 52));
 				Theme.Glow(g, new RectangleF(f * -160, f * -160, f * 520, f * 340), Color.FromArgb(16, 120, 150, 255));
-				using (SolidBrush b = new SolidBrush(Theme.Foot)) g.FillRectangle(b, 0, f * 468, backdrop.Width, backdrop.Height);
-				using (Pen p = new Pen(Theme.Line, 1F)) g.DrawLine(p, 0, f * 468, backdrop.Width, f * 468);
+				float foot = f * (468 + extra);
+				using (SolidBrush b = new SolidBrush(Theme.Foot)) g.FillRectangle(b, 0, foot, backdrop.Width, backdrop.Height);
+				using (Pen p = new Pen(Theme.Line, 1F)) g.DrawLine(p, 0, foot, backdrop.Width, foot);
 				using (TextureBrush grain = new TextureBrush(Theme.Grain)) g.FillRectangle(grain, 0, 0, backdrop.Width, backdrop.Height);
 
 				// three shells, like the shell display of the mod: blank, live, blank
@@ -998,9 +1375,9 @@ namespace BuckshotModMenuSetup
 				Theme.Shell(g, f * (W - 98), floor, f * 40, f * 116, 15F, Theme.Blank);
 				Theme.Shell(g, f * (W - 148), floor + f * 4, f * 47, f * 138, 0F, Theme.Live);
 
-				// header text
+				// header text: the game's name, the mod's title in this language, the version
 				Theme.Tracked(g, "BUCKSHOT ROULETTE", Theme.Kicker, Theme.Dim, f * 42, f * 46, f * 3.4F);
-				using (GraphicsPath title = Theme.TrackedPath(g, "MOD MENU", Theme.Title, f * 37, f * 60, f * 2.5F))
+				using (GraphicsPath title = Theme.TrackedPath(g, L.Get("title"), Theme.Title, f * 37, f * 60, f * 2.5F * Theme.Tracking))
 				{
 					RectangleF tb = title.GetBounds();
 					using (Matrix down = new Matrix())
@@ -1032,8 +1409,11 @@ namespace BuckshotModMenuSetup
 					TextRenderer.DrawText(g, v, Theme.Kicker, Rectangle.Round(pill), Theme.BrassLight,
 						TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 				}
-				TextRenderer.DrawText(g, "Unofficial fan mod by Rheinwolf, not by the game's developer.", Theme.Body,
-					new Point(Theme.S(40), Theme.S(132)), Theme.Dim, TextFormatFlags.NoPadding);
+				// measured here, on the bitmap, so the link sits right below the lines as they are drawn
+				int dh = TextRenderer.MeasureText(g, L.Get("disclaimer"), Theme.Body, new Size(Theme.S(DisclaimerWidth), 10000), Wrap).Height;
+				TextRenderer.DrawText(g, L.Get("disclaimer"), Theme.Body,
+					new Rectangle(Theme.S(40), Theme.S(132), Theme.S(DisclaimerWidth), dh), Theme.Dim, Wrap);
+				link.Location = new Point(Theme.S(40), Theme.S(132) + dh + Theme.S(10));
 				if (ownBorder)
 					using (Pen p = new Pen(Color.FromArgb(70, 60, 40), 1F)) g.DrawRectangle(p, 0, 0, backdrop.Width - 1, backdrop.Height - 1);
 			}
@@ -1049,7 +1429,7 @@ namespace BuckshotModMenuSetup
 			DrawSteps(g, Theme.F(40), Theme.F(226));
 			if (progress >= 0)
 			{
-				RectangleF track = new RectangleF(Theme.F(40), Theme.F(456), Theme.F(W - 80), Theme.F(3));
+				RectangleF track = new RectangleF(Theme.F(40), Theme.F(456 + extra), Theme.F(W - 80), Theme.F(3));
 				using (SolidBrush b = new SolidBrush(Color.FromArgb(16, 255, 255, 255))) g.FillRectangle(b, track);
 				RectangleF bar = new RectangleF(track.X, track.Y, Math.Max(1F, track.Width * progress), track.Height);
 				using (LinearGradientBrush b = new LinearGradientBrush(new RectangleF(track.X - 1, track.Y, track.Width + 2, track.Height),
@@ -1057,10 +1437,14 @@ namespace BuckshotModMenuSetup
 			}
 		}
 
-		// FIND THE GAME - INSTALL - PLAY, the current step in brass, the ones before with a check.
+		// FIND THE GAME - INSTALL - PLAY, the current step in brass, the ones before with a check. The
+		// lines between them get shorter when the words of a language are long.
 		void DrawSteps(Graphics g, float x, float y)
 		{
-			string[] names = { "FIND THE GAME", "INSTALL", "PLAY" };
+			string[] names = { L.Get("step_find"), L.Get("step_install"), L.Get("step_play") };
+			float tracking = Theme.F(1.8F) * Theme.Tracking, words = 0;
+			foreach (string n in names) words += Theme.TrackedWidth(g, n, Theme.Step, tracking);
+			float gap = Math.Max(Theme.F(28), Math.Min(Theme.F(72), (Theme.F(W - 80) - 3 * Theme.F(34) - words) / 2));
 			for (int i = 0; i < 3; i++)
 			{
 				int n = i + 1;
@@ -1082,96 +1466,143 @@ namespace BuckshotModMenuSetup
 						g.DrawLines(p, new[] { new PointF(cx - u * 0.38F, cy), new PointF(cx - u * 0.08F, cy + u * 0.3F), new PointF(cx + u * 0.4F, cy - u * 0.28F) });
 					}
 				else
-					TextRenderer.DrawText(g, n.ToString(), Theme.Step, Rectangle.Round(dot), active ? Color.FromArgb(28, 20, 6) : Theme.Faint,
+					TextRenderer.DrawText(g, n.ToString(), Theme.Kicker, Rectangle.Round(dot), active ? Color.FromArgb(28, 20, 6) : Theme.Faint,
 						TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 				x = Theme.Tracked(g, names[i], Theme.Step, active ? Theme.Fore : done ? Theme.Dim : Theme.Faint,
-					x + Theme.F(34), y - Theme.F(8), Theme.F(1.8F));
+					x + Theme.F(34), y - Theme.Step.GetHeight(g) / 2F, tracking);
 				if (i < 2)
 				{
-					using (Pen p = new Pen(done ? Theme.Alpha(Theme.Ok, 110) : Theme.Line, Theme.F(1)))
-						g.DrawLine(p, x + Theme.F(16), y, x + Theme.F(56), y);
-					x += Theme.F(72);
+					if (gap - Theme.F(32) >= Theme.F(6))
+						using (Pen p = new Pen(done ? Theme.Alpha(Theme.Ok, 110) : Theme.Line, Theme.F(1)))
+							g.DrawLine(p, x + Theme.F(16), y, x + gap - Theme.F(16), y);
+					x += gap;
 				}
 			}
 		}
 
 		// ------------------------------------------------------------------ states
 
+		// Shows a state and remembers it, so a language switch can show it again in the new language.
+		void Present(Action state)
+		{
+			view = state;
+			state();
+			LayoutButtons();
+			Invalidate();
+		}
+
+		void ShowState() { Present(Base); }
+
 		// What is in the chosen folder, and what the buttons do.
-		void ShowState()
+		void Base()
 		{
 			next = Next.Install;
 			mainBtn.Look = FancyButton.Kind.Primary;
-			mainBtn.Text = "Install";
+			mainBtn.Text = L.Get("install");
 			mainBtn.Enabled = game != null;
-			closeBtn.Text = "Close";
+			closeBtn.Text = L.Get("close");
 			closeBtn.Enabled = true;
-			card.Change.Enabled = true;
-			removeBtn.Visible = repairBtn.Visible = false;
+			card.Change.Enabled = langBtn.Enabled = true;
+			removeBtn.Text = L.Get("remove");
+			repairBtn.Text = L.Get("repair");
+			SideButtons(false, false);
 			card.PathText = game ?? "";
 			if (game == null)
 			{
 				step = 1;
-				status.Show(StatusCard.Mood.Warn, "Buckshot Roulette was not found automatically.",
-					"Click Change... and choose \"Buckshot Roulette.exe\" in the game folder. In Steam you find the folder "
-					+ "with a right-click on the game, then Manage > Browse local files.");
-				Invalidate();
+				status.Show(StatusCard.Mood.Warn, L.Get("nf_head"), L.Get("nf_text", L.Get("change"), L.Get("steam_path")));
 				return;
 			}
 			step = 2;
-			string running = Mod.GameRunning(game) ? " The game is running right now: the change takes effect after a restart." : "";
+			string running = Mod.GameRunning(game) ? L.Get("running") : "";
 			string have = Mod.InstalledVersion(game);
 			bool ours = Mod.OverrideIsOurs(game);
 			if (have == null && !ours)
-				status.Show(StatusCard.Mood.Ok, "Game found. Ready to install.",
-					"The mod goes into a \"mods\" folder next to the game, plus an override.cfg that tells the game to load it. "
-					+ "No game files are changed." + running);
+				status.Show(StatusCard.Mood.Ok, L.Get("ready_head"), L.Join(L.Get("ready_text"), running));
 			else if (have == null || !ours)
 			{
-				removeBtn.Visible = true;
-				mainBtn.Text = "Repair";
-				status.Show(StatusCard.Mood.Warn, "The mod is only partly installed.", "Repair installs it again. Your settings stay." + running);
+				SideButtons(true, false);
+				mainBtn.Text = L.Get("repair");
+				status.Show(StatusCard.Mood.Warn, L.Get("partial_head"), L.Join(L.Get("partial_text"), running));
 			}
 			else if (have == Mod.Version)
 			{
 				step = 3;
-				removeBtn.Visible = repairBtn.Visible = true;
+				SideButtons(true, true);
 				next = Next.StartGame;
-				mainBtn.Text = "Start the game";
-				status.ShowKey(StatusCard.Mood.Ok, "Version " + have + " is installed. You're up to date.",
-					"In the game, press", "F1", "to open the menu.", "Repair writes the mod files again, your settings stay." + running);
+				mainBtn.Text = L.Get("start_game");
+				status.ShowKey(StatusCard.Mood.Ok, L.Get("uptodate_head", have), L.Get("key_game_before"), "F1", L.Get("key_game_after"),
+					L.Join(L.Get("uptodate_text"), running));
 			}
 			else if (Mod.Compare(have, Mod.Version) > 0)
 			{
-				removeBtn.Visible = true;
-				mainBtn.Text = "Install " + Mod.Version + " anyway";
-				status.Show(StatusCard.Mood.Warn, "Version " + have + " is installed, newer than this setup.",
-					"This setup brings " + Mod.Version + ". Better download the newest setup. Your settings stay either way." + running);
+				SideButtons(true, false);
+				mainBtn.Text = L.Get("install_anyway", Mod.Version);
+				status.Show(StatusCard.Mood.Warn, L.Get("newer_head", have), L.Join(L.Get("newer_text", Mod.Version), running));
 			}
 			else
 			{
-				removeBtn.Visible = true;
-				mainBtn.Text = "Update to " + Mod.Version;
-				status.Show(StatusCard.Mood.Ok, "Update ready: " + have + "  >  " + Mod.Version,
-					"Version " + have + " is installed. The update keeps your settings." + running);
+				SideButtons(true, false);
+				mainBtn.Text = L.Get("update_to", Mod.Version);
+				status.Show(StatusCard.Mood.Ok, L.Get("update_head", have, Mod.Version), L.Join(L.Get("update_text", have), running));
 			}
-			Invalidate();
+		}
+
+		// Remove and Repair on the left. Kept in fields too: before the window is shown, Visible says
+		// false for every button.
+		void SideButtons(bool remove, bool repair)
+		{
+			showRemove = removeBtn.Visible = remove;
+			showRepair = repairBtn.Visible = repair;
+		}
+
+		// The buttons at the bottom grow with their words: Remove and Repair on the left, the main
+		// action and Close on the right.
+		void LayoutButtons()
+		{
+			int y = 482 + extra, x = 37;
+			if (showRemove)
+			{
+				int w = Fit(removeBtn, 146);
+				Place(removeBtn, x, y, w, 52);
+				x += w + 4;
+			}
+			if (showRepair)
+			{
+				int w = Fit(repairBtn, 110);
+				Place(repairBtn, x, y, w, 52);
+				x += w + 4;
+			}
+			int cw = Fit(closeBtn, 118), cx = W - 37 - cw;
+			Place(closeBtn, cx, y, cw, 52);
+			int room = cx - 6 - (x + 2);
+			int mw = Math.Max(Fit(mainBtn, 0), Math.Min(Fit(mainBtn, 240), room));
+			Place(mainBtn, cx - 6 - mw, y, mw, 52);
+		}
+
+		// The width a button needs for its words (at 100 %), at least min.
+		static int Fit(FancyButton b, int min)
+		{
+			return Math.Max(min, (int)Math.Ceiling(TextRenderer.MeasureText(b.Text, b.Font).Width / Theme.K) + 44);
 		}
 
 		void Browse()
 		{
 			using (OpenFileDialog d = new OpenFileDialog())
 			{
-				d.Title = "Choose \"Buckshot Roulette.exe\" in the game folder";
-				d.Filter = "Buckshot Roulette|" + Mod.ExeName + "|Programs (*.exe)|*.exe";
+				d.Title = L.Get("browse_title");
+				d.Filter = "Buckshot Roulette|" + Mod.ExeName + "|" + L.Get("filter_exe") + "|*.exe";
 				d.CheckFileExists = true;
 				if (game != null) d.InitialDirectory = game;
 				if (d.ShowDialog(this) != DialogResult.OK) return;
 				string picked = Mod.Resolve(d.FileName);
 				if (picked == null)
 				{
-					status.Show(StatusCard.Mood.Warn, "That folder has no \"" + Mod.ExeName + "\".",
-						"Please choose the exe in the folder of the game. In Steam: right-click the game, then Manage > Browse local files.");
+					Present(delegate
+					{
+						Base();
+						status.Show(StatusCard.Mood.Warn, L.Get("wrong_head"), L.Get("wrong_text", L.Get("steam_path")));
+					});
 					return;
 				}
 				game = picked;
@@ -1191,7 +1622,7 @@ namespace BuckshotModMenuSetup
 			{
 				try
 				{
-					ProcessStartInfo psi = new ProcessStartInfo(Application.ExecutablePath, "--path \"" + game + "\"");
+					ProcessStartInfo psi = new ProcessStartInfo(Application.ExecutablePath, "--path \"" + game + "\" --lang \"" + L.Code + "\"");
 					psi.UseShellExecute = true;
 					psi.Verb = "runas";
 					Process.Start(psi);
@@ -1212,13 +1643,17 @@ namespace BuckshotModMenuSetup
 		// Remove asks first, right here in the window.
 		void AskRemove()
 		{
-			next = Next.ConfirmRemove;
-			removeBtn.Visible = repairBtn.Visible = false;
-			mainBtn.Look = FancyButton.Kind.Danger;
-			mainBtn.Text = "Yes, remove it";
-			closeBtn.Text = "Cancel";
-			status.Show(StatusCard.Mood.Bad, "Remove the mod menu?",
-				"This deletes the mod, its settings and its debug log. The game itself stays as it is.");
+			Present(delegate
+			{
+				Base();
+				next = Next.ConfirmRemove;
+				SideButtons(false, false);
+				mainBtn.Look = FancyButton.Kind.Danger;
+				mainBtn.Text = L.Get("yes_remove");
+				mainBtn.Enabled = true;
+				closeBtn.Text = L.Get("cancel");
+				status.Show(StatusCard.Mood.Bad, L.Get("remove_head"), L.Get("remove_text"));
+			});
 			closeBtn.Focus();
 		}
 
@@ -1228,10 +1663,12 @@ namespace BuckshotModMenuSetup
 			installing = install;
 			before = Mod.InstalledVersion(game);
 			next = Next.Busy;
-			removeBtn.Visible = repairBtn.Visible = false;
-			mainBtn.Enabled = closeBtn.Enabled = card.Change.Enabled = false;
+			SideButtons(false, false);
+			mainBtn.Enabled = closeBtn.Enabled = card.Change.Enabled = langBtn.Enabled = false;
 			mainBtn.Look = FancyButton.Kind.Primary;
-			status.Show(StatusCard.Mood.Busy, install ? (before == null ? "Installing..." : before == Mod.Version ? "Repairing..." : "Updating...") : "Removing...", "");
+			string busy = !install ? "removing" : before == null ? "installing" : before == Mod.Version ? "repairing" : "updating";
+			status.Show(StatusCard.Mood.Busy, L.Get(busy), "");
+			LayoutButtons();
 			log = new List<string>();
 			workDone = false;
 			progress = 0;
@@ -1257,35 +1694,53 @@ namespace BuckshotModMenuSetup
 			float k = Math.Min(1F, t);
 			progress = 1F - (1F - k) * (1F - k) * (1F - k);   // ease out
 			status.Invalidate();
-			Invalidate(new Rectangle(0, Theme.S(450), ClientSize.Width, Theme.S(14)));
+			Invalidate(new Rectangle(0, Theme.S(450 + extra), ClientSize.Width, Theme.S(14)));
 			if (t < 1F) return;
 			anim.Stop();
 			progress = -1;
+			List<string> notes = NoteKeys();
 			if (installing)
 			{
-				step = 3;
-				next = Next.StartGame;
-				mainBtn.Text = "Start the game";
-				mainBtn.Enabled = closeBtn.Enabled = true;
-				string what = before == null ? "installed" : before == Mod.Version ? "repaired" : "updated to " + Mod.Version;
-				status.ShowKey(StatusCard.Mood.Ok, "Done! The mod is " + what + ".", "Start the game and press", "F1",
-					"to open the menu.", Notes());
+				string done = before == null ? "done_installed" : before == Mod.Version ? "done_repaired" : "done_updated";
+				Present(delegate
+				{
+					Base();
+					SideButtons(false, false);
+					step = 3;
+					next = Next.StartGame;
+					mainBtn.Look = FancyButton.Kind.Primary;
+					mainBtn.Text = L.Get("start_game");
+					status.ShowKey(StatusCard.Mood.Ok, L.Get(done, Mod.Version), L.Get("key_start_before"), "F1",
+						L.Get("key_start_after"), Notes(notes));
+				});
 				mainBtn.Focus();
 			}
 			else
-			{
-				ShowState();
-				string notes = Notes();
-				status.Show(StatusCard.Mood.Ok, "The mod is removed. The game is back to the original.",
-					"The mod, its settings and its debug log are deleted." + (notes == "" ? "" : "\n" + notes));
-			}
-			Invalidate();
+				Present(delegate
+				{
+					Base();
+					status.Show(StatusCard.Mood.Ok, L.Get("removed_head"),
+						L.Get("removed_text") + (notes.Count == 0 ? "" : "\n" + Notes(notes)));
+				});
 		}
 
-		// Of what was done, only what concerns the user's own files (override.cfg).
-		string Notes()
+		// Of what was done, only what concerns the user's own override.cfg (the log lines are English,
+		// for the console; the window shows them in its language).
+		List<string> NoteKeys()
 		{
-			return string.Join("\n", log.FindAll(l => l.Contains("override.cfg") && !l.StartsWith("Wrote") && !l.StartsWith("Removed")));
+			List<string> keys = new List<string>();
+			foreach (string line in log)
+			{
+				if (line.StartsWith("Backed up your own override.cfg")) keys.Add("note_backup");
+				else if (line.StartsWith("override.cfg was not written")) keys.Add("note_foreign");
+				else if (line.StartsWith("Restored your own override.cfg")) keys.Add("note_restored");
+			}
+			return keys;
+		}
+
+		static string Notes(List<string> keys)
+		{
+			return string.Join("\n", keys.ConvertAll(k => L.Get(k)));
 		}
 
 		// Does the install or remove step and shows what went wrong, if anything.
@@ -1299,20 +1754,27 @@ namespace BuckshotModMenuSetup
 			}
 			catch (UnauthorizedAccessException)
 			{
-				ShowState();
-				next = Next.RunAsAdmin;
-				mainBtn.Look = FancyButton.Kind.Primary;
-				mainBtn.Text = "Run as administrator";
-				mainBtn.Enabled = true;
-				removeBtn.Visible = repairBtn.Visible = false;
-				status.Show(StatusCard.Mood.Bad, "No write access to the game folder.",
-					"Steam is often installed under C:\\Program Files (x86), where Windows asks for administrator rights. "
-					+ "Click \"Run as administrator\" to try again with them.");
+				Present(delegate
+				{
+					Base();
+					next = Next.RunAsAdmin;
+					mainBtn.Look = FancyButton.Kind.Primary;
+					mainBtn.Text = L.Get("run_admin");
+					mainBtn.Enabled = true;
+					SideButtons(false, false);
+					status.Show(StatusCard.Mood.Bad, L.Get("noaccess_head"), L.Get("noaccess_text", L.Get("run_admin")));
+				});
 			}
 			catch (Exception ex)
 			{
-				ShowState();
-				status.Show(StatusCard.Mood.Bad, "That did not work.", ex.Message + " If the game is running, close it and try again.");
+				LinkException refused = ex as LinkException;
+				string message = ex.Message;
+				Present(delegate
+				{
+					Base();
+					status.Show(StatusCard.Mood.Bad, L.Get("failed_head"),
+						L.Get("failed_text", refused != null ? L.Get("err_link", refused.Where) : message));
+				});
 			}
 			return false;
 		}
@@ -1331,17 +1793,22 @@ namespace BuckshotModMenuSetup
 		{
 			string path = null;
 			string action = null;
+			string lang = null;
 			for (int i = 0; i < args.Length; i++)
 			{
 				string a = args[i].ToLowerInvariant();
 				if (a == "--path" && i + 1 < args.Length) path = args[++i];
+				else if (a == "--lang" && i + 1 < args.Length) lang = L.Parse(args[++i]);
 				else if (a == "--install" || a == "--uninstall") action = a;
 			}
 			if (action != null) return Quiet(action, path);
 
+			// the language first: the fonts depend on it
+			L.Code = lang ?? L.Detect();
 			try { SetProcessDPIAware(); }
 			catch (Exception) { }
 			using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) Theme.K = g.DpiX / 96F;
+			Theme.UseFonts();
 			Application.EnableVisualStyles();
 			Application.SetCompatibleTextRenderingDefault(false);
 			Application.Run(new SetupForm(path));

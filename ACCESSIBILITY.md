@@ -56,7 +56,10 @@ what its known limits are and how to report a barrier.
   "No write access to the game folder.") next to its colored mark.
 - **Scaling:** the window follows the Windows display scaling and draws itself at the screen's own
   resolution, so text stays sharp.
-- **English only:** the setup window is not translated yet. The mod itself follows the game's language.
+- **16 languages:** the setup opens in the game's language (or the Windows language, if the game hasn't
+  been started yet). The language button at the top right switches it with the mouse or the keyboard
+  (Tab to it, then Enter and the arrow keys). Long texts wrap, and the window grows to fit them, so nothing
+  is cut off in any language.
 - If the setup does not work for you, `install.bat` from the zip does the same in a console window.
 
 ## Supported environment

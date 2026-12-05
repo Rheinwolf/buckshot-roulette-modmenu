@@ -54,8 +54,17 @@ $version = if ($src -match 'const VERSION := "([^"]+)"') { $Matches[1] } else { 
 
 $installer = @('install.ps1', 'install.bat', 'uninstall.bat' | Where-Object { $_ -in $files })
 $instLines = ($installer | ForEach-Object { (Get-Lines $_).Count } | Measure-Object -Sum).Sum
-# The graphical setup: its C# source, its build script and, once built, the exe (setup/bin, not in git)
-$setupLines = if ('setup/Setup.cs' -in $files) { (Get-Lines 'setup/Setup.cs').Count } else { 0 }
+# The graphical setup: its C# sources (Strings.cs holds its texts), its build script and, once built,
+# the exe (setup/bin, not in git)
+$setupCs = @($files | Where-Object { $_ -match '^setup/[^/]+\.cs$' })
+$setupLines = ($setupCs | ForEach-Object { (Get-Lines $_).Count } | Measure-Object -Sum).Sum
+$setupLangs = 0; $setupKeys = 0
+if ('setup/Strings.cs' -in $files) {
+	$strings = Get-Lines 'setup/Strings.cs'
+	$setupLangs = @($strings | Where-Object { $_ -match '^\t\t\t\{ "[^"]+", new Dictionary' }).Count
+	$setupTexts = @($strings | Where-Object { $_ -match '^\t\t\t\t\{ "[a-z0-9_]+", ' }).Count
+	if ($setupLangs) { $setupKeys = [int]($setupTexts / $setupLangs) }
+}
 $buildLines = if ('setup/build.ps1' -in $files) { (Get-Lines 'setup/build.ps1').Count } else { 0 }
 $setupExe = Join-Path $root "setup/bin/buckshot-roulette-modmenu-v$version-setup.exe"
 $exeSize = if (Test-Path -LiteralPath $setupExe) { (Get-Item -LiteralPath $setupExe).Length } else { 0 }
@@ -97,7 +106,7 @@ if ($Markdown) {
 	"| **Translations** | $(N $langs) languages with $(N $keys) texts each, $(N $texts) in all |"
 	"| **Settings in the menu** | $(N ($cheats + $mods + $gfx + $main)): $(N $cheats) cheats, $(N $mods) mods, $(N $gfx) graphics settings and $(N $main) on the main page |"
 	"| **Installer** | $(N $instLines) lines in $(N $installer.Count) files (install.ps1 with its two .bat files) |"
-	if ($setupLines) { "| **Setup** | $(N $setupLines) lines of C# in one file, plus a build script of $(N $buildLines) lines |" }
+	if ($setupLines) { "| **Setup** | $(N $setupLines) lines of C# in $(if ($setupCs.Count -eq 1) { 'one file' } else { "$(N $setupCs.Count) files" })$(if ($setupLangs) { " ($(N $setupLangs) languages with $(N $setupKeys) texts each)" }), plus a build script of $(N $buildLines) lines |" }
 	"| **Documentation** | $(N $docLines) lines in $(N $docs.Count) files and forms (the README alone has $(N $readmeWords) words), plus the [wiki](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki) |"
 	"| **Images** | $(N $imgs.Count) files, $(MB $imgSize) MB |"
 	"| **Repository** | $(N $files.Count) files, $(MB $size) MB |"
@@ -110,7 +119,7 @@ if ($Markdown) {
 	"  Mod script: $(N $mod.Count) lines = $(N $code) code ($(N $funcs) functions), $(N $comment) comments, $(N $blank) blank, $(N $table.Count) translations"
 	"  Translations: $(N $langs) languages x $(N $keys) texts = $(N $texts)"
 	"  Settings: $(N $cheats) cheats, $(N $mods) mods, $(N $gfx) graphics, $(N $main) on the main page"
-	"  Installer: $(N $instLines) lines; setup: $(N $setupLines) lines C#, build script $(N $buildLines) lines; docs and forms: $(N $docs.Count) files, $(N $docLines) lines (README $(N $readmeWords) words)"
+	"  Installer: $(N $instLines) lines; setup: $(N $setupLines) lines C# in $(N $setupCs.Count) files ($(N $setupLangs) languages x $(N $setupKeys) texts), build script $(N $buildLines) lines; docs and forms: $(N $docs.Count) files, $(N $docLines) lines (README $(N $readmeWords) words)"
 	"  Images: $(N $imgs.Count) files, $(MB $imgSize) MB"
 	"  History: $(N $commits) commits, $(N $releases) releases since $($first.ToString('yyyy-MM-dd', $en))"
 	if ($Since) {

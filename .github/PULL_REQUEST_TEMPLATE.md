@@ -12,7 +12,7 @@
 ## Checklist
 
 - [ ] No game data added (no game files, extracted scripts, scenes, models, textures, sounds or fonts).
-- [ ] Syntax check passes (`--headless --check-only`, see [CONTRIBUTING.md](https://github.com/Rheinwolf/buckshot-roulette-modmenu/blob/main/CONTRIBUTING.md#testing)).
+- [ ] `.github\check.ps1` passes (see [CONTRIBUTING.md](https://github.com/Rheinwolf/buckshot-roulette-modmenu/blob/main/CONTRIBUTING.md#testing); GitHub runs the same checks on this pull request).
 - [ ] Tested in the game. Game version: <!-- e.g. V2.2.0 -->
 - [ ] New or changed texts exist in **all 16 languages** of the `STRINGS` table, with the same placeholders (`%d`, `%s`).
 - [ ] Docs match the change: README.md, the other docs in this repo and the screenshots in `docs/` are updated. Wiki pages that need changes are named above (only collaborators can edit the wiki).

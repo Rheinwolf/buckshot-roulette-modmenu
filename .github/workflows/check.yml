@@ -1,0 +1,61 @@
+# Automatic check on every push and pull request: the same steps as .github/check.ps1 on a PC, one
+# step each, so the log shows which one failed. Runs on a Windows machine from GitHub, because the
+# installers (PowerShell and batch) and the setup (C#) are made for Windows.
+# Tool versions are fixed in check.ps1 (Godot 4.1.1 = the game's engine, PSScriptAnalyzer 1.25.0).
+# Whoever pushed gets GitHub's own notification when the run is done.
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# A new push stops the run of the one before
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: powershell   # Windows PowerShell 5.1, which runs the installers on every PC
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # all commits and tags: the statistics in the README count them
+
+      - name: Repository - only mod files, nothing private
+        run: .github\check.ps1 -Step repo
+
+      - name: Version number the same everywhere
+        run: .github\check.ps1 -Step versions
+
+      - name: PowerShell scripts - PSScriptAnalyzer
+        run: .github\check.ps1 -Step pssa
+
+      - name: Mod script - compiles in Godot 4.1.1
+        run: .github\check.ps1 -Step gdscript
+
+      - name: Mod texts - 16 languages complete
+        run: .github\check.ps1 -Step modtexts
+
+      - name: Setup - build the exe (C#)
+        run: .github\check.ps1 -Step build
+
+      - name: Setup texts - 16 languages complete
+        run: .github\check.ps1 -Step setuptexts
+
+      - name: Installers - install, update, remove, refuse links
+        run: .github\check.ps1 -Step installers
+
+      # A pull request is checked out as a merge commit, which the commit count in the table can't know
+      - name: README - project statistics up to date
+        if: github.event_name != 'pull_request'
+        run: .github\check.ps1 -Step stats

@@ -25,7 +25,12 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
+using BuckshotModMenu;
 using Microsoft.Win32;
+
+// Windows DLLs only from System32, never from the folder the exe was downloaded to (a planted
+// dwmapi.dll there must not run, above all not as administrator).
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 
 namespace BuckshotModMenuSetup
 {
@@ -36,7 +41,6 @@ namespace BuckshotModMenuSetup
 		public const string ModFile = "buckshot_modmenu.gd";
 		public const string Marker = "; buckshot-roulette-modmenu";
 		public const string Site = "https://github.com/Rheinwolf/buckshot-roulette-modmenu";
-		static readonly string[] LogFiles = { "buckshot_modmenu.log", "buckshot_modmenu.old.log" };
 		static byte[] script;
 
 		public static string SettingsFile
@@ -217,114 +221,18 @@ namespace BuckshotModMenuSetup
 
 		// ------------------------------------------------------------------ install and remove
 
-		static bool IsLink(string path)
-		{
-			try { return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0; }
-			catch (Exception) { return false; }
-		}
-
-		// Run as administrator, the setup must not write through a link someone put into the game
-		// folder: it refuses symbolic links and junctions at every path it touches.
-		static void RefuseLinks(string game)
-		{
-			string modsDir = Path.Combine(game, "mods");
-			string over = Path.Combine(game, "override.cfg");
-			List<string> paths = new List<string> { game, modsDir, Path.Combine(modsDir, ModFile), over, over + ".bak" };
-			foreach (string name in LogFiles)
-			{
-				paths.Add(Path.Combine(modsDir, name));
-				paths.Add(Path.Combine(Path.GetDirectoryName(SettingsFile), name));
-			}
-			foreach (string p in paths)
-				if (IsLink(p)) throw new LinkException(p);
-		}
-
+		// The file operations are BuckshotModMenu.ModFiles, the C# block in install.ps1 that
+		// build.ps1 compiles in: both installers run the same code. It holds the folders open, works
+		// on open handles, refuses links and never writes into an existing file, so it is safe to run
+		// as administrator in a folder others can write to.
 		public static void Install(string game, List<string> log)
 		{
-			RefuseLinks(game);
-			string modsDir = Path.Combine(game, "mods");
-			string dest = Path.Combine(modsDir, ModFile);
-			string over = Path.Combine(game, "override.cfg");
-			Directory.CreateDirectory(modsDir);
-			File.WriteAllBytes(dest, Script);
-			log.Add(@"Copied mods\" + ModFile + ".");
-			if (File.Exists(over) && !File.ReadAllText(over).Contains(Marker))
-			{
-				File.Copy(over, over + ".bak", true);
-				log.Add("Backed up your own override.cfg as override.cfg.bak (it comes back when you remove the mod).");
-			}
-			// Godot needs an absolute path here: a relative one would be looked up inside the game archive.
-			string cfg = Marker + "\n"
-				+ "; Unofficial Buckshot Roulette mod menu (fan mod, not by the game's developer).\n"
-				+ "; Godot reads this file at startup and loads the mod as well.\n"
-				+ "; To remove it: run the setup (Remove mod) or uninstall.bat, or delete this file and mods\\" + ModFile + ".\n"
-				+ "\n"
-				+ "[autoload]\n"
-				+ "\n"
-				+ "BuckshotModMenu=\"" + dest.Replace('\\', '/') + "\"\n";
-			File.WriteAllText(over, cfg, new UTF8Encoding(false));
-			log.Add("Wrote override.cfg.");
+			ModFiles.Install(game, Script, log);
 		}
 
 		public static void Uninstall(string game, List<string> log)
 		{
-			RefuseLinks(game);
-			string modsDir = Path.Combine(game, "mods");
-			string dest = Path.Combine(modsDir, ModFile);
-			string over = Path.Combine(game, "override.cfg");
-			string backup = over + ".bak";
-			if (File.Exists(over))
-			{
-				if (File.ReadAllText(over).Contains(Marker))
-				{
-					File.Delete(over);
-					log.Add("Removed override.cfg.");
-				}
-				else log.Add("override.cfg was not written by this mod, so it stays as it is.");
-			}
-			if (File.Exists(backup) && !File.Exists(over))
-			{
-				File.Move(backup, over);
-				log.Add("Restored your own override.cfg.");
-			}
-			if (File.Exists(dest))
-			{
-				File.Delete(dest);
-				log.Add(@"Removed mods\" + ModFile + ".");
-			}
-			// The debug log (only there if it was turned on in the menu).
-			string settingsDir = Path.GetDirectoryName(SettingsFile);
-			foreach (string name in LogFiles)
-			{
-				foreach (string dir in new[] { modsDir, settingsDir })
-				{
-					string file = Path.Combine(dir, name);
-					if (File.Exists(file))
-					{
-						File.Delete(file);
-						log.Add("Removed the debug log " + name + ".");
-					}
-				}
-			}
-			if (Directory.Exists(modsDir) && Directory.GetFileSystemEntries(modsDir).Length == 0) Directory.Delete(modsDir);
-			if (File.Exists(SettingsFile))
-			{
-				File.Delete(SettingsFile);
-				log.Add("Removed the mod settings.");
-			}
-		}
-	}
-
-	// A path the setup refuses because it is a symbolic link or a junction.
-	class LinkException : IOException
-	{
-		public readonly string Where;
-
-		public LinkException(string path)
-			: base(path + " is a link (symbolic link or junction). For safety, the setup does not touch links. "
-				+ "Please remove it and try again.")
-		{
-			Where = path;
+			ModFiles.Uninstall(game, Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), log);
 		}
 	}
 
@@ -1788,9 +1696,16 @@ namespace BuckshotModMenuSetup
 		[DllImport("kernel32.dll")]
 		static extern bool AttachConsole(int pid);
 
+		[DllImport("kernel32.dll")]
+		static extern bool SetDefaultDllDirectories(uint flags);
+
 		[STAThread]
 		static int Main(string[] args)
 		{
+			// DLLs that Windows loads for this process from now on: only from System32, not from the
+			// exe's folder (usually Downloads, where anyone could have put a DLL of the same name).
+			try { SetDefaultDllDirectories(0x800); }   // LOAD_LIBRARY_SEARCH_SYSTEM32
+			catch (Exception) { }
 			string path = null;
 			string action = null;
 			string lang = null;

@@ -11,8 +11,8 @@ body:
     id: mod-version
     attributes:
       label: Mod version
-      description: Shown on the game's main menu at the bottom left ("V1.6.5 MOD MENU LOADED") and in the top right of the mod menu.
-      placeholder: v1.6.5
+      description: Shown on the game's main menu at the bottom left ("V1.6.6 MOD MENU LOADED") and in the top right of the mod menu.
+      placeholder: v1.6.6
     validations:
       required: true
   - type: input

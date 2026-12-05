@@ -11,7 +11,7 @@ function MB($b) { ([double]$b / 1MB).ToString('N1', $en) }
 function KB($b) { ([double]$b / 1KB).ToString('N0', $en) }
 # Not called "Git": PowerShell would find the function itself instead of git.exe.
 function Invoke-RepoGit { & git.exe -C $root -c core.quotepath=off @args }
-function Get-Lines($f) { @([IO.File]::ReadAllLines((Join-Path $root $f))) }
+function Get-FileLine($f) { @([IO.File]::ReadAllLines((Join-Path $root $f))) }
 function Get-Size($list) { [double](($list | ForEach-Object { (Get-Item -LiteralPath (Join-Path $root $_)).Length } | Measure-Object -Sum).Sum) }
 
 $files = @(Invoke-RepoGit ls-files -co --exclude-standard | Sort-Object -Unique |
@@ -20,7 +20,7 @@ $size = Get-Size $files
 
 # The mod script: code, comments and blank lines before the translation table, then the table.
 $modFile = 'mods/buckshot_modmenu.gd'
-$mod = Get-Lines $modFile
+$mod = Get-FileLine $modFile
 $src = [IO.File]::ReadAllText((Join-Path $root $modFile))
 $strStart = [array]::FindIndex($mod, [Predicate[string]] { param($l) $l -match '^const STRINGS := \{' })
 $codePart = $mod[0..($strStart - 1)]
@@ -34,42 +34,46 @@ $texts = @($table | Where-Object { $_ -match '^\t\t"[^"]+": ' }).Count
 $keys = if ($langs) { [int]($texts / $langs) } else { 0 }
 
 # Settings in the menu, read from the mod's own tables
-function Get-DictKeys($name) {
+function Get-DictKey($name) {
 	if ($src -match "(?s)\nconst $name := \{(.*?)\n\}") {
 		@([regex]::Matches($Matches[1], '(?m)^\t"([a-z0-9_]+)":') | ForEach-Object { $_.Groups[1].Value })
 	} else { @() }
 }
-function Get-ListItems($name) {
+function Get-ListItem($name) {
 	if ($src -match "(?s)\nconst $name := \[(.*?)\]") {
 		@([regex]::Matches($Matches[1], '"([a-z0-9_]+)"') | ForEach-Object { $_.Groups[1].Value })
 	} else { @() }
 }
-$gfx = (Get-DictKeys 'GFX_CHOICES').Count
-$cm = Get-DictKeys 'CM_CHOICES'
-$modIds = Get-ListItems 'MOD_IDS'
+$gfx = (Get-DictKey 'GFX_CHOICES').Count
+$cm = Get-DictKey 'CM_CHOICES'
+$modIds = Get-ListItem 'MOD_IDS'
 $mods = @($cm | Where-Object { $_ -in $modIds }).Count
-$cheats = @($cm | Where-Object { $_ -notin $modIds }).Count + (Get-ListItems 'CM_ACTIONS').Count
+$cheats = @($cm | Where-Object { $_ -notin $modIds }).Count + (Get-ListItem 'CM_ACTIONS').Count
 $main = [regex]::Matches($src, 'cfg\.set_value\("mod", ').Count
 $version = if ($src -match 'const VERSION := "([^"]+)"') { $Matches[1] } else { '?' }
 
 $installer = @('install.ps1', 'install.bat', 'uninstall.bat' | Where-Object { $_ -in $files })
-$instLines = ($installer | ForEach-Object { (Get-Lines $_).Count } | Measure-Object -Sum).Sum
+$instLines = ($installer | ForEach-Object { (Get-FileLine $_).Count } | Measure-Object -Sum).Sum
 # The graphical setup: its C# sources (Strings.cs holds its texts), its build script and, once built,
 # the exe (setup/bin, not in git)
 $setupCs = @($files | Where-Object { $_ -match '^setup/[^/]+\.cs$' })
-$setupLines = ($setupCs | ForEach-Object { (Get-Lines $_).Count } | Measure-Object -Sum).Sum
+$setupLines = ($setupCs | ForEach-Object { (Get-FileLine $_).Count } | Measure-Object -Sum).Sum
 $setupLangs = 0; $setupKeys = 0
 if ('setup/Strings.cs' -in $files) {
-	$strings = Get-Lines 'setup/Strings.cs'
+	$strings = Get-FileLine 'setup/Strings.cs'
 	$setupLangs = @($strings | Where-Object { $_ -match '^\t\t\t\{ "[^"]+", new Dictionary' }).Count
 	$setupTexts = @($strings | Where-Object { $_ -match '^\t\t\t\t\{ "[a-z0-9_]+", ' }).Count
 	if ($setupLangs) { $setupKeys = [int]($setupTexts / $setupLangs) }
 }
-$buildLines = if ('setup/build.ps1' -in $files) { (Get-Lines 'setup/build.ps1').Count } else { 0 }
+$buildLines = if ('setup/build.ps1' -in $files) { (Get-FileLine 'setup/build.ps1').Count } else { 0 }
 $setupExe = Join-Path $root "setup/bin/buckshot-roulette-modmenu-v$version-setup.exe"
 $exeSize = if (Test-Path -LiteralPath $setupExe) { (Get-Item -LiteralPath $setupExe).Length } else { 0 }
-$docs = @($files | Where-Object { $_ -match '\.(md|yml)$' })
-$docLines = ($docs | ForEach-Object { (Get-Lines $_).Count } | Measure-Object -Sum).Sum
+$docs = @($files | Where-Object { $_ -match '\.(md|yml)$' -and $_ -notmatch '^\.github/workflows/' })
+$docLines = ($docs | ForEach-Object { (Get-FileLine $_).Count } | Measure-Object -Sum).Sum
+# The automatic checks: .github/check.ps1 with its steps, its tests and the GitHub workflow that runs them
+$checkFiles = @($files | Where-Object { $_ -eq '.github/check.ps1' -or $_ -match '^\.github/(tests|workflows)/' })
+$checkLines = ($checkFiles | ForEach-Object { (Get-FileLine $_).Count } | Measure-Object -Sum).Sum
+$checkSteps = if ('.github/check.ps1' -in $files) { @(Get-FileLine '.github/check.ps1' | Where-Object { $_ -match "^Step '" }).Count } else { 0 }
 $readmeWords = @([IO.File]::ReadAllText((Join-Path $root 'README.md')) -split '\s+' | Where-Object { $_ }).Count
 $imgs = @($files | Where-Object { $_ -match '\.(png|jpg)$' })
 $imgSize = Get-Size $imgs
@@ -105,8 +109,9 @@ if ($Markdown) {
 	"| **Mod script** | $(N $mod.Count) lines in one GDScript file: $(N $code) lines of code in $(N $funcs) functions, $(N $comment) lines of comments, $(N $blank) blank lines and $(N $table.Count) lines of translations |"
 	"| **Translations** | $(N $langs) languages with $(N $keys) texts each, $(N $texts) in all |"
 	"| **Settings in the menu** | $(N ($cheats + $mods + $gfx + $main)): $(N $cheats) cheats, $(N $mods) mods, $(N $gfx) graphics settings and $(N $main) on the main page |"
-	"| **Installer** | $(N $instLines) lines in $(N $installer.Count) files (install.ps1 with its two .bat files) |"
+	"| **Installer** | $(N $instLines) lines in $(N $installer.Count) files (install.ps1 with the file code in C# that the setup shares, and its two .bat files) |"
 	if ($setupLines) { "| **Setup** | $(N $setupLines) lines of C# in $(if ($setupCs.Count -eq 1) { 'one file' } else { "$(N $setupCs.Count) files" })$(if ($setupLangs) { " ($(N $setupLangs) languages with $(N $setupKeys) texts each)" }), plus a build script of $(N $buildLines) lines |" }
+	if ($checkSteps) { "| **Checks** | $(N $checkSteps) checks that GitHub runs on every push, the same as [``.github/check.ps1``](.github/check.ps1) on a PC: $(N $checkLines) lines in $(N $checkFiles.Count) files |" }
 	"| **Documentation** | $(N $docLines) lines in $(N $docs.Count) files and forms (the README alone has $(N $readmeWords) words), plus the [wiki](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki) |"
 	"| **Images** | $(N $imgs.Count) files, $(MB $imgSize) MB |"
 	"| **Repository** | $(N $files.Count) files, $(MB $size) MB |"
@@ -119,7 +124,7 @@ if ($Markdown) {
 	"  Mod script: $(N $mod.Count) lines = $(N $code) code ($(N $funcs) functions), $(N $comment) comments, $(N $blank) blank, $(N $table.Count) translations"
 	"  Translations: $(N $langs) languages x $(N $keys) texts = $(N $texts)"
 	"  Settings: $(N $cheats) cheats, $(N $mods) mods, $(N $gfx) graphics, $(N $main) on the main page"
-	"  Installer: $(N $instLines) lines; setup: $(N $setupLines) lines C# in $(N $setupCs.Count) files ($(N $setupLangs) languages x $(N $setupKeys) texts), build script $(N $buildLines) lines; docs and forms: $(N $docs.Count) files, $(N $docLines) lines (README $(N $readmeWords) words)"
+	"  Installer: $(N $instLines) lines; setup: $(N $setupLines) lines C# in $(N $setupCs.Count) files ($(N $setupLangs) languages x $(N $setupKeys) texts), build script $(N $buildLines) lines; checks: $(N $checkSteps) steps, $(N $checkLines) lines in $(N $checkFiles.Count) files; docs and forms: $(N $docs.Count) files, $(N $docLines) lines (README $(N $readmeWords) words)"
 	"  Images: $(N $imgs.Count) files, $(MB $imgSize) MB"
 	"  History: $(N $commits) commits, $(N $releases) releases since $($first.ToString('yyyy-MM-dd', $en))"
 	if ($Since) {

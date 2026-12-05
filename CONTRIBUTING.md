@@ -68,13 +68,33 @@ codes. The same rules apply, with `{0}` and `{1}` as its placeholders. Steam's m
 
 ### Testing
 
-Check the syntax with the game's own engine. The exe is a GUI app, so let PowerShell wait for it:
+All automatic checks run with one command, in the repository folder:
 
 ```powershell
-$game = "C:\Program Files (x86)\Steam\steamapps\common\Buckshot Roulette\Buckshot Roulette_windows"
-$p = Start-Process "$game\Buckshot Roulette.exe" -ArgumentList '--headless','--check-only','--script',"`"$PWD\mods\buckshot_modmenu.gd`"" -Wait -PassThru
-$p.ExitCode   # 0 = no errors
+powershell -ExecutionPolicy Bypass -File .github\check.ps1
 ```
+
+It takes about a minute and ends with "All good" or names the checks that failed:
+
+- **Repository:** only mod files of the allowed kinds (never game data), no Steam IDs, Windows user
+  folders or private e-mail addresses in any file, scripts in plain ASCII, the right line ends.
+- **Versions:** `VERSION` in the mod matches the README, the bug form and SECURITY.md.
+- **PowerShell scripts:** [PSScriptAnalyzer](https://github.com/PowerShell/PSScriptAnalyzer) finds no
+  warnings or errors.
+- **Mod script:** compiles in Godot 4.1.1, the game's engine, and its texts are complete in all 16
+  languages, with the same placeholders as English.
+- **Setup:** builds, and its texts are complete in all 16 languages.
+- **Installers:** [`.github/tests/installer_test.ps1`](.github/tests/installer_test.ps1) installs,
+  updates and removes the mod with `install.ps1`, the two .bat files and the setup on fake game folders
+  in the temp folder, and tries the link attacks from [SECURITY.md](SECURITY.md) on both installers.
+- **README:** the statistics table matches `.github\project-stats.ps1 -Markdown`.
+
+The first run downloads Godot 4.1.1 and PSScriptAnalyzer 1.25.0 in these fixed versions (their hashes
+are checked) into `%LOCALAPPDATA%\buckshot-modmenu-check`. Your game and your mod settings are not
+touched. `-Step build,installers` runs only some checks (the names are in the script).
+
+GitHub runs the same checks on every push and pull request
+([`.github/workflows/check.yml`](.github/workflows/check.yml)); the result shows next to the commit.
 
 Then run `install.bat` and test the change in the game.
 
@@ -91,9 +111,11 @@ powershell -ExecutionPolicy Bypass -File setup\build.ps1
 This writes `setup\bin\buckshot-roulette-modmenu-vX.Y.Z-setup.exe` (with the mod file inside, the
 version taken from `VERSION` in the mod) and prints its SHA256 checksum. `setup\bin` is not committed.
 
-The setup and [`install.ps1`](install.ps1) must stay in step: they write the same files, keep and
-restore a foreign `override.cfg` the same way, and both refuse links. A change to one needs the same
-change in the other. The setup can also run without a window (`--install` or `--uninstall`, optionally
+The file operations of both installers are one piece of code: the C# block (`$ModFilesCode`) in
+[`install.ps1`](install.ps1), which `install.ps1` loads with `Add-Type` and `build.ps1` compiles into
+the setup. Change installing and removing only there, keep it C# 5 and ASCII, and keep its rules (see
+[SECURITY.md](SECURITY.md)): folders held open, files opened relative to them, links refused, nothing
+written into an existing file. The setup can also run without a window (`--install` or `--uninstall`, optionally
 with `--path "<game folder>"`), which is handy for testing it against a copy of the game folder.
 `--lang <code>` starts the window in one of the 16 languages instead of the detected one (game code
 like `DE` or `ES LATAM`, or a Windows name like `pt-BR`).
@@ -108,7 +130,7 @@ like `DE` or `ES LATAM`, or a Windows name like `pt-BR`).
 ## Pull requests
 
 1. Fork the repository and create a branch.
-2. Make your change and test it as described above.
+2. Make your change and test it as described above (`.github\check.ps1` and in the game).
 3. Update everything that describes the change: [README.md](README.md), the other docs in this repo
    and the screenshots in `docs/`. Only collaborators can edit the wiki, so name the wiki pages that
    need changes in your pull request.

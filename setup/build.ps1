@@ -1,7 +1,8 @@
 # Builds the graphical installer: setup\bin\buckshot-roulette-modmenu-vX.Y.Z-setup.exe
 # Needs nothing but Windows: the C# compiler of the .NET Framework 4, which every Windows 10 and 11 has.
 # The mod script goes into the exe as it is; the version comes from its VERSION constant.
-# Sources: Setup.cs (the window and the install logic) and Strings.cs (its texts in the 16 game languages).
+# Sources: Setup.cs (the window), Strings.cs (its texts in the 16 game languages) and the file
+# operations, which are the C# block in ..\install.ps1 (both installers run the same code).
 #   powershell -ExecutionPolicy Bypass -File setup\build.ps1
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
@@ -83,6 +84,13 @@ $w.Flush()
 $icoFile = Join-Path $bin 'setup.ico'
 [IO.File]::WriteAllBytes($icoFile, $ico.ToArray())
 
+# The file operations: the C# block in install.ps1, so both installers run the same code
+$ps1 = [IO.File]::ReadAllText((Join-Path $root 'install.ps1'))
+$block = [regex]::Match($ps1, "(?s)\`$ModFilesCode = @'\r?\n(.*?)\r?\n'@")
+if (-not $block.Success) { throw 'No $ModFilesCode block in install.ps1' }
+$modFilesCs = Join-Path $bin 'ModFiles.cs'
+[IO.File]::WriteAllText($modFilesCs, $block.Groups[1].Value, (New-Object Text.UTF8Encoding $false))
+
 # Compile
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path $csc)) { $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe' }
@@ -90,7 +98,7 @@ $out = Join-Path $bin "buckshot-roulette-modmenu-v$version-setup.exe"
 # Strings.cs holds the texts in 16 languages: read the sources as UTF-8.
 & $csc /nologo /target:winexe /optimize+ /platform:anycpu /codepage:65001 "/out:$out" "/win32icon:$icoFile" `
 	"/resource:$mod,buckshot_modmenu.gd" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll `
-	(Join-Path $here 'Setup.cs') (Join-Path $here 'Strings.cs') $infoFile
+	(Join-Path $here 'Setup.cs') (Join-Path $here 'Strings.cs') $modFilesCs $infoFile
 if ($LASTEXITCODE -ne 0) { throw "csc failed ($LASTEXITCODE)" }
 $hash = (Get-FileHash $out -Algorithm SHA256).Hash
 "{0}: {1:n0} KB, SHA256 {2}" -f (Split-Path $out -Leaf), ((Get-Item $out).Length / 1KB), $hash

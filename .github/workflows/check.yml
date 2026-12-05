@@ -27,7 +27,8 @@ jobs:
       run:
         shell: powershell   # Windows PowerShell 5.1, which runs the installers on every PC
     steps:
-      - uses: actions/checkout@v7
+      # Pinned to the full commit of the release (the repository only runs actions pinned like this)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           fetch-depth: 0   # all commits and tags: the statistics in the README count them
 
@@ -55,7 +56,5 @@ jobs:
       - name: Installers - install, update, remove, refuse links
         run: .github\check.ps1 -Step installers
 
-      # A pull request is checked out as a merge commit, which the commit count in the table can't know
       - name: README - project statistics up to date
-        if: github.event_name != 'pull_request'
         run: .github\check.ps1 -Step stats

@@ -78,9 +78,22 @@ $readmeWords = @([IO.File]::ReadAllText((Join-Path $root 'README.md')) -split '\
 $imgs = @($files | Where-Object { $_ -match '\.(png|jpg)$' })
 $imgSize = Get-Size $imgs
 
-# Uncommitted changes count as the next commit, so a README updated right before its commit is exact.
-$pending = @(Invoke-RepoGit status --porcelain | Where-Object { $_ }).Count -gt 0
-$commits = [int](Invoke-RepoGit rev-list --count HEAD) + [int]$pending
+# The commits on main. A pull request becomes one commit there (squash merge), so on its branch, and in
+# GitHub's check of the pull request, the count is the commits of main plus that one, however many commits
+# the branch has. On main, uncommitted changes count as the next commit, so a README updated right before
+# its commit is exact.
+$base = $null
+if ($env:GITHUB_BASE_REF) { $base = "origin/$env:GITHUB_BASE_REF" }
+elseif ((Invoke-RepoGit rev-parse --abbrev-ref HEAD) -ne 'main') {
+	$base = if (Invoke-RepoGit rev-parse --verify --quiet origin/main) { 'origin/main' } else { 'main' }
+}
+if ($base) {
+	$commits = [int](Invoke-RepoGit rev-list --count (Invoke-RepoGit merge-base HEAD $base)) + 1
+}
+else {
+	$pending = @(Invoke-RepoGit status --porcelain | Where-Object { $_ }).Count -gt 0
+	$commits = [int](Invoke-RepoGit rev-list --count HEAD) + [int]$pending
+}
 $tags = @(Invoke-RepoGit tag --list 'v*')
 # The release being prepared counts once its version is set, so the README is exact at release time.
 $releases = $tags.Count + [int]("v$version" -notin $tags)

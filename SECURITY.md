@@ -9,6 +9,23 @@ Only the latest release gets fixes.
 | 1.6.x | yes |
 | older | no, please update |
 
+## Known problems in older versions
+
+Every version since the very first one stays on GitHub with its release, so the history is complete. These
+versions have known security problems in their installers, and their release notes carry a warning at the top.
+Please always use the [latest release](https://github.com/Rheinwolf/buckshot-roulette-modmenu/releases/latest).
+
+| Problem | Versions | Fixed in |
+|---|---|---|
+| The installer doesn't check for links: a symbolic link, junction or hard link in the game folder can make it write or delete files somewhere else (CWE-59) | 0.9.9 to 1.6.1 | 1.6.2 (partly), 1.6.6 |
+| The debug log (off by default) can show the Windows user name in paths outside `C:\Users` (CWE-532) | 1.5.0 to 1.6.1 | 1.6.2 |
+| The installers check links only by their path: a link swapped in between the check and the write, a hard link, or a link above the game folder still works (CWE-59, CWE-61, CWE-367) | 1.6.2 to 1.6.5 | 1.6.6 |
+| The setup loads Windows DLLs from the folder it was started from, so a planted DLL next to it runs (CWE-427) | 1.6.2 to 1.6.5 | 1.6.6 |
+| Paths from the registry and from Steam's files are used without checks, so a planted value could, for example, make Windows log in to a network share (CWE-22) | 0.9.9 to 1.6.7 | 1.6.8 |
+
+GitHub's code scanning pointed them out (alerts #2 to #10, #13, #14 and #17). The mod itself, inside the game,
+was never affected.
+
 ## What counts as a security problem
 
 The mod is a GDScript file that the game loads at startup. It runs with the same rights as the game

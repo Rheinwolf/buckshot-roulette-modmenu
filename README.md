@@ -11,7 +11,7 @@
 
 A small mod menu for Buckshot Roulette (Steam version). Press **F1** to open it. On the game's main menu,
 the line with the game's version at the bottom left shows that the mod is loaded, for example
-`V2.2.0 (STEAM) - V1.6.6 MOD MENU LOADED (BY RHEINWOLF)`. The first time you open the menu, a short intro
+`V2.2.0 (STEAM) - V1.6.7 MOD MENU LOADED (BY RHEINWOLF)`. The first time you open the menu, a short intro
 plays:
 
 ![Intro](docs/intro.png)
@@ -317,7 +317,7 @@ also has **Repair** and **Remove mod**. It needs nothing else: Windows 10 and 11
 2. Double-click **`install.bat`**. The installer finds the Steam installation automatically,
    also in other Steam libraries.
 3. Start the game. At the bottom left of the main menu, the game's version is now followed by
-   `- V1.6.6 MOD MENU LOADED (BY RHEINWOLF)` (with the mod version you installed). Press **F1**.
+   `- V1.6.7 MOD MENU LOADED (BY RHEINWOLF)` (with the mod version you installed). Press **F1**.
 
 If the game lives somewhere else, pass the folder that contains `Buckshot Roulette.exe` by hand:
 
@@ -352,7 +352,7 @@ If an `override.cfg` already exists, add the `[autoload]` entry to it.
 
 ## Usage
 
-- On the game's main menu, `- V1.6.6 MOD MENU LOADED (BY RHEINWOLF)` next to the game's version shows that
+- On the game's main menu, `- V1.6.7 MOD MENU LOADED (BY RHEINWOLF)` next to the game's version shows that
   the mod is running and which version you have. If it is missing, the game did not load the mod (see the
   [Troubleshooting](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki/Troubleshooting) page).
 - **F1** opens and closes the menu. The first time per game session, the intro plays: one click shows the
@@ -498,6 +498,6 @@ How big the mod has grown, counted from the files in this repository.
 | **Images** | 26 files, 4.9 MB |
 | **Repository** | 53 files, 5.4 MB |
 | **Download** | 207 KB (the release zip, without the showcase renders) or 423 KB (the setup exe, with the mod inside) |
-| **History** | 21 commits and 20 releases since December 3, 2026 |
+| **History** | 22 commits and 21 releases since December 3, 2026 |
 
-*As of v1.6.6. Counted by [`.github/project-stats.ps1`](.github/project-stats.ps1).*
+*As of v1.6.7. Counted by [`.github/project-stats.ps1`](.github/project-stats.ps1).*

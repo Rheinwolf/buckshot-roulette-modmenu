@@ -136,4 +136,8 @@ like `DE` or `ES LATAM`, or a Windows name like `pt-BR`).
    need changes in your pull request.
 4. Open a pull request and fill in the checklist.
 
+GitHub then runs the checks and its code scanning on the pull request. A pull request is merged as one
+commit (squash merge), so the statistics table on its branch counts it as one commit, however many it
+has. Bigger changes by the maintainer go the same way, through a pull request.
+
 By contributing, you agree that your contribution is licensed under the [MIT License](LICENSE).

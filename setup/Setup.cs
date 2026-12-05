@@ -101,6 +101,7 @@ namespace BuckshotModMenuSetup
 			}
 			if (string.IsNullOrEmpty(steam)) return null;
 			steam = steam.Replace('/', '\\');
+			if (!IsPlainPath(steam, false)) return null;
 
 			List<string> libs = new List<string> { steam };
 			try
@@ -116,13 +117,14 @@ namespace BuckshotModMenuSetup
 			foreach (string lib in libs)
 			{
 				if (!seen.Add(lib)) continue;
+				if (!IsPlainPath(lib, false)) continue;
 				try
 				{
 					string manifest = Path.Combine(lib, @"steamapps\appmanifest_" + AppId + ".acf");
 					if (!File.Exists(manifest)) continue;
 					string installDir = "Buckshot Roulette";
 					Match m = Regex.Match(File.ReadAllText(manifest), "\"installdir\"\\s+\"([^\"]+)\"");
-					if (m.Success) installDir = m.Groups[1].Value;
+					if (m.Success && IsPlainName(m.Groups[1].Value)) installDir = m.Groups[1].Value;
 					string found = FindExeBelow(Path.Combine(lib, @"steamapps\common\" + installDir), 2);
 					if (found != null) return RealPath(found);
 				}
@@ -155,9 +157,40 @@ namespace BuckshotModMenuSetup
 		public static string Resolve(string picked)
 		{
 			if (string.IsNullOrEmpty(picked)) return null;
+			try { picked = Path.GetFullPath(picked); }
+			catch (Exception) { return null; }
+			if (!IsPlainPath(picked, true)) return null;
 			string dir = File.Exists(picked) ? Path.GetDirectoryName(picked) : picked;
 			string found = FindExeBelow(dir, 2);
 			return found == null ? null : RealPath(found);
+		}
+
+		// Paths that come from outside the setup (the registry, Steam's library list, AppData, the command
+		// line) are only used when they are plain absolute ones: a drive letter (or a network share where
+		// allowShare says so), no "." or ".." parts, no device prefix like \\?\ or \\.\, no stream name
+		// after a colon, nothing that Windows would change when it normalizes the path. So a broken or
+		// planted value can't send the setup somewhere unexpected. Steam folders must be on a local drive:
+		// reading from a network share would make Windows log in there with the user's account.
+		// install.ps1 checks the same in Test-PlainPath.
+		public static bool IsPlainPath(string path, bool allowShare)
+		{
+			if (string.IsNullOrEmpty(path) || path.IndexOfAny(Path.GetInvalidPathChars()) >= 0 || path.IndexOfAny(new[] { '*', '?', '/' }) >= 0)
+				return false;
+			bool drive = path.Length >= 3 && path[1] == ':' && path[2] == '\\' && ((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z'));
+			bool share = allowShare && path.Length > 2 && path[0] == '\\' && path[1] == '\\' && path[2] != '?' && path[2] != '.' && path[2] != '\\';
+			if (!drive && !share) return false;
+			if (path.IndexOf(':', 2) >= 0) return false;
+			foreach (string part in path.Substring(drive ? 3 : 2).Split('\\'))
+				if (part == "." || part == "..") return false;
+			try { return string.Equals(Path.GetFullPath(path).TrimEnd('\\'), path.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase); }
+			catch (Exception) { return false; }
+		}
+
+		// A single folder name (like the game's installdir in Steam's manifest): no path, not "." or "..".
+		public static bool IsPlainName(string name)
+		{
+			return !string.IsNullOrEmpty(name) && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && name == name.Trim()
+				&& !name.EndsWith(".");
 		}
 
 		// Steam often stores its path in lower case: the real spelling, for override.cfg.
@@ -310,7 +343,9 @@ namespace BuckshotModMenuSetup
 		{
 			try
 			{
+				// AppData may be on a network share (folder redirection in companies), so that is allowed here
 				string dir = Path.GetDirectoryName(Mod.SettingsFile);
+				if (!Mod.IsPlainPath(dir, true)) return null;
 				string best = null;
 				int bestN = -1;
 				foreach (string f in Directory.GetFiles(dir, "buckshotroulette_options_*.shell"))

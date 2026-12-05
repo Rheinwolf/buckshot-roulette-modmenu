@@ -30,11 +30,16 @@ So nobody who can write to the game folder must be able to redirect the installe
   so even a file swapped in at the last moment is replaced, never written through.
 - `override.cfg` gets the game folder's real path, without any link in it.
 - If a folder on the way to the mod's settings is a link, the uninstaller leaves the settings alone.
+- Paths from outside the installers (Steam's folder in the registry, Steam's library list, the game's
+  folder name in Steam's manifest, `--path`) are only used when they are plain absolute paths: no `..`
+  parts, no device paths like `\\?\`, and Steam folders only on a local drive. So a broken or planted
+  value can't send the installers anywhere else, or make Windows log in to a network share.
 - The setup loads Windows DLLs only from `System32`, never from the folder it was downloaded to.
 
 The debug log masks Steam IDs and the Windows user name wherever it appears as a folder name in a path.
 
-These protections came in 1.6.2 and 1.6.6, after GitHub's code scanning pointed out the weak spots.
+These protections came in 1.6.2 and 1.6.6, and the path checks in 1.6.8, each time after GitHub's
+code scanning pointed out the weak spots.
 Every attack the scan described is rebuilt in a test
 ([`.github/tests/installer_test.ps1`](.github/tests/installer_test.ps1)) that runs against both
 installers on every push.

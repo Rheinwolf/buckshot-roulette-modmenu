@@ -521,6 +521,22 @@ namespace BuckshotModMenu
 }
 '@
 
+# Paths from the registry and from Steam's library list are only used when they are plain local ones:
+# a drive letter, no "." or ".." parts, no device prefix like \\?\, no stream name after a colon, nothing
+# that Windows would change when it normalizes the path (a network share would get the user's login).
+# The setup checks the same (Mod.IsPlainPath in setup\Setup.cs).
+function Test-PlainPath([string]$Path) {
+    if (-not $Path -or $Path -notmatch '^[A-Za-z]:\\' -or $Path.IndexOf(':', 2) -ge 0) { return $false }
+    if ($Path.IndexOfAny([IO.Path]::GetInvalidPathChars()) -ge 0 -or $Path.IndexOfAny([char[]]'*?/') -ge 0) { return $false }
+    if (@($Path.Substring(3).Split('\') | Where-Object { $_ -eq '.' -or $_ -eq '..' }).Count) { return $false }
+    try { return [IO.Path]::GetFullPath($Path).TrimEnd('\') -eq $Path.TrimEnd('\') } catch { return $false }
+}
+
+# A single folder name, like the game's installdir in Steam's manifest: no path, not "." or ".."
+function Test-PlainName([string]$Name) {
+    $Name -and $Name.IndexOfAny([IO.Path]::GetInvalidFileNameChars()) -lt 0 -and $Name -eq $Name.Trim() -and -not $Name.EndsWith('.')
+}
+
 function Find-GamePath {
     $steam = $null
     foreach ($key in 'HKCU:\Software\Valve\Steam', 'HKLM:\SOFTWARE\WOW6432Node\Valve\Steam', 'HKLM:\SOFTWARE\Valve\Steam') {
@@ -530,22 +546,24 @@ function Find-GamePath {
     }
     if (-not $steam) { return $null }
     $steam = $steam -replace '/', '\'
+    if (-not (Test-PlainPath $steam)) { return $null }
 
     # Collect all Steam libraries
     $libs = @($steam)
     $vdf = Join-Path $steam 'steamapps\libraryfolders.vdf'
-    if (Test-Path $vdf) {
-        foreach ($m in [regex]::Matches((Get-Content $vdf -Raw), '"path"\s+"([^"]+)"')) {
+    if (Test-Path -LiteralPath $vdf) {
+        foreach ($m in [regex]::Matches((Get-Content -LiteralPath $vdf -Raw), '"path"\s+"([^"]+)"')) {
             $libs += ($m.Groups[1].Value -replace '\\\\', '\')
         }
     }
 
     foreach ($lib in ($libs | Select-Object -Unique)) {
+        if (-not (Test-PlainPath $lib)) { continue }
         $manifest = Join-Path $lib "steamapps\appmanifest_$AppId.acf"
-        if (-not (Test-Path $manifest)) { continue }
+        if (-not (Test-Path -LiteralPath $manifest)) { continue }
         $installDir = 'Buckshot Roulette'
-        $m = [regex]::Match((Get-Content $manifest -Raw), '"installdir"\s+"([^"]+)"')
-        if ($m.Success) { $installDir = $m.Groups[1].Value }
+        $m = [regex]::Match((Get-Content -LiteralPath $manifest -Raw), '"installdir"\s+"([^"]+)"')
+        if ($m.Success -and (Test-PlainName $m.Groups[1].Value)) { $installDir = $m.Groups[1].Value }
         $base = Join-Path $lib "steamapps\common\$installDir"
         foreach ($cand in @($base, (Join-Path $base 'Buckshot Roulette_windows'))) {
             if (Test-Path -LiteralPath (Join-Path $cand $ExeName)) { return $cand }

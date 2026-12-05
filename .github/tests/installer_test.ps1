@@ -259,6 +259,30 @@ try {
 	try { [IO.Directory]::Move($game, "$work\held\moved"); $moved = $true } catch { $moved = $false }
 	Test-That $moved 'once the installer lets go, it can (the test itself works)'
 
+	'--- paths from the registry, Steam''s library list and the command line are checked (alerts #13, #14, #17)'
+	# install.ps1's own checks, taken out of the script without running it
+	$ast = [Management.Automation.Language.Parser]::ParseFile($ps1, [ref]$null, [ref]$null)
+	$defs = $ast.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -in 'Test-PlainPath', 'Test-PlainName' }, $false)
+	foreach ($def in $defs) { . ([scriptblock]::Create($def.Extent.Text)) }
+	$mod = $asm.GetType('BuckshotModMenuSetup.Mod', $true)
+	$plainPath = $mod.GetMethod('IsPlainPath')
+	$plainName = $mod.GetMethod('IsPlainName')
+	$paths = @(
+		@('C:\Program Files (x86)\Steam', $true), @('D:\', $true), @('d:\SteamLibrary', $true),
+		@('C:\Steam\..\Windows', $false), @('C:\Steam\.\x', $false), @('\\?\C:\Steam', $false), @('\\.\C:\Steam', $false),
+		@('\\server\share\Steam', $false), @('Steam\relative', $false), @('C:Steam', $false), @('C:\Steam:stream', $false),
+		@('C:\Steam.', $false), @('C:\Steam ', $false), @('C:\St*am', $false), @('C:/Steam', $false), @('', $false)
+	)
+	$wrong = @($paths | Where-Object { $plainPath.Invoke($null, @([string]$_[0], $false)) -ne $_[1] -or (Test-PlainPath $_[0]) -ne $_[1] } | ForEach-Object { "'$($_[0])'" })
+	Test-That ($wrong.Count -eq 0) "both installers take only plain local paths from Steam ($($paths.Count) cases$(if ($wrong.Count) { ", wrong: $($wrong -join ', ')" }))"
+	Test-That ($plainPath.Invoke($null, @('\\server\share\AppData', $true)) -and -not $plainPath.Invoke($null, @('\\?\UNC\server\share', $true))) 'AppData and a picked folder may be on a network share, a device path still not'
+	$names = @(@('Buckshot Roulette', $true), @('.', $false), @('..', $false), @('..\..\Windows', $false), @('a/b', $false), @('x:', $false), @(' x', $false), @('x.', $false))
+	$wrong = @($names | Where-Object { $plainName.Invoke($null, @([string]$_[0])) -ne $_[1] -or [bool](Test-PlainName $_[0]) -ne $_[1] } | ForEach-Object { "'$($_[0])'" })
+	Test-That ($wrong.Count -eq 0) "both installers take the game's folder name from Steam only as a plain name ($($names.Count) cases$(if ($wrong.Count) { ", wrong: $($wrong -join ', ')" }))"
+	$game = New-Game "$work\paths\game"
+	$code = Invoke-Setup "--install --path `"\\?\$game`""
+	Test-That ($code -eq 1 -and -not (Test-Path "$game\override.cfg")) "a device path (\\?\...) on the command line: the setup refuses (exit code $code)"
+
 	'--- DLLs only from System32 (alert #5)'
 	$attr = $asm.GetCustomAttributes([Runtime.InteropServices.DefaultDllImportSearchPathsAttribute], $false) | Select-Object -First 1
 	Test-That ($attr -and $attr.Paths -eq [Runtime.InteropServices.DllImportSearchPath]::System32) 'the setup imports Windows DLLs only from System32'

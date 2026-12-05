@@ -1,5 +1,9 @@
 # Contributor Covenant Code of Conduct
 
+<!-- languages -->
+**English** · [Eesti](translations/et/CODE_OF_CONDUCT.md) · [Русский](translations/ru/CODE_OF_CONDUCT.md) · [Español (Latinoamérica)](translations/es-419/CODE_OF_CONDUCT.md) · [Español (España)](translations/es/CODE_OF_CONDUCT.md) · [Français](translations/fr/CODE_OF_CONDUCT.md) · [Italiano](translations/it/CODE_OF_CONDUCT.md) · [日本語](translations/ja/CODE_OF_CONDUCT.md) · [한국어](translations/ko/CODE_OF_CONDUCT.md) · [Polski](translations/pl/CODE_OF_CONDUCT.md) · [Português](translations/pt/CODE_OF_CONDUCT.md) · [Deutsch](translations/de/CODE_OF_CONDUCT.md) · [Türkçe](translations/tr/CODE_OF_CONDUCT.md) · [Українська](translations/uk/CODE_OF_CONDUCT.md) · [简体中文](translations/zh-Hans/CODE_OF_CONDUCT.md) · [繁體中文](translations/zh-Hant/CODE_OF_CONDUCT.md)
+<!-- /languages -->
+
 ## Our Pledge
 
 We as members, contributors, and leaders pledge to make participation in our

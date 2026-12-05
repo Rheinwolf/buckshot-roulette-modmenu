@@ -7,12 +7,13 @@ body:
       value: |
         Thanks for reporting a bug! Questions and help requests go to [Discussions](https://github.com/Rheinwolf/buckshot-roulette-modmenu/discussions/categories/q-a) instead.
         Please check the [Troubleshooting](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki/Troubleshooting) page first.
+        You may write in your own language.
   - type: input
     id: mod-version
     attributes:
       label: Mod version
-      description: Shown on the game's main menu at the bottom left ("V1.6.9 MOD MENU LOADED") and in the top right of the mod menu.
-      placeholder: v1.6.9
+      description: Shown on the game's main menu at the bottom left ("V1.7.0 MOD MENU LOADED") and in the top right of the mod menu.
+      placeholder: v1.7.0
     validations:
       required: true
   - type: input

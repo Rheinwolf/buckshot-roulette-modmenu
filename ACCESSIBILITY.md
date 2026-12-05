@@ -1,5 +1,9 @@
 # Accessibility
 
+<!-- languages -->
+**English** · [Eesti](translations/et/ACCESSIBILITY.md) · [Русский](translations/ru/ACCESSIBILITY.md) · [Español (Latinoamérica)](translations/es-419/ACCESSIBILITY.md) · [Español (España)](translations/es/ACCESSIBILITY.md) · [Français](translations/fr/ACCESSIBILITY.md) · [Italiano](translations/it/ACCESSIBILITY.md) · [日本語](translations/ja/ACCESSIBILITY.md) · [한국어](translations/ko/ACCESSIBILITY.md) · [Polski](translations/pl/ACCESSIBILITY.md) · [Português](translations/pt/ACCESSIBILITY.md) · [Deutsch](translations/de/ACCESSIBILITY.md) · [Türkçe](translations/tr/ACCESSIBILITY.md) · [Українська](translations/uk/ACCESSIBILITY.md) · [简体中文](translations/zh-Hans/ACCESSIBILITY.md) · [繁體中文](translations/zh-Hant/ACCESSIBILITY.md)
+<!-- /languages -->
+
 This mod should be usable by as many players as possible. This page describes what it supports today,
 what its known limits are and how to report a barrier.
 

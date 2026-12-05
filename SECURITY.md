@@ -1,12 +1,16 @@
 # Security policy
 
+<!-- languages -->
+**English** · [Eesti](translations/et/SECURITY.md) · [Русский](translations/ru/SECURITY.md) · [Español (Latinoamérica)](translations/es-419/SECURITY.md) · [Español (España)](translations/es/SECURITY.md) · [Français](translations/fr/SECURITY.md) · [Italiano](translations/it/SECURITY.md) · [日本語](translations/ja/SECURITY.md) · [한국어](translations/ko/SECURITY.md) · [Polski](translations/pl/SECURITY.md) · [Português](translations/pt/SECURITY.md) · [Deutsch](translations/de/SECURITY.md) · [Türkçe](translations/tr/SECURITY.md) · [Українська](translations/uk/SECURITY.md) · [简体中文](translations/zh-Hans/SECURITY.md) · [繁體中文](translations/zh-Hant/SECURITY.md)
+<!-- /languages -->
+
 ## Supported versions
 
 Only the latest release gets fixes.
 
 | Version | Supported |
 |---|---|
-| 1.6.x | yes |
+| 1.7.x | yes |
 | older | no, please update |
 
 ## Known problems in older versions

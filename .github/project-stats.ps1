@@ -68,8 +68,12 @@ if ('setup/Strings.cs' -in $files) {
 $buildLines = if ('setup/build.ps1' -in $files) { (Get-FileLine 'setup/build.ps1').Count } else { 0 }
 $setupExe = Join-Path $root "setup/bin/buckshot-roulette-modmenu-v$version-setup.exe"
 $exeSize = if (Test-Path -LiteralPath $setupExe) { (Get-Item -LiteralPath $setupExe).Length } else { 0 }
-$docs = @($files | Where-Object { $_ -match '\.(md|yml)$' -and $_ -notmatch '^\.github/workflows/' })
+$docs = @($files | Where-Object { $_ -match '\.(md|yml)$' -and $_ -notmatch '^(\.github/workflows|translations)/' })
 $docLines = ($docs | ForEach-Object { (Get-FileLine $_).Count } | Measure-Object -Sum).Sum
+# The translated docs: translations/<language>/<doc>.md (the wiki has its own translated pages)
+$trDocs = @($files | Where-Object { $_ -match '^translations/[^/]+/[^/]+\.md$' })
+$trLangs = @($trDocs | ForEach-Object { ($_ -split '/')[1] } | Sort-Object -Unique).Count
+$trLines = ($trDocs | ForEach-Object { (Get-FileLine $_).Count } | Measure-Object -Sum).Sum
 # The automatic checks: .github/check.ps1 with its steps, its tests and the GitHub workflow that runs them
 $checkFiles = @($files | Where-Object { $_ -eq '.github/check.ps1' -or $_ -match '^\.github/(tests|workflows)/' })
 $checkLines = ($checkFiles | ForEach-Object { (Get-FileLine $_).Count } | Measure-Object -Sum).Sum
@@ -78,7 +82,7 @@ $readmeWords = @([IO.File]::ReadAllText((Join-Path $root 'README.md')) -split '\
 $imgs = @($files | Where-Object { $_ -match '\.(png|jpg)$' })
 $imgSize = Get-Size $imgs
 
-# The commits on main. A pull request becomes one commit there (squash merge), so on its branch, and in
+# The commits on main. A pull request becomes exactly one commit there, so on its branch, and in
 # GitHub's check of the pull request, the count is the commits of main plus that one, however many commits
 # the branch has. On main, uncommitted changes count as the next commit, so a README updated right before
 # its commit is exact.
@@ -125,7 +129,7 @@ if ($Markdown) {
 	"| **Installer** | $(N $instLines) lines in $(N $installer.Count) files (install.ps1 with the file code in C# that the setup shares, and its two .bat files) |"
 	if ($setupLines) { "| **Setup** | $(N $setupLines) lines of C# in $(if ($setupCs.Count -eq 1) { 'one file' } else { "$(N $setupCs.Count) files" })$(if ($setupLangs) { " ($(N $setupLangs) languages with $(N $setupKeys) texts each)" }), plus a build script of $(N $buildLines) lines |" }
 	if ($checkSteps) { "| **Checks** | $(N $checkSteps) checks that GitHub runs on every push, the same as [``.github/check.ps1``](.github/check.ps1) on a PC: $(N $checkLines) lines in $(N $checkFiles.Count) files |" }
-	"| **Documentation** | $(N $docLines) lines in $(N $docs.Count) files and forms (the README alone has $(N $readmeWords) words), plus the [wiki](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki) |"
+	"| **Documentation** | $(N $docLines) lines in $(N $docs.Count) files and forms (the README alone has $(N $readmeWords) words), plus the [wiki](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki)$(if ($trLangs) { "; the docs and the wiki also in $(N $trLangs) more languages ([``translations/``](translations): $(N $trLines) lines in $(N $trDocs.Count) files)" }) |"
 	"| **Images** | $(N $imgs.Count) files, $(MB $imgSize) MB |"
 	"| **Repository** | $(N $files.Count) files, $(MB $size) MB |"
 	"| **Download** | $(KB $zipSize) KB (the release zip, without the showcase renders)$(if ($exeSize) { " or $(KB $exeSize) KB (the setup exe, with the mod inside)" }) |"
@@ -137,7 +141,7 @@ if ($Markdown) {
 	"  Mod script: $(N $mod.Count) lines = $(N $code) code ($(N $funcs) functions), $(N $comment) comments, $(N $blank) blank, $(N $table.Count) translations"
 	"  Translations: $(N $langs) languages x $(N $keys) texts = $(N $texts)"
 	"  Settings: $(N $cheats) cheats, $(N $mods) mods, $(N $gfx) graphics, $(N $main) on the main page"
-	"  Installer: $(N $instLines) lines; setup: $(N $setupLines) lines C# in $(N $setupCs.Count) files ($(N $setupLangs) languages x $(N $setupKeys) texts), build script $(N $buildLines) lines; checks: $(N $checkSteps) steps, $(N $checkLines) lines in $(N $checkFiles.Count) files; docs and forms: $(N $docs.Count) files, $(N $docLines) lines (README $(N $readmeWords) words)"
+	"  Installer: $(N $instLines) lines; setup: $(N $setupLines) lines C# in $(N $setupCs.Count) files ($(N $setupLangs) languages x $(N $setupKeys) texts), build script $(N $buildLines) lines; checks: $(N $checkSteps) steps, $(N $checkLines) lines in $(N $checkFiles.Count) files; docs and forms: $(N $docs.Count) files, $(N $docLines) lines (README $(N $readmeWords) words); translated docs: $(N $trLangs) languages, $(N $trDocs.Count) files, $(N $trLines) lines"
 	"  Images: $(N $imgs.Count) files, $(MB $imgSize) MB"
 	"  History: $(N $commits) commits, $(N $releases) releases since $($first.ToString('yyyy-MM-dd', $en))"
 	if ($Since) {

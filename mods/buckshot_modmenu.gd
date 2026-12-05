@@ -50,7 +50,7 @@ extends CanvasLayer
 ## Settings: user://buckshot_modmenu.cfg
 
 const MENU_KEY := KEY_F1
-const VERSION := "1.6.9"
+const VERSION := "1.7.0"
 const SETTINGS_PATH := "user://buckshot_modmenu.cfg"
 const TAG := "[ModMenu] "
 const VERSION_LINE := " - V%s MOD MENU LOADED (BY RHEINWOLF)"   # added to the game's version label
@@ -3639,7 +3639,7 @@ const STRINGS := {
 		"blank": "TÜHJE %d",
 		"hud_yellow": "KOLLANE = RAUAS",
 		"hud_gray": "HALL = TEADMATA",
-		"hud_flipped": "RAUAS: ÜMBER POORATUD, TEADMATA",
+		"hud_flipped": "RAUAS: ÜMBER PÖÖRATUD, TEADMATA",
 		"hud_duel": "DUELL",
 		"hud_hardcore": "HARDCORE",
 		"hud_cheat": "PETUD",

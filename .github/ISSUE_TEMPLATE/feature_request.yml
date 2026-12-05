@@ -6,6 +6,7 @@ body:
     attributes:
       value: |
         Not sure yet or want to talk about it first? Post it in [Ideas](https://github.com/Rheinwolf/buckshot-roulette-modmenu/discussions/categories/ideas).
+        You may write in your own language.
   - type: textarea
     id: idea
     attributes:

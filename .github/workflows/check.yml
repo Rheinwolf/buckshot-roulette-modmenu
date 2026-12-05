@@ -58,3 +58,6 @@ jobs:
 
       - name: README - project statistics up to date
         run: .github\check.ps1 -Step stats
+
+      - name: Translations - docs in 16 languages, up to date
+        run: .github\check.ps1 -Step translations

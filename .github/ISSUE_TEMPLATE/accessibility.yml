@@ -6,6 +6,7 @@ body:
     attributes:
       value: |
         Thank you for telling us! [ACCESSIBILITY.md](https://github.com/Rheinwolf/buckshot-roulette-modmenu/blob/main/ACCESSIBILITY.md) lists what the mod supports and its known limits.
+        You may write in your own language.
   - type: textarea
     id: barrier
     attributes:

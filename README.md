@@ -1,5 +1,9 @@
 # Buckshot Roulette – Mod Menu
 
+<!-- languages -->
+**English** · [Eesti](translations/et/README.md) · [Русский](translations/ru/README.md) · [Español (Latinoamérica)](translations/es-419/README.md) · [Español (España)](translations/es/README.md) · [Français](translations/fr/README.md) · [Italiano](translations/it/README.md) · [日本語](translations/ja/README.md) · [한국어](translations/ko/README.md) · [Polski](translations/pl/README.md) · [Português](translations/pt/README.md) · [Deutsch](translations/de/README.md) · [Türkçe](translations/tr/README.md) · [Українська](translations/uk/README.md) · [简体中文](translations/zh-Hans/README.md) · [繁體中文](translations/zh-Hant/README.md)
+<!-- /languages -->
+
 > [!IMPORTANT]
 > **Unofficial fan mod by [Rheinwolf](https://github.com/Rheinwolf).** I am **not** the developer of Buckshot Roulette, just a hobby modder.
 > Buckshot Roulette is a game by **Mike Klubnika** (publisher: **CRITICAL REFLEX**). This project is not
@@ -11,7 +15,7 @@
 
 A small mod menu for Buckshot Roulette (Steam version). Press **F1** to open it. On the game's main menu,
 the line with the game's version at the bottom left shows that the mod is loaded, for example
-`V2.2.0 (STEAM) - V1.6.9 MOD MENU LOADED (BY RHEINWOLF)`. The first time you open the menu, a short intro
+`V2.2.0 (STEAM) - V1.7.0 MOD MENU LOADED (BY RHEINWOLF)`. The first time you open the menu, a short intro
 plays:
 
 ![Intro](docs/intro.png)
@@ -281,6 +285,14 @@ button at its top right switches it. `install.bat` and `uninstall.bat` are in En
 Translations were written for this mod and are not official. If something reads wrong in your language,
 feel free to open an issue or a pull request.
 
+**The documentation is in all 16 languages, too:** this README, [CONTRIBUTING.md](CONTRIBUTING.md),
+[SECURITY.md](SECURITY.md), [ACCESSIBILITY.md](ACCESSIBILITY.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
+and the [wiki](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki). The language bar at the top of each page switches it. The
+translations were made with AI help and follow the English text, which stays the main version: if they
+ever differ, the English text counts. Corrections are very welcome, see
+[CONTRIBUTING.md](CONTRIBUTING.md#translations). Issues, discussions and pull requests may be written in
+your own language.
+
 ## Installation
 
 > [!IMPORTANT]
@@ -322,7 +334,7 @@ also has **Repair** and **Remove mod**. It needs nothing else: Windows 10 and 11
 2. Double-click **`install.bat`**. The installer finds the Steam installation automatically,
    also in other Steam libraries.
 3. Start the game. At the bottom left of the main menu, the game's version is now followed by
-   `- V1.6.9 MOD MENU LOADED (BY RHEINWOLF)` (with the mod version you installed). Press **F1**.
+   `- V1.7.0 MOD MENU LOADED (BY RHEINWOLF)` (with the mod version you installed). Press **F1**.
 
 If the game lives somewhere else, pass the folder that contains `Buckshot Roulette.exe` by hand:
 
@@ -357,7 +369,7 @@ If an `override.cfg` already exists, add the `[autoload]` entry to it.
 
 ## Usage
 
-- On the game's main menu, `- V1.6.9 MOD MENU LOADED (BY RHEINWOLF)` next to the game's version shows that
+- On the game's main menu, `- V1.7.0 MOD MENU LOADED (BY RHEINWOLF)` next to the game's version shows that
   the mod is running and which version you have. If it is missing, the game did not load the mod (see the
   [Troubleshooting](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki/Troubleshooting) page).
 - **F1** opens and closes the menu. The first time per game session, the intro plays: one click shows the
@@ -498,11 +510,11 @@ How big the mod has grown, counted from the files in this repository.
 | **Settings in the menu** | 44: 9 cheats, 13 mods, 19 graphics settings and 3 on the main page |
 | **Installer** | 634 lines in 3 files (install.ps1 with the file code in C# that the setup shares, and its two .bat files) |
 | **Setup** | 2,911 lines of C# in 2 files (16 languages with 64 texts each), plus a build script of 104 lines |
-| **Checks** | 9 checks that GitHub runs on every push, the same as [`.github/check.ps1`](.github/check.ps1) on a PC: 680 lines in 5 files |
-| **Documentation** | 1,247 lines in 11 files and forms (the README alone has 5,828 words), plus the [wiki](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki) |
+| **Checks** | 10 checks that GitHub runs on every push, the same as [`.github/check.ps1`](.github/check.ps1) on a PC: 786 lines in 5 files |
+| **Documentation** | 1,301 lines in 11 files and forms (the README alone has 5,954 words), plus the [wiki](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki); the docs and the wiki also in 15 more languages ([`translations/`](translations): 14,204 lines in 75 files) |
 | **Images** | 26 files, 4.9 MB |
-| **Repository** | 53 files, 5.4 MB |
-| **Download** | 208 KB (the release zip, without the showcase renders) or 424 KB (the setup exe, with the mod inside) |
-| **History** | 24 commits and 23 releases since December 3, 2026 |
+| **Repository** | 128 files, 6.5 MB |
+| **Download** | 672 KB (the release zip, without the showcase renders) or 424 KB (the setup exe, with the mod inside) |
+| **History** | 25 commits and 24 releases since December 3, 2026 |
 
-*As of v1.6.9. Counted by [`.github/project-stats.ps1`](.github/project-stats.ps1).*
+*As of v1.7.0. Counted by [`.github/project-stats.ps1`](.github/project-stats.ps1).*

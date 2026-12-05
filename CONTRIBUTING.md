@@ -1,5 +1,9 @@
 # Contributing
 
+<!-- languages -->
+**English** · [Eesti](translations/et/CONTRIBUTING.md) · [Русский](translations/ru/CONTRIBUTING.md) · [Español (Latinoamérica)](translations/es-419/CONTRIBUTING.md) · [Español (España)](translations/es/CONTRIBUTING.md) · [Français](translations/fr/CONTRIBUTING.md) · [Italiano](translations/it/CONTRIBUTING.md) · [日本語](translations/ja/CONTRIBUTING.md) · [한국어](translations/ko/CONTRIBUTING.md) · [Polski](translations/pl/CONTRIBUTING.md) · [Português](translations/pt/CONTRIBUTING.md) · [Deutsch](translations/de/CONTRIBUTING.md) · [Türkçe](translations/tr/CONTRIBUTING.md) · [Українська](translations/uk/CONTRIBUTING.md) · [简体中文](translations/zh-Hans/CONTRIBUTING.md) · [繁體中文](translations/zh-Hant/CONTRIBUTING.md)
+<!-- /languages -->
+
 Thanks for wanting to help with this mod! It is a small hobby project, so every bug report,
 translation fix and idea is welcome.
 
@@ -56,6 +60,24 @@ codes. The same rules apply, with `{0}` and `{1}` as its placeholders. Steam's m
 (see below) and look at the window in your language: start it with `--lang <code>`, for example
 `--lang PL`.
 
+### The documentation
+
+The README, this file, [SECURITY.md](SECURITY.md), [ACCESSIBILITY.md](ACCESSIBILITY.md),
+[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) and the wiki are translated into the same 15 languages. The
+translations were made with AI help, and English stays the main version. The repository's
+translations are in [`translations/`](translations), one folder per language (`et`, `ru`, `es-419`,
+`es`, `fr`, `it`, `ja`, `ko`, `pl`, `pt`, `de`, `tr`, `uk`, `zh-Hans`, `zh-Hant`), with the same file
+names as in English. The wiki pages of a language end with its code, for example `FAQ-de`.
+
+- Fix a translation with a pull request that changes only that file, or with the **Translation fix**
+  form for the wiki.
+- Keep the first line (`<!-- translation: ... -->`), the language bar and the links as they are.
+- The first line holds a checksum of the English text the translation was made from. When the English
+  text changes, the check below fails until the translations are updated as well, so they can't fall
+  behind. If you change an English doc, name it in your pull request; you don't have to translate it
+  yourself.
+- Issues, discussions and pull requests may be written in your own language.
+
 ## Code
 
 - The whole mod is one GDScript file for the game's Godot 4.1 engine:
@@ -88,6 +110,9 @@ It takes about a minute and ends with "All good" or names the checks that failed
   updates and removes the mod with `install.ps1`, the two .bat files and the setup on fake game folders
   in the temp folder, and tries the link attacks from [SECURITY.md](SECURITY.md) on both installers.
 - **README:** the statistics table matches `.github\project-stats.ps1 -Markdown`.
+- **Translations:** every language has all five translated docs, each made from the current English
+  text (the checksum in its first line), and the language bars link all of them. Bold and italic text
+  must show on GitHub in every doc, also next to Korean, Japanese or Chinese text.
 
 The first run downloads Godot 4.1.1 and PSScriptAnalyzer 1.25.0 in these fixed versions (their hashes
 are checked) into `%LOCALAPPDATA%\buckshot-modmenu-check`. Your game and your mod settings are not
@@ -136,8 +161,9 @@ like `DE` or `ES LATAM`, or a Windows name like `pt-BR`).
    need changes in your pull request.
 4. Open a pull request and fill in the checklist.
 
-GitHub then runs the checks and its code scanning on the pull request. A pull request is merged as one
-commit (squash merge), so the statistics table on its branch counts it as one commit, however many it
-has. Bigger changes by the maintainer go the same way, through a pull request.
+GitHub then runs the checks and its code scanning on the pull request. A pull request goes into `main`
+as exactly one commit, so the statistics table on its branch counts it as one commit, however many it
+has. Every merged pull request becomes a release with its own version number. Changes by the maintainer
+go the same way, through a pull request.
 
 By contributing, you agree that your contribution is licensed under the [MIT License](LICENSE).

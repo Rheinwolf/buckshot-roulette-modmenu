@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        The mod and its setup follow the game's language setting. Their translations were not checked by native speakers, so thank you for helping!
+        The mod, its setup and the documentation (README, the other docs and the wiki) are in all 16 languages of the game. Their translations were not checked by native speakers, so thank you for helping!
         Where possible, the mod uses the game's own words (live and blank shells, the dealer, "Double or Nothing").
   - type: dropdown
     id: language
@@ -42,6 +42,7 @@ body:
         - Shell display (top left by default)
         - Intro
         - Setup window (the installer)
+        - Documentation (README, the other docs or the wiki)
         - Somewhere else
     validations:
       required: true
@@ -49,7 +50,7 @@ body:
     id: current
     attributes:
       label: Current text
-      description: Copy the text as the mod or the setup shows it.
+      description: Copy the text as the mod or the setup shows it. For the documentation, add the page or a link to it.
     validations:
       required: true
   - type: textarea

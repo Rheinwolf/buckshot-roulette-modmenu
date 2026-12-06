@@ -1,4 +1,4 @@
-<!-- translation: README.md 877ed461aa4f5e50 -->
+<!-- translation: README.md ffa1faeddd32051d -->
 # <a name="buckshot-roulette--mod-menu"></a>Buckshot Roulette – menu mod
 
 <!-- languages -->
@@ -73,7 +73,7 @@ il 200 % di supersampling e il limite di rendering 8x su uno schermo 1080p o 144
 | **Indicatore grande** | no | Raddoppia la dimensione dell'indicatore colpi. | nessun effetto |
 | **Log di debug** | no | Scrive ciò che fa la mod, gli FPS, gli scatti e gli errori in `mods\buckshot_modmenu.log` nella cartella del gioco, riga per riga, mentre succede. Al massimo 128 MB, conservato tra una sessione e l'altra, così i problemi si possono rintracciare anche dopo. Vedi [Log di debug](#debug-log). | nessun effetto |
 | **Trucchi** | no | Apre la pagina dei trucchi con quattro schede: l'ordine dei colpi, invulnerabile, ricarica vite, il banco a 1 vita, scegliere l'oggetto che peschi, i tuoi oggetti per caricamento, invertire il colpo in canna, danno doppio e manette infinite. Vedi [Trucchi](#cheats). | bloccati |
-| **Mod** | originale | Apre la pagina delle mod con tre schede: *il banco sa tutto* (una partita hardcore), vite, colpi e oggetti per caricamento, il pool di oggetti e un oggetto proprio che manda il colpo in canna in fondo. Vedi [Mod](#mods). | bloccati |
+| **Mod** | originale | Apre la pagina delle mod con tre schede: *il banco sa tutto* (una partita hardcore), vite, colpi e oggetti per caricamento, il pool di oggetti e un oggetto proprio che manda il colpo in canna in fondo, con F2 o come vero oggetto dalla valigetta. Vedi [Mod](#mods). | bloccati |
 | **Grafica** | originale | Apre la pagina grafica con tre schede: risoluzione 3D fino a 8K, supersampling, un limite di rendering beta fino a 16x, MSAA, FXAA, TAA, filtri texture, qualità delle ombre, bagliore, il filtro retrò, luminosità, nitidezza, anti-banding, VSync, un limite FPS, e la posizione del contatore FPS e dell'indicatore colpi. Vedi [Grafica](#graphics). | nessun effetto |
 
 Mentre giochi, l'**indicatore colpi** (in alto a sinistra, a meno che non lo sposti nella pagina grafica)
@@ -118,7 +118,7 @@ Ogni trucco costa la partita in cui è stato usato: **niente classifica, niente 
 | VITE | **Invulnerabile** | **No**, Sì | Gli spari e la medicina scaduta non ti costano vite. |
 | VITE | **Ricarica vite** | [ USA ] | Le tue vite tornano al massimo. Solo durante il tuo turno. |
 | VITE | **Banco a 1 vita** | [ USA ] | Il banco scende a 1 vita. Solo durante il tuo turno. |
-| OGGETTI | **Scegli oggetto** | **Casuale**, uno dei 9 oggetti | Ogni oggetto che peschi dalla valigetta è questo. Deve essere nel pool di oggetti della partita in corso (vedi [Mod](#mods)); altrimenti la riga dice «NON NEL POOL» e peschi a caso. |
+| OGGETTI | **Scegli oggetto** | **Casuale**, uno dei 9 oggetti, *colpo in fondo* | Ogni oggetto che peschi dalla valigetta è questo. Deve essere nel pool di oggetti della partita in corso (vedi [Mod](#mods)); altrimenti la riga dice «NON NEL POOL» e peschi a caso. *Colpo in fondo* funziona solo finché esce dalla valigetta. |
 | OGGETTI | **I tuoi oggetti per caricamento** | **Originale**, da 1 a 8 | Quanti oggetti peschi per caricamento. Il banco tiene il suo numero. |
 | FUCILE | **Inverti il colpo in canna** | [ USA ] | Un vero diventa a salve, un a salve diventa vero. Solo durante il tuo turno. |
 | FUCILE | **Danno doppio** | **No**, Sì | I tuoi spari al banco tolgono il doppio delle vite. |
@@ -155,12 +155,25 @@ mostrano SOLO IL BANCO.*
 | REGOLE | **Oggetti per caricamento** | **Originale**, da 0 a 8 | Quanti oggetti peschi tu e pesca il banco per caricamento, anche nel primo round. 0 = nessun oggetto. |
 | POOL DI OGGETTI | **Sega, lente d'ingrandimento, birra, pacchetto di sigarette, manette, medicina scaduta, telefono usa e getta, adrenalina, invertitore** | **Originale**, Sì, No | Quali oggetti possono uscire dalla valigetta. *Sì* = anche in una modalità di gioco che esclude quell'oggetto (il gioco principale ha solo i primi cinque). *No* = mai. Se il pool diventasse troppo piccolo per il gioco, viene usato il suo e la pagina lo dice. |
 | OGGETTI PROPRI | **Colpo in fondo** | **No**, da 1 a 3 | Un oggetto proprio solo per te, usabile fino a tante volte per caricamento: il colpo in canna va in fondo al fucile e sale il successivo. Usalo nel tuo turno con **F2**, oppure con **[ USA ]** nella riga sotto. L'indicatore colpi mostra quanti usi restano. |
+| OGGETTI PROPRI | **Nella valigetta** | **No**, da 1 a 3 | *Colpo in fondo* come vero oggetto: un colpo giallo che esce dalla valigetta come gli altri oggetti, solo per te, al massimo tanti alla volta sul tuo tavolo. Raccoglilo nel tuo turno per usarlo. Funziona da solo: la riga sopra può restare spenta. |
 
 **Colpo in fondo** funziona come un oggetto che non è nella valigetta. Quello che tu e il banco sapevate dei
 colpi si sposta insieme a loro: un colpo che hai visto con la lente d'ingrandimento resta noto anche in fondo,
 e il banco dimentica il colpo in canna che conosceva (con *il banco sa tutto* conosce subito il nuovo). Con un
 solo colpo rimasto non c'è niente da mandare in fondo, e subito dopo l'invertitore, finché non conosci il
 colpo in canna, l'oggetto aspetta che tu lo conosca. La mod occupa F2 solo finché l'oggetto è attivo.
+
+**Nella valigetta** (dalla v1.8.0) lo stesso oggetto diventa vero: un colpo giallo da fucile che peschi
+insieme ai tuoi altri oggetti. Il banco non lo riceve mai e non te lo prende mai. Passaci sopra con il mouse
+per leggere cosa fa, e raccoglilo nel tuo turno: il colpo in canna va in fondo, con il suono del gioco di un
+colpo che viene caricato. Finché non può fare nulla (resta un solo colpo, oppure subito dopo l'invertitore
+finché non conosci il colpo in canna), il gioco non te lo lascia raccogliere, come qualsiasi oggetto che in
+quel momento non si può usare, e lo tieni per dopo. Anche il trucco *scegli oggetto* può sceglierlo.
+
+![Colpo in fondo dalla tua parte del tavolo](../../docs/briefcase-item.jpg)
+
+*Il colpo giallo dalla tua parte del tavolo, accanto a un invertitore, una birra e una lente d'ingrandimento.
+Il filtro retrò del gioco ne attenua il giallo.*
 
 **La lente d'ingrandimento e il telefono usa e getta** mostrano soltanto colpi, quindi sono inutili per
 una parte che conosce ogni colpo. Con *ordine dei colpi* attivo non li peschi più; con *il banco sa tutto*
@@ -402,6 +415,8 @@ Se esiste già un `override.cfg`, aggiungigli la voce `[autoload]`.
 - Nel menu principale del gioco, `- VX.Y.Z MOD MENU LOADED (BY RHEINWOLF)` accanto alla versione del
   gioco mostra che la mod è in esecuzione e quale versione hai. Se manca, il gioco non ha caricato la mod
   (vedi la pagina [Risoluzione dei problemi](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki/Troubleshooting-it)).
+  Dopo aver spostato il gioco in un'altra cartella o su un altro disco, avvia di nuovo l'installer: il gioco
+  trova la mod tramite il percorso completo scritto durante l'installazione.
 - **F1** apre e chiude il menu. La prima volta per sessione di gioco parte l'intro: un clic mostra tutto il
   testo, il successivo apre il menu.
 - **Esc** torna indietro: da una pagina alla pagina principale, e dalla pagina principale esce dal menu.
@@ -496,6 +511,9 @@ tramite la sua sezione `[autoload]` il gioco carica anche lo script della mod. Q
   suo sorteggio, le impostazioni dei suoi round), nei momenti in cui il gioco stesso le legge. Ciò che
   cambia nelle impostazioni di round del gioco viene restituito quando rimetti un'opzione su *Originale* o
   quando cambia la scena.
+- L'oggetto della valigetta viene aggiunto agli elenchi di oggetti del gioco mentre il gioco è in esecuzione:
+  una copia dell'invertitore che ha l'aspetto del colpo da fucile del gioco stesso. Il gioco lo pesca come i
+  propri oggetti, e la mod fa il suo lavoro quando lo raccogli. Spento, viene tolto di nuovo dagli elenchi.
 - Per tenere bloccati gli obiettivi, la mod dà al gestore degli obiettivi del gioco un sostituto con le
   stesse due funzioni, che non sblocca nulla, solo per quella partita. L'invio del punteggio è bloccato
   allo stesso modo.

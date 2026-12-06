@@ -54,7 +54,7 @@ const ITEM_KEY := KEY_F2       # uses the custom item SHELL TO THE BACK (mods pa
 # In the open menu, Esc and the game's own back keys (also rebound ones, also on a controller) go one
 # page back, and on the main page close the menu.
 const BACK_ACTIONS := ["exit game", "ui_cancel"]
-const VERSION := "1.7.1"
+const VERSION := "1.8.0"
 const SETTINGS_PATH := "user://buckshot_modmenu.cfg"
 const TAG := "[ModMenu] "
 const VERSION_LINE := " - V%s MOD MENU LOADED (BY RHEINWOLF)"   # added to the game's version label
@@ -156,11 +156,23 @@ const KNOW_ITEMS := ["magnifying glass", "burner phone"]
 const ITEM_KEYS := {"handsaw": "HANDSAW", "magnifying glass": "MAGNIFIER", "beer": "BEER", "cigarettes": "CIGARETTE",
 	"handcuffs": "HANDCUFFS", "expired medicine": "MEDICINE", "burner phone": "PHONE", "adrenaline": "ADRENALINE",
 	"inverter": "INVERTER"}
+# The custom item SHELL TO THE BACK as an item in the briefcase (mods page, IN THE BRIEFCASE). Its
+# name in the game's item lists; the game item whose scene (pickup, hover, collider) and places in
+# the briefcase, the hand and on the table it borrows; and how it looks: the game's own shotgun
+# shell, lying, about as big as the beer can, in yellow. In the game's light and retro filter
+# yellow stays apart from the pink of a live shell and the dark blue gray of a blank one (orange
+# came out pink, green next to the blank), also with most kinds of color blindness.
+const BOX_ITEM := "shell to the back"
+const BOX_BASE := "inverter"
+const BOX_COLOR := Color(1.0, 0.86, 0.05)
+const BOX_SCALE := 2.6
+const BOX_LIFT := 0.22       # the base item lies 0.28 below its center, the shell 0.5: lifted onto the table
+const BOX_USE_TIME := 1.2    # seconds from the item leaving your hand until you can go on
 const CM_CHOICES := {
 	"cheat": ["off", "on"],                 # shell order (CHEAT MODE up to v1.5.1)
 	"ch_god": ["off", "on"],
 	"ch_item": ["random", "handsaw", "magnifying glass", "beer", "cigarettes", "handcuffs", "expired medicine",
-		"burner phone", "adrenaline", "inverter"],
+		"burner phone", "adrenaline", "inverter", BOX_ITEM],
 	"ch_items_n": ["original", "1", "2", "3", "4", "5", "6", "7", "8"],
 	"ch_double": ["off", "on"],
 	"ch_cuffed": ["off", "on"],
@@ -178,12 +190,13 @@ const CM_CHOICES := {
 	"pool_adrenaline": ["original", "on", "off"],
 	"pool_inverter": ["original", "on", "off"],
 	"md_back": ["off", "1", "2", "3"],      # custom item SHELL TO THE BACK: uses per load
+	"md_back_box": ["off", "1", "2", "3"],  # ... and in the briefcase: at most this many on your table
 }
 const CM_ACTIONS := ["ch_refill", "ch_dealer1", "ch_flip", "md_back_use"]
 # Settings that count as mods (the mods page); everything else in CM_CHOICES / CM_ACTIONS is a cheat.
 const MOD_IDS := ["duel", "md_health", "md_shells", "md_items", "pool_handsaw", "pool_magnifier", "pool_beer",
 	"pool_cigarettes", "pool_handcuffs", "pool_medicine", "pool_phone", "pool_adrenaline", "pool_inverter",
-	"md_back", "md_back_use"]
+	"md_back", "md_back_use", "md_back_box"]
 const CHEAT_TABS := [
 	["tab_know", ["cheat"]],
 	["tab_health", ["ch_god", "ch_refill", "ch_dealer1"]],
@@ -194,7 +207,7 @@ const MOD_TABS := [
 	["tab_rules", ["duel", "md_health", "md_shells", "md_items"]],
 	["tab_pool", ["pool_desc", "pool_handsaw", "pool_magnifier", "pool_beer", "pool_cigarettes", "pool_handcuffs",
 		"pool_medicine", "pool_phone", "pool_adrenaline", "pool_inverter"]],
-	["tab_custom", ["md_back", "md_back_use"]],
+	["tab_custom", ["md_back", "md_back_use", "md_back_box"]],
 ]
 # The game draws a random item from all items a side does not hold the pool's maximum of. A side
 # holds at most 8 items, so a pool of at least 9 (the handsaw not counted: the game leaves it out
@@ -306,6 +319,13 @@ var _round_set := {}           # RoundClass -> the values the mod set
 var _pool_orig := {}           # AmountResource -> the game's amount_active, while the pool mod changes it
 var _pool_set := {}            # AmountResource -> the amount_active the mod set
 var _pool_small := false       # the item pool setting would let the briefcase run dry: not used
+var _box_im = null             # IN THE BRIEFCASE: the game's ItemManager the item was added to
+var _box_res = null            # its ItemResource (a copy of BOX_BASE's) in the manager's instanceArray
+var _box_amount = null         # its AmountResource in the game's item counts (Amounts)
+var _box_failed = null         # an ItemManager without BOX_BASE or shell: not tried again
+var _box_shell: Node3D = null  # the game's table shell, body in BOX_COLOR: copied into every briefcase item
+var _box_items: Array = []     # the briefcase items drawn so far that are still in the game
+var _loader = null             # the game's ShellLoader (its "load shell" sound)
 
 # Graphics state
 var _orig_scale_mode: Window.ContentScaleMode = Window.CONTENT_SCALE_MODE_VIEWPORT
@@ -434,6 +454,7 @@ func _exit_tree() -> void:
 	# The blocker is deliberately kept out of the scene tree (otherwise the _ready of the
 	# game's leaderboard class would run) - so free it here, or it leaks on exit.
 	_free_blocker()
+	_box_free_shell()
 	# A clean exit: the beta did not crash the game. Also gives the window its 3D back.
 	_beta_stop()
 	_close_log("game closed")
@@ -596,6 +617,10 @@ func _on_scene_changed(scene: Node) -> void:
 	# the scene and would carry the mods into the next game. So they get their values back here.
 	_restore_round_mods()
 	_restore_pool_mods()
+	_box_remove()
+	_box_items.clear()
+	_box_failed = null
+	_loader = null
 	# The scene after a run with cheats or mods (heaven, after the true death) can unlock an
 	# achievement of its own: it gets the block too. A new game or the main menu ends that.
 	var was_tainted := _in_game and _run_tainted
@@ -705,6 +730,8 @@ func _find_nodes() -> void:
 			_dialogue = n
 		elif _items == null and ("animator_playerHands" in n) and n.has_method("InteractWith"):
 			_items = n
+		elif _loader == null and ("speaker_loadShell" in n) and ("speaker_rackShotgun" in n):
+			_loader = n
 	if _spawner == null:
 		return
 	if _round_manager == null:
@@ -1041,6 +1068,8 @@ func _cm_summary() -> String:
 
 
 func _item_name(item: String) -> String:
+	if item == BOX_ITEM:
+		return _t("md_back")
 	return tr(ITEM_KEYS[item]) if ITEM_KEYS.has(item) else item.to_upper()
 
 
@@ -1063,6 +1092,7 @@ func _apply_cheats(allowed: bool) -> void:
 	_apply_pool_mods(rm, allowed)
 	_watch_shots(rm)
 	_watch_medicine(rm)
+	_apply_box(rm, allowed)
 	_apply_items(rm, allowed)
 	# ENDLESS HANDCUFFS: the dealer only breaks free at his second turn in cuffs
 	# (DealerIntelligence.dealerAboutToBreakFree). Until the next load takes them off, he never gets there.
@@ -1208,7 +1238,7 @@ func _apply_items(rm, allowed: bool) -> void:
 
 # The items of KNOW_ITEMS one side's draw leaves out while it knows every shell (on): those the
 # pool has, unless the item pool sets them to ON. If the rest could ever run dry (POOL_MIN, the
-# handsaw not counted), that side keeps them.
+# handsaw not counted, nor the briefcase item: the dealer never draws it), that side keeps them.
 func _side_out(amounts, on: bool) -> Array:
 	var out: Array = []
 	if not on:
@@ -1219,7 +1249,7 @@ func _side_out(amounts, on: bool) -> Array:
 			continue
 		if res.itemName in KNOW_ITEMS and _pool_mode(res.itemName) == "original":
 			out.append(res.itemName)
-		elif res.itemName != "handsaw":
+		elif res.itemName != "handsaw" and res.itemName != BOX_ITEM:
 			left += res.amount_active
 	return out if left >= POOL_MIN else []
 
@@ -1403,6 +1433,8 @@ func _apply_pool_mods(rm, allowed: bool) -> void:
 	var want := {}
 	var sum := 0
 	for res in im.amounts.array_amounts:
+		if res.itemName == BOX_ITEM:
+			continue   # IN THE BRIEFCASE sets its own count
 		var cur: int = res.amount_active
 		if not _pool_orig.has(res) or _pool_set.get(res, -1) != cur:
 			_pool_orig[res] = cur   # set by the game (at the start of every round of the main game)
@@ -1561,6 +1593,14 @@ func _use_back(from_menu: bool) -> void:
 
 
 func _send_back() -> void:
+	_back_used += 1
+	_turn_shells()
+	_log("mod: shell sent to the back (%d of %s in this load), %d shells" % [_back_used, _cm["md_back"],
+		_spawner.sequenceArray.size()])
+
+
+# The chambered shell to the back (F2, the menu row and the briefcase item).
+func _turn_shells() -> void:
 	if not _run_tainted:
 		_taint("was_mod")
 	_update_taint()
@@ -1570,7 +1610,6 @@ func _send_back() -> void:
 	_known.append(_known.pop_front())
 	_chamber_flipped = false      # only allowed when the flipped chamber was known: it moved back
 	_prev_seq = seq.duplicate()   # so _track_knowledge sees no change of its own
-	_back_used += 1
 	var ai = _get_dealer()
 	if ai != null:
 		var dk = ai.sequenceArray_knownShell
@@ -1582,8 +1621,230 @@ func _send_back() -> void:
 		ai.knownShell = ""
 		ai.dealerTarget = ""
 		_last_dealer_log = ""
-	_log("mod: shell sent to the back (%d of %s in this load), %d shells" % [_back_used, _cm["md_back"], seq.size()])
 	_last_state = ""
+
+
+# --- The same item in the briefcase (IN THE BRIEFCASE)
+#
+# The game draws an item from the names in its item counts (Amounts) and makes it from the matching
+# ItemResource of the ItemManager. The mod adds one of each, copied from BOX_BASE, and dresses every
+# drawn copy as the shell. Only your draws can bring it: its dealer count always looks full. The
+# game's InteractWith() knows no such item, does nothing for it and leaves you without control, so
+# the mod does the rest when the item leaves your hand: the shell to the back, the game's "load
+# shell" sound, then the game's own EnablePermissions(). Item is refused (the game's own "invalid"
+# cursor) when F2 would be refused for the shells: one shell left, or the inverted chamber unknown.
+
+func _apply_box(rm, allowed: bool) -> void:
+	var im = rm.itemManager
+	if im == null or not is_instance_valid(im):
+		return
+	var n := int(_cm["md_back_box"]) if allowed and _cm_on("md_back_box") else 0
+	if n > 0 and _box_im != im and not _box_add(im):
+		return
+	if _box_amount != null and _box_im == im:
+		if n == 0:
+			_box_remove()
+		else:
+			# The game sets amount_active from amount_main or amount_don at the start of every round.
+			for k in ["amount_active", "amount_main", "amount_don", "amount_dealer"]:
+				if _box_amount.get(k) != n:
+					_box_amount.set(k, n)
+	_update_box_items()
+
+
+func _box_add(im) -> bool:
+	if _box_failed == im:
+		return false
+	_box_remove()
+	var base = null
+	for r in im.instanceArray:
+		if r != null and r.itemName == BOX_BASE:
+			base = r
+			break
+	var amounts = im.amounts
+	if base == null or base.instance == null or amounts == null or amounts.array_amounts.is_empty() \
+			or im.itemSpawnParent == null or not _box_find_shell():
+		_box_failed = im
+		_log("briefcase item: the game's %s or shotgun shell not found - it stays out of the briefcase" % BOX_BASE)
+		return false
+	_box_res = base.duplicate()
+	_box_res.itemName = BOX_ITEM
+	_box_amount = amounts.array_amounts[0].duplicate()
+	_box_amount.itemName = BOX_ITEM
+	for k in ["amount_active", "amount_main", "amount_don", "amount_dealer"]:
+		_box_amount.set(k, 0)
+	_box_amount.amount_player = _held_items(im).get(BOX_ITEM, 0)
+	# New arrays instead of adding to the game's: the scene's arrays stay as they are.
+	var ia = im.instanceArray.duplicate()
+	ia.append(_box_res)
+	im.instanceArray = ia
+	var aa = amounts.array_amounts.duplicate()
+	aa.append(_box_amount)
+	amounts.array_amounts = aa
+	if not im.itemSpawnParent.child_entered_tree.is_connected(_on_item_spawned):
+		im.itemSpawnParent.child_entered_tree.connect(_on_item_spawned)
+	_box_im = im
+	_log("briefcase item: shell to the back can come out of the briefcase (at most %s on your table)" % _cm["md_back_box"])
+	return true
+
+
+func _box_remove() -> void:
+	var im = _box_im
+	if im != null and is_instance_valid(im):
+		var ia = im.instanceArray.duplicate()
+		ia.erase(_box_res)
+		im.instanceArray = ia
+		if im.amounts != null and is_instance_valid(im.amounts):
+			var aa = im.amounts.array_amounts.duplicate()
+			aa.erase(_box_amount)
+			im.amounts.array_amounts = aa
+		var parent = im.itemSpawnParent
+		if parent != null and is_instance_valid(parent) and parent.child_entered_tree.is_connected(_on_item_spawned):
+			parent.child_entered_tree.disconnect(_on_item_spawned)
+		_log("briefcase item: out of the briefcase again")
+	_box_im = null
+	_box_res = null
+	_box_amount = null
+	_box_free_shell()
+
+
+# The game's shotgun shell as the game lays it out on the table (ShellSpawner.shellInstance: the hull
+# with brass and body, and its cap), kept outside the tree as a template. Only its meshes; the body
+# in BOX_COLOR (a copy: the game's material stays as it is).
+func _box_find_shell() -> bool:
+	if _box_shell != null and is_instance_valid(_box_shell):
+		return true
+	if _spawner == null or not is_instance_valid(_spawner) or not (_spawner.get("shellInstance") is PackedScene):
+		return false
+	var s = _spawner.shellInstance.instantiate()
+	if not (s is MeshInstance3D) or s.mesh == null or s.mesh.get_surface_count() < 2:
+		if s != null:
+			s.free()
+		return false
+	s.set_script(null)
+	for c in s.get_children():
+		if c is MeshInstance3D:
+			c.set_script(null)
+		else:
+			s.remove_child(c)
+			c.free()
+	var body = s.get_active_material(1)
+	body = body.duplicate() if body is BaseMaterial3D else StandardMaterial3D.new()
+	body.albedo_color = BOX_COLOR
+	s.set_surface_override_material(1, body)
+	s.name = "bmm shell"
+	# No longer an instance of the game's scene: a copy would be made from that scene again,
+	# with the script node removed above.
+	s.scene_file_path = ""
+	_box_shell = s
+	return true
+
+
+func _box_free_shell() -> void:
+	if _box_shell != null and is_instance_valid(_box_shell):
+		_box_shell.free()
+	_box_shell = null
+
+
+# The game adds every drawn item to its spawn parent right after making it: yours is its activeItem,
+# and its name in your draw list at randindex says which item it is.
+func _on_item_spawned(node: Node) -> void:
+	var im = _box_im
+	if im == null or not is_instance_valid(im) or node != im.activeItem or node.get_child_count() < 4:
+		return
+	var avail = im.availableItemsToGrabArray_player
+	var i = im.randindex
+	if not (avail is Array) or not (i is int) or i < 0 or i >= avail.size() or avail[i] != BOX_ITEM:
+		return
+	_dress_box_item(node, im.interaction)
+
+
+func _dress_box_item(node: Node, inter) -> void:
+	node.get_child(1).itemName = BOX_ITEM
+	node.get_child(0).itemName = _t("md_back")
+	node.get_child(0).itemDescription = _t("box_desc")
+	_box_look(node, _box_shell)
+	node.tree_exiting.connect(_on_box_item_exit.bind(node, inter))
+	_box_items.append(node)
+	_log("briefcase item: you drew shell to the back")
+
+
+# Hides the base item's meshes and lays a copy of the shell in their place. Children 0-3 stay
+# where the game looks for them (pickup indicator, interaction branch, collider).
+static func _box_look(node: Node, shell: Node3D) -> void:
+	if node is MeshInstance3D:
+		node.mesh = null
+	for c in node.get_children():
+		if c is MeshInstance3D:
+			c.visible = false
+	var s: Node3D = shell.duplicate(0)   # nodes and their properties only (no scripts, no signals)
+	s.rotation_degrees = Vector3(0, 0, 90)
+	s.scale = Vector3.ONE * BOX_SCALE
+	s.position = Vector3(0, BOX_LIFT, 0)
+	node.add_child(s)
+
+
+# "" if the briefcase item can be used now, else the string key of the reason.
+func _box_check() -> String:
+	if not _cheats_allowed():
+		return "v_no_protect"
+	if _spawner == null or not is_instance_valid(_spawner):
+		return "v_in_game"
+	var seq: Array = _spawner.sequenceArray
+	if seq.size() < 2 or (_chamber_flipped and not _is_known(0)):
+		return "v_not_now"
+	return ""
+
+
+# Every frame: the game's "invalid" cursor on your briefcase items while they can't be used, and
+# their hover text in the current language.
+func _update_box_items() -> void:
+	if _box_items.is_empty():
+		return
+	var bad := _box_check() != ""
+	var title := _t("md_back")
+	var desc := _t("box_desc")
+	for i in range(_box_items.size() - 1, -1, -1):
+		var n = _box_items[i]
+		if n == null or not is_instance_valid(n) or n.is_queued_for_deletion():
+			_box_items.remove_at(i)
+			continue
+		var ind = n.get_child(0)
+		var branch = n.get_child(1)
+		if branch.interactionInvalid != bad or ind.interactionInvalid != bad:
+			branch.interactionInvalid = bad
+			ind.interactionInvalid = bad
+		if ind.itemName != title or ind.itemDescription != desc:
+			ind.itemName = title
+			ind.itemDescription = desc
+
+
+# The game frees an item you pick up once it is in your hand (ItemInteraction.PickupItemFromTable).
+# Items it moves to clear the table are not freed there, and items it frees at the end of a load
+# were not picked up.
+func _on_box_item_exit(node: Node, inter) -> void:
+	_box_items.erase(node)
+	if not node.is_queued_for_deletion() or inter == null or not is_instance_valid(inter) or inter.temp_itemParent != node:
+		return
+	_use_box_item(inter)
+
+
+func _use_box_item(inter) -> void:
+	var why := _box_check()
+	if why == "":
+		_turn_shells()
+		_log("mod: shell sent to the back with the briefcase item, %d shells" % _spawner.sequenceArray.size())
+		if _loader != null and is_instance_valid(_loader):
+			var sp = _loader.speaker_loadShell
+			if sp != null and is_instance_valid(sp) and sp.is_inside_tree():
+				sp.play()
+		_show_toast(_t("back_done"))
+	else:
+		_log("briefcase item: used, but nothing happened (%s)" % STRINGS["EN"][why].to_lower())
+		_show_toast(_t(why))
+	await get_tree().create_timer(BOX_USE_TIME, false).timeout
+	if is_instance_valid(inter):
+		inter.EnablePermissions()
 
 
 func _flash(id: String, text: String, col: Color) -> void:
@@ -2144,9 +2405,12 @@ func _cm_label(id: String, v: String) -> String:
 			return _t("v_random")
 		var name := _item_name(v)
 		# An item the pool settings leave out can't be drawn (unless they are not used: pool too
-		# small); in a game also one the pool of this game mode leaves out.
+		# small); in a game also one the pool of this game mode leaves out. The custom item only
+		# comes out of the briefcase while IN THE BRIEFCASE is on.
 		var out := _pool_mode(v) == "off" and not (_pool_small and _in_game)
-		if not out and _rm_ok() and _round_manager.itemManager != null and is_instance_valid(_round_manager.itemManager):
+		if v == BOX_ITEM:
+			out = not _cm_on("md_back_box")
+		elif not out and _rm_ok() and _round_manager.itemManager != null and is_instance_valid(_round_manager.itemManager):
 			var res = _amount_of(_round_manager.itemManager.amounts, v)
 			out = res != null and res.amount_active <= 0
 		if out:
@@ -3649,6 +3913,9 @@ const STRINGS := {
 		"md_back_desc": "A CUSTOM ITEM ONLY FOR YOU: THE CHAMBERED SHELL GOES\nTO THE BACK, THE NEXT ONE COMES UP. HOW OFTEN PER LOAD.",
 		"md_back_use": "SEND THE SHELL TO THE BACK",
 		"md_back_use_desc": "ON YOUR TURN. IN THE GAME ALSO WITH F2.",
+		"md_back_box": "IN THE BRIEFCASE",
+		"md_back_box_desc": "SHELL TO THE BACK AS A REAL ITEM: IT COMES OUT OF\nTHE BRIEFCASE, ONLY FOR YOU. AT MOST THIS MANY AT ONCE.",
+		"box_desc": "SENDS THE CURRENT SHELL IN THE\nCHAMBER TO THE BACK.",
 		"back_done": "SHELL SENT TO THE BACK",
 		"scores_note": "THE GAME ONLY UPLOADS SCORES IN DOUBLE OR NOTHING.",
 		"f1_close": "F1 = CLOSE",
@@ -3821,6 +4088,9 @@ const STRINGS := {
 		"md_back_desc": "OMA ESE AINULT SULLE: RAUAS OLEV PADRUN LÄHEB TAHA,\nJÄRGMINE TULEB ETTE. MITU KORDA LAADIMISES.",
 		"md_back_use": "SAADA PADRUN TAHA",
 		"md_back_use_desc": "SINU KÄIGUL. MÄNGUS KA KLAHVIGA F2.",
+		"md_back_box": "KOHVRIS",
+		"md_back_box_desc": "PADRUN TAHA PÄRIS ESEMENA: TULEB KOHVRIST,\nAINULT SULLE. KORRAGA KÕIGE ROHKEM NII MITU.",
+		"box_desc": "SAADAB KESTAHEITEAVAS OLEVA\nPADRUNI TAHA.",
 		"back_done": "PADRUN SAADETI TAHA",
 		"scores_note": "MÄNG LAADIB TULEMUSI ÜLES AINULT\nREŽIIMIS TOPELT VÕI MITTE MIDAGI.",
 		"f1_close": "F1 = SULGE",
@@ -3993,6 +4263,9 @@ const STRINGS := {
 		"md_back_desc": "СВОЙ ПРЕДМЕТ ТОЛЬКО ДЛЯ ТЕБЯ: ПАТРОН ИЗ СТВОЛА УХОДИТ\nВ КОНЕЦ, НА ЕГО МЕСТО - СЛЕДУЮЩИЙ.\nСКОЛЬКО РАЗ ЗА ЗАРЯДКУ.",
 		"md_back_use": "ОТПРАВИТЬ ПАТРОН НАЗАД",
 		"md_back_use_desc": "В СВОЙ ХОД. В ИГРЕ ТАКЖЕ КЛАВИШЕЙ F2.",
+		"md_back_box": "В ЧЕМОДАНЕ",
+		"md_back_box_desc": "ПАТРОН НАЗАД КАК НАСТОЯЩИЙ ПРЕДМЕТ: ВЫПАДАЕТ\nИЗ ЧЕМОДАНА, ТОЛЬКО ТЕБЕ. НЕ БОЛЬШЕ СТОЛЬКИХ СРАЗУ.",
+		"box_desc": "ОТПРАВЛЯЕТ ТЕКУЩИЙ ПАТРОН\nИЗ ПАТРОННИКА В КОНЕЦ.",
 		"back_done": "ПАТРОН ОТПРАВЛЕН НАЗАД",
 		"scores_note": "ИГРА ЗАГРУЖАЕТ СЧЁТ ТОЛЬКО В РЕЖИМЕ «ВСЕ ИЛИ НИЧЕГО».",
 		"f1_close": "F1 = ЗАКРЫТЬ",
@@ -4165,6 +4438,9 @@ const STRINGS := {
 		"md_back_desc": "UN OBJETO PROPIO SOLO PARA TI: LA BALA DE LA RECÁMARA\nVA AL FONDO Y SUBE LA SIGUIENTE. CUÁNTAS VECES POR CARGA.",
 		"md_back_use": "MANDAR LA BALA AL FONDO",
 		"md_back_use_desc": "EN TU TURNO. EN EL JUEGO TAMBIÉN CON F2.",
+		"md_back_box": "EN EL MALETÍN",
+		"md_back_box_desc": "BALA AL FONDO COMO OBJETO DE VERDAD: SALE DEL\nMALETÍN, SOLO PARA TI. COMO MÁXIMO TANTAS A LA VEZ.",
+		"box_desc": "MANDA AL FONDO EL CARTUCHO\nQUE HAY EN LA RECÁMARA.",
 		"back_done": "BALA ENVIADA AL FONDO",
 		"scores_note": "EL JUEGO SOLO SUBE PUNTUACIONES EN DOBLE O NADA.",
 		"f1_close": "F1 = CERRAR",
@@ -4337,6 +4613,9 @@ const STRINGS := {
 		"md_back_desc": "UN OBJETO PROPIO SOLO PARA TI: LA BALA DE LA RECÁMARA\nVA AL FONDO Y SUBE LA SIGUIENTE. CUÁNTAS VECES POR CARGA.",
 		"md_back_use": "MANDAR LA BALA AL FONDO",
 		"md_back_use_desc": "EN TU TURNO. EN EL JUEGO TAMBIÉN CON F2.",
+		"md_back_box": "EN EL MALETÍN",
+		"md_back_box_desc": "BALA AL FONDO COMO OBJETO DE VERDAD: SALE DEL\nMALETÍN, SOLO PARA TI. COMO MÁXIMO TANTAS A LA VEZ.",
+		"box_desc": "MANDA AL FONDO EL CARTUCHO\nDE LA RECÁMARA.",
 		"back_done": "BALA ENVIADA AL FONDO",
 		"scores_note": "EL JUEGO SOLO SUBE PUNTUACIONES EN DOBLE O NADA.",
 		"f1_close": "F1 = CERRAR",
@@ -4509,6 +4788,9 @@ const STRINGS := {
 		"md_back_desc": "UN OBJET PERSO POUR TOI SEUL : LA CARTOUCHE CHAMBRÉE\nPASSE AU FOND, LA SUIVANTE MONTE. NOMBRE PAR CHARGEMENT.",
 		"md_back_use": "ENVOYER LA CARTOUCHE AU FOND",
 		"md_back_use_desc": "À TON TOUR. EN JEU AUSSI AVEC F2.",
+		"md_back_box": "DANS LA MALLETTE",
+		"md_back_box_desc": "CARTOUCHE AU FOND COMME VRAI OBJET : ELLE SORT DE LA\nMALLETTE, POUR TOI SEUL. AU PLUS CE NOMBRE À LA FOIS.",
+		"box_desc": "ENVOIE AU FOND LA CARTOUCHE\nQUI EST DANS LA CHAMBRE.",
 		"back_done": "CARTOUCHE ENVOYÉE AU FOND",
 		"scores_note": "LE JEU N'ENVOIE LES SCORES QU'EN QUITTE OU DOUBLE.",
 		"f1_close": "F1 = FERMER",
@@ -4681,6 +4963,9 @@ const STRINGS := {
 		"md_back_desc": "UN OGGETTO PROPRIO SOLO PER TE: IL COLPO IN CANNA VA\nIN FONDO, SALE IL SEGUENTE. QUANTE VOLTE PER CARICAMENTO.",
 		"md_back_use": "MANDA IL COLPO IN FONDO",
 		"md_back_use_desc": "NEL TUO TURNO. IN GIOCO ANCHE CON F2.",
+		"md_back_box": "NELLA VALIGETTA",
+		"md_back_box_desc": "COLPO IN FONDO COME VERO OGGETTO: ESCE DALLA\nVALIGETTA, SOLO PER TE. AL MASSIMO TANTI ALLA VOLTA.",
+		"box_desc": "MANDA IN FONDO IL PROIETTILE\nPRESENTE IN CANNA.",
 		"back_done": "COLPO MANDATO IN FONDO",
 		"scores_note": "IL GIOCO CARICA I PUNTEGGI SOLO IN LASCIA O RADDOPPIA.",
 		"f1_close": "F1 = CHIUDI",
@@ -4853,6 +5138,9 @@ const STRINGS := {
 		"md_back_desc": "自分専用のオリジナルアイテム：装填中の弾を最後尾に回し、\n次の弾が装填される。装填ごとの使用回数。",
 		"md_back_use": "弾を最後尾へ送る",
 		"md_back_use_desc": "自分のターンのみ。ゲーム中はF2キーでも使える。",
+		"md_back_box": "ケースから出る",
+		"md_back_box_desc": "弾を最後尾へを本物のアイテムとして：自分だけ\nケースから出る。同時に持てる最大数。",
+		"box_desc": "薬室の弾を最後尾へ",
 		"back_done": "弾を最後尾へ送った",
 		"scores_note": "スコアが送信されるのはダブル・オア・ナッシングのみ。",
 		"f1_close": "F1 = 閉じる",
@@ -5025,6 +5313,9 @@ const STRINGS := {
 		"md_back_desc": "나만 쓰는 커스텀 아이템: 약실의 탄을 맨 뒤로 보내고\n다음 탄이 올라온다. 장전당 사용 횟수.",
 		"md_back_use": "탄을 맨 뒤로 보내기",
 		"md_back_use_desc": "내 차례에만. 게임 중에는 F2로도 사용.",
+		"md_back_box": "가방에서 등장",
+		"md_back_box_desc": "탄을 맨 뒤로를 진짜 아이템으로: 나에게만\n가방에서 나온다. 한 번에 최대 개수.",
+		"box_desc": "약실에 장전된 탄을\n맨 뒤로 보냅니다.",
 		"back_done": "탄을 맨 뒤로 보냈다",
 		"scores_note": "점수는 더블 아니면 꽝 모드에서만 업로드됨.",
 		"f1_close": "F1 = 닫기",
@@ -5197,6 +5488,9 @@ const STRINGS := {
 		"md_back_desc": "WŁASNY PRZEDMIOT TYLKO DLA CIEBIE: NABÓJ Z KOMORY IDZIE\nNA KONIEC, WCHODZI NASTĘPNY. ILE RAZY NA ŁADOWANIE.",
 		"md_back_use": "PRZEŚLIJ NABÓJ NA KONIEC",
 		"md_back_use_desc": "W TWOJEJ TURZE. W GRZE TAKŻE KLAWISZEM F2.",
+		"md_back_box": "W WALIZCE",
+		"md_back_box_desc": "NABÓJ NA KONIEC JAKO PRAWDZIWY PRZEDMIOT: WYPADA\nZ WALIZKI, TYLKO DLA CIEBIE. NAJWYŻEJ TYLE NARAZ.",
+		"box_desc": "PRZESUWA NABÓJ Z KOMORY\nNA KONIEC.",
 		"back_done": "NABÓJ PRZESŁANY NA KONIEC",
 		"scores_note": "GRA WYSYŁA WYNIKI TYLKO W TRYBIE PODWÓJNA STAWKA ALBO NIC.",
 		"f1_close": "F1 = ZAMKNIJ",
@@ -5369,6 +5663,9 @@ const STRINGS := {
 		"md_back_desc": "UM ITEM PRÓPRIO SÓ PARA TI: A MUNIÇÃO DA CÂMARA VAI\nPARA O FIM E SOBE A SEGUINTE. QUANTAS VEZES POR CARGA.",
 		"md_back_use": "MANDAR A MUNIÇÃO PARA O FIM",
 		"md_back_use_desc": "NA TUA VEZ. NO JOGO TAMBÉM COM F2.",
+		"md_back_box": "NA MALETA",
+		"md_back_box_desc": "MUNIÇÃO PARA O FIM COMO ITEM A SÉRIO: SAI DA\nMALETA, SÓ PARA TI. NO MÁXIMO TANTAS DE UMA VEZ.",
+		"box_desc": "ENVIA O CARTUCHO ATUAL NA\nCÂMARA PARA O FIM.",
 		"back_done": "MUNIÇÃO ENVIADA PARA O FIM",
 		"scores_note": "O JOGO SÓ ENVIA PONTUAÇÕES NO MODO O DOBRO OU NADA.",
 		"f1_close": "F1 = FECHAR",
@@ -5541,6 +5838,9 @@ const STRINGS := {
 		"md_back_desc": "EIN EIGENES ITEM NUR FÜR DICH: DIE PATRONE IM LAUF\nKOMMT NACH HINTEN, DIE NÄCHSTE RÜCKT VOR. WIE OFT PRO LADUNG.",
 		"md_back_use": "PATRONE NACH HINTEN SCHICKEN",
 		"md_back_use_desc": "WENN DU DRAN BIST. IM SPIEL AUCH MIT F2.",
+		"md_back_box": "IM KOFFER",
+		"md_back_box_desc": "PATRONE NACH HINTEN ALS ECHTES ITEM: ES KOMMT AUS DEM\nKOFFER, NUR FÜR DICH. HÖCHSTENS SO VIELE AUF EINMAL.",
+		"box_desc": "SCHIEBT DIE AKTUELLE PATRONE\nIN DER KAMMER NACH HINTEN.",
 		"back_done": "PATRONE NACH HINTEN GESCHICKT",
 		"scores_note": "DAS SPIEL LÄDT SCORES NUR BEI DOPPELT ODER NICHTS HOCH.",
 		"f1_close": "F1 = SCHLIESSEN",
@@ -5713,6 +6013,9 @@ const STRINGS := {
 		"md_back_desc": "SADECE SANA ÖZEL BİR EŞYA: NAMLUDAKİ FİŞEK EN ARKAYA\nGİDER, SIRADAKİ ÖNE GELİR. DOLUM BAŞINA KAÇ KEZ.",
 		"md_back_use": "FİŞEĞİ ARKAYA GÖNDER",
 		"md_back_use_desc": "SENİN SIRANDA. OYUNDA F2 İLE DE.",
+		"md_back_box": "ÇANTADA",
+		"md_back_box_desc": "FİŞEK ARKAYA GERÇEK BİR EŞYA OLARAK: ÇANTADAN ÇIKAR,\nSADECE SANA. AYNI ANDA EN FAZLA BU KADAR.",
+		"box_desc": "FİŞEK YATAĞINDAKİ MEVCUT\nFİŞEĞİ EN ARKAYA GÖNDERİR.",
 		"back_done": "FİŞEK ARKAYA GÖNDERİLDİ",
 		"scores_note": "OYUN SKORLARI SADECE YA HEP YA HİÇ MODUNDA YÜKLER.",
 		"f1_close": "F1 = KAPAT",
@@ -5885,6 +6188,9 @@ const STRINGS := {
 		"md_back_desc": "ВЛАСНИЙ ПРЕДМЕТ ЛИШЕ ДЛЯ ТЕБЕ: НАБІЙ ЗІ СТВОЛА ЙДЕ\nВ КІНЕЦЬ, НА ЙОГО МІСЦЕ - НАСТУПНИЙ.\nСКІЛЬКИ РАЗІВ ЗА ЗАРЯДЖАННЯ.",
 		"md_back_use": "ВІДПРАВИТИ НАБІЙ НАЗАД",
 		"md_back_use_desc": "У СВІЙ ХІД. У ГРІ ТАКОЖ КЛАВІШЕЮ F2.",
+		"md_back_box": "У ВАЛІЗІ",
+		"md_back_box_desc": "НАБІЙ НАЗАД ЯК СПРАВЖНІЙ ПРЕДМЕТ: ВИПАДАЄ\nЗ ВАЛІЗИ, ЛИШЕ ТОБІ. НЕ БІЛЬШЕ СТІЛЬКОХ ВОДНОЧАС.",
+		"box_desc": "ВІДПРАВЛЯЄ ПОТОЧНИЙ ПАТРОН\nІЗ НАБІЙНИКА В КІНЕЦЬ.",
 		"back_done": "НАБІЙ ВІДПРАВЛЕНО НАЗАД",
 		"scores_note": "ГРА ЗАВАНТАЖУЄ РАХУНОК ЛИШЕ В РЕЖИМІ\n«УДВІЧІ БІЛЬШЕ АБО НІЧОГО».",
 		"f1_close": "F1 = ЗАКРИТИ",
@@ -6057,6 +6363,9 @@ const STRINGS := {
 		"md_back_desc": "只属于你的自制道具：把膛内子弹移到最后，\n下一发顶上。每次装弹可用的次数。",
 		"md_back_use": "把子弹移到最后",
 		"md_back_use_desc": "仅在你的回合。游戏中也可按 F2。",
+		"md_back_box": "手提箱中出现",
+		"md_back_box_desc": "子弹移到最后作为真正的道具：只为你\n从手提箱里出现。同时最多持有这么多。",
+		"box_desc": "把弹膛中当前的子弹\n移到最后。",
 		"back_done": "子弹已移到最后",
 		"scores_note": "游戏仅在“加倍还是放弃”模式中上传分数。",
 		"f1_close": "F1 = 关闭",
@@ -6229,6 +6538,9 @@ const STRINGS := {
 		"md_back_desc": "只屬於你的自製道具：把膛內子彈移到最後，\n下一發頂上。每次裝彈可用的次數。",
 		"md_back_use": "把子彈移到最後",
 		"md_back_use_desc": "僅在你的回合。遊戲中也可按 F2。",
+		"md_back_box": "手提箱中出現",
+		"md_back_box_desc": "子彈移到最後作為真正的道具：只為你\n從手提箱裡出現。同時最多持有這麼多。",
+		"box_desc": "把彈膛中當前的子彈\n移到最後。",
 		"back_done": "子彈已移到最後",
 		"scores_note": "遊戲僅在「加倍還是放棄」模式中上傳分數。",
 		"f1_close": "F1 = 關閉",

@@ -231,6 +231,26 @@ namespace BuckshotModMenuSetup
 			catch (Exception) { return false; }
 		}
 
+		// override.cfg holds the mod file's full path. After the game was moved (another drive or Steam
+		// library), ours still names the old place and the game no longer loads the mod: true if the
+		// mod file it names doesn't exist.
+		public static bool OverrideStale(string game)
+		{
+			const string key = "BuckshotModMenu=";
+			try
+			{
+				foreach (string line in File.ReadAllLines(Path.Combine(game, "override.cfg")))
+				{
+					string l = line.Trim();
+					if (!l.StartsWith(key, StringComparison.Ordinal)) continue;
+					string p = l.Substring(key.Length).Trim().Trim('"').TrimStart('*');
+					return p.Length == 0 || !File.Exists(p.Replace('/', '\\'));
+				}
+			}
+			catch (Exception) { }
+			return false;
+		}
+
 		public static bool GameRunning(string game)
 		{
 			foreach (Process p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(ExeName)))
@@ -1467,6 +1487,13 @@ namespace BuckshotModMenuSetup
 				SideButtons(true, false);
 				mainBtn.Text = L.Get("repair");
 				status.Show(StatusCard.Mood.Warn, L.Get("partial_head"), L.Join(L.Get("partial_text"), running));
+			}
+			else if (have == Mod.Version && Mod.OverrideStale(game))
+			{
+				// up to date in this folder, but the game looks for the mod in its old one
+				SideButtons(true, false);
+				mainBtn.Text = L.Get("repair");
+				status.Show(StatusCard.Mood.Warn, L.Get("moved_head"), L.Join(L.Get("moved_text"), running));
 			}
 			else if (have == Mod.Version)
 			{

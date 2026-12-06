@@ -1,4 +1,4 @@
-<!-- translation: README.md 877ed461aa4f5e50 -->
+<!-- translation: README.md ffa1faeddd32051d -->
 # <a name="buckshot-roulette--mod-menu"></a>Buckshot Roulette – mod menüsü
 
 <!-- languages -->
@@ -71,7 +71,7 @@ süper örnekleme ve 8x işleme sınırıyla 4320p 3D çözünürlüğe karşıl
 | **Büyük gösterge** | kapalı | Fişek göstergesinin boyutunu iki katına çıkarır. | etkisi yok |
 | **Hata ayıklama kaydı** | kapalı | Modun ne yaptığını, FPS'i, takılmaları ve hataları oyun klasöründeki `mods\buckshot_modmenu.log` dosyasına olurken satır satır yazar. En fazla 128 MB, oturumlar arasında saklanır, böylece sorunlar sonradan da izlenebilir. Bkz. [Hata ayıklama kaydı](#debug-log). | etkisi yok |
 | **Hileler** | kapalı | Dört sekmeli hile sayfasını açar: fişek sırası, ölümsüzlük, canları doldurma, krupiyeyi 1 cana indirme, çektiğin eşyayı seçme, dolum başına eşyaların, namludaki fişeği çevirme, çift hasar ve sonsuz kelepçe. Bkz. [Hileler](#cheats). | engellenir |
-| **Modlar** | orijinal | Üç sekmeli mod sayfasını açar: *krupiye her şeyi bilir* (hardcore bir oyun), canlar, dolum başına fişek ve eşya, eşya havuzu ve namludaki fişeği arkaya gönderen özel bir eşya. Bkz. [Modlar](#mods). | engellenir |
+| **Modlar** | orijinal | Üç sekmeli mod sayfasını açar: *krupiye her şeyi bilir* (hardcore bir oyun), canlar, dolum başına fişek ve eşya, eşya havuzu ve namludaki fişeği arkaya gönderen özel bir eşya (F2 ile ya da çantadan çıkan gerçek bir eşya olarak). Bkz. [Modlar](#mods). | engellenir |
 | **Grafik** | orijinal | Üç sekmeli grafik sayfasını açar: 8K'ya kadar 3D çözünürlük, süper örnekleme, 16x'e kadar beta işleme sınırı, MSAA, FXAA, TAA, doku filtreleri, gölge kalitesi, parıltı, retro filtre, parlaklık, keskinleştirme, bant giderme, VSync, FPS sınırı, ve FPS göstergesiyle fişek göstergesinin konumu. Bkz. [Grafik](#graphics). | etkisi yok |
 
 Oynarken **fişek göstergesi** (sol üstte, grafik sayfasında taşımadıysan) mevcut oyunun hâlâ skor
@@ -115,7 +115,7 @@ Her hile kullanıldığı oyuna mal olur: **skor tablosu yok, Steam başarımı 
 | CANLAR | **Ölümsüzlük** | **Kapalı**, Açık | Atışlar ve süresi geçmiş ilaç sana can kaybettirmez. |
 | CANLAR | **Canları doldur** | [ KULLAN ] | Canların en yükseğe döner. Yalnızca senin sıranda. |
 | CANLAR | **Krupiye 1 cana** | [ KULLAN ] | Krupiye 1 cana düşer. Yalnızca senin sıranda. |
-| EŞYALAR | **Eşya seç** | **Rastgele**, 9 eşyadan biri | Çantadan çektiğin her eşya bu olur. Mevcut oyunun eşya havuzunda olmalıdır (bkz. [Modlar](#mods)); yoksa satır „HAVUZDA YOK” der ve normal şekilde çekersin. |
+| EŞYALAR | **Eşya seç** | **Rastgele**, 9 eşyadan biri, *fişek arkaya* | Çantadan çektiğin her eşya bu olur. Mevcut oyunun eşya havuzunda olmalıdır (bkz. [Modlar](#mods)); yoksa satır „HAVUZDA YOK” der ve normal şekilde çekersin. *Fişek arkaya* yalnızca çantadan çıktığı sürece seçilebilir. |
 | EŞYALAR | **Dolum başına eşyaların** | **Orijinal**, 1 - 8 | Dolum başına kaç eşya çektiğin. Krupiye kendi sayısını korur. |
 | TÜFEK | **Namludaki fişeği çevir** | [ KULLAN ] | Gerçek kurusıkı olur, kurusıkı gerçek olur. Yalnızca senin sıranda. |
 | TÜFEK | **Çift hasar** | **Kapalı**, Açık | Krupiyeye yaptığın atışlar iki kat can götürür. |
@@ -151,12 +151,24 @@ mal olur: **skor tablosu yok, Steam başarımı yok**.
 | KURALLAR | **Dolum başına eşya** | **Orijinal**, 0 - 8 | Senin ve krupiyenin dolum başına kaç eşya çektiği, ilk turda da. 0 = eşya yok. |
 | EŞYA HAVUZU | **Testere, büyüteç, bira, sigara paketi, kelepçe, süresi geçmiş ilaç, tek kullanımlık telefon, adrenalin, çevirici** | **Orijinal**, Açık, Kapalı | Çantadan hangi eşyaların çıkabileceği. *Açık* = o eşyayı dışarıda bırakan bir oyun modunda da (ana oyunda yalnızca ilk beşi var). *Kapalı* = asla. Havuz oyun için fazla küçük kalırsa oyunun kendi havuzu kullanılır ve sayfa bunu söyler. |
 | ÖZEL EŞYALAR | **Fişek arkaya** | **Kapalı**, 1 - 3 | Yalnızca sana ait özel bir eşya, dolum başına en fazla bu kadar kullanılır: namludaki fişek tüfeğin en arkasına gider ve sıradaki öne gelir. Sıra sendeyken **F2** ile ya da alttaki satırdaki **[ KULLAN ]** ile kullan. Fişek göstergesi kaç kullanım kaldığını gösterir. |
+| ÖZEL EŞYALAR | **Çantada** | **Kapalı**, 1 - 3 | *Fişek arkaya* gerçek bir eşya olarak: diğer eşyalar gibi çantadan çıkan sarı bir fişek, yalnızca sana, masanda aynı anda en fazla bu kadar. Kullanmak için sıra sendeyken onu al. Kendi başına çalışır: üstteki satır kapalı kalabilir. |
 
 **Fişek arkaya** çantada olmayan bir eşya gibi çalışır. Senin ve krupiyenin fişekler hakkında bildikleri
 onlarla birlikte taşınır: büyüteçle gördüğün bir fişek arkada da bilinir, krupiye ise bildiği namludaki fişeği
 unutur (*krupiye her şeyi bilir* açıksa yenisini hemen öğrenir). Tek fişek kaldığında arkaya gönderilecek bir
 şey yoktur; çeviriciden hemen sonra, namludaki fişeği bilmediğin sürece, eşya sen onu öğrenene kadar bekler.
 Mod F2'yi yalnızca eşya açıkken kullanır.
+
+**Çantada** (v1.8.0'dan beri) aynı eşya gerçek olur: diğer eşyalarınla birlikte çektiğin sarı bir pompalı
+tüfek fişeği. Krupiye ona hiç sahip olmaz ve onu senden alamaz. Ne yaptığını okumak için fareyle üzerine gel
+ve sıra sendeyken onu al: namludaki fişek arkaya gider, oyunun fişek doldurma sesiyle. Hiçbir şey yapamadığı
+sürece (tek fişek kaldığında ya da çeviriciden hemen sonra namludaki fişeği bilmediğin sürece), o an
+kullanılamayan her eşya gibi oyun onu almana izin vermez ve sonraya kalır. *Eşya seç* hilesi de onu seçebilir.
+
+![Masanın senin tarafında fişek arkaya](../../docs/briefcase-item.jpg)
+
+*Masanın senin tarafındaki sarı fişek; yanında bir çevirici, bir bira ve bir büyüteç. Oyunun retro filtresi
+sarısını yumuşatır.*
 
 **Büyüteç ve tek kullanımlık telefon** yalnızca fişek gösterir, bu yüzden her fişeği bilen bir taraf için
 işe yaramazlar. *Fişek sırası* açıkken onları artık sen çekmezsin; *krupiye her şeyi bilir* açıkken
@@ -391,6 +403,8 @@ Zaten bir `override.cfg` varsa `[autoload]` girdisini ona ekle.
 - Oyunun ana menüsünde oyun sürümünün yanındaki `- VX.Y.Z MOD MENU LOADED (BY RHEINWOLF)` modun
   çalıştığını ve hangi sürüme sahip olduğunu gösterir. Yoksa oyun modu yüklememiştir (bkz.
   [Sorun giderme](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki/Troubleshooting-tr) sayfası).
+  Oyunu başka bir klasöre veya sürücüye taşıdıysan kurulum programını yeniden çalıştır: oyun modu, kurulumda
+  yazılan tam yol üzerinden bulur.
 - **F1** menüyü açar ve kapatır. Her oyun oturumunda ilk seferinde giriş oynar: bir tık tüm metni
   gösterir, sonraki menüyü açar.
 - **Esc** geri gider: bir sayfadan ana sayfaya, ana sayfadan da menünün dışına. Backspace ve bir oyun
@@ -477,6 +491,9 @@ dosyasını okur ve onun `[autoload]` bölümü sayesinde oyun mod betiğini de 
 - Hileler ve modlar oyunun kendi değişkenleri üzerinden çalışır (canlar, hasar, oyunun kurasında baktığı
   eşya sayıları, turlarının ayarları), oyunun onları kendisi okuduğu anlarda. Oyunun tur ayarlarında
   değiştirdikleri, bir seçeneği yeniden *Orijinal* yaptığında veya sahne değiştiğinde geri verilir.
+- Çanta eşyası, oyun çalışırken oyunun eşya listelerine eklenir: oyunun kendi pompalı tüfek fişeği gibi
+  görünen bir çevirici kopyası. Oyun onu kendi eşyaları gibi çeker, sen onu aldığında da mod işini yapar.
+  Kapatılınca listelerden yeniden çıkarılır.
 - Başarımları engelli tutmak için mod, oyunun başarım yöneticisine aynı iki fonksiyona sahip ama hiçbir
   şey açmayan bir yedek verir; yalnızca o oyun için. Skor gönderimi de aynı şekilde engellenir.
 - Ana menüde kendi satırını oyunun sürüm etiketinin metnine ekler. Orada başka hiçbir şey değişmez: çok

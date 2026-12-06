@@ -1,4 +1,4 @@
-<!-- translation: SECURITY.md 057e8438e2643025 -->
+<!-- translation: SECURITY.md f8e959e0310e7bd4 -->
 # <a name="security-policy"></a>보안 정책
 
 <!-- languages -->
@@ -14,7 +14,7 @@
 
 | 버전 | 지원 |
 |---|---|
-| 1.7.x | 예 |
+| 1.8.x | 예 |
 | 이전 버전 | 아니요, 업데이트하세요 |
 
 ## <a name="known-problems-in-older-versions"></a>이전 버전의 알려진 문제

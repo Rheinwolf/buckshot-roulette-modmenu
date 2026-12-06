@@ -1,4 +1,4 @@
-<!-- translation: SECURITY.md 057e8438e2643025 -->
+<!-- translation: SECURITY.md f8e959e0310e7bd4 -->
 # <a name="security-policy"></a>Polityka bezpieczeństwa
 
 <!-- languages -->
@@ -14,7 +14,7 @@ Poprawki dostaje tylko najnowsza wersja.
 
 | Wersja | Wspierana |
 |---|---|
-| 1.7.x | tak |
+| 1.8.x | tak |
 | starsze | nie, zaktualizuj |
 
 ## <a name="known-problems-in-older-versions"></a>Znane problemy w starszych wersjach

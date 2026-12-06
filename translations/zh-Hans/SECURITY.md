@@ -1,4 +1,4 @@
-<!-- translation: SECURITY.md 057e8438e2643025 -->
+<!-- translation: SECURITY.md f8e959e0310e7bd4 -->
 # <a name="security-policy"></a>安全策略
 
 <!-- languages -->
@@ -14,7 +14,7 @@
 
 | 版本 | 支持 |
 |---|---|
-| 1.7.x | 是 |
+| 1.8.x | 是 |
 | 更早版本 | 否，请更新 |
 
 ## <a name="known-problems-in-older-versions"></a>旧版本中的已知问题

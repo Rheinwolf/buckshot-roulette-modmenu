@@ -1,4 +1,4 @@
-<!-- translation: README.md 877ed461aa4f5e50 -->
+<!-- translation: README.md ffa1faeddd32051d -->
 # <a name="buckshot-roulette--mod-menu"></a>Buckshot Roulette – menu de mods
 
 <!-- languages -->
@@ -72,7 +72,7 @@ de 1080p ou 1440p (ver [Limite de render beta](#beta-render-limit)).
 | **Painel grande** | desligado | Duplica o tamanho do painel de munição. | sem efeito |
 | **Log de depuração** | desligado | Escreve o que o mod faz, os FPS, as quebras e os erros em `mods\buckshot_modmenu.log` na pasta do jogo, linha a linha, à medida que acontece. No máximo 128 MB, guardado entre sessões, para que os problemas possam ser investigados mais tarde. Ver [Log de depuração](#debug-log). | sem efeito |
 | **Trapaças** | desligado | Abre a página de trapaças com quatro separadores: a ordem das munições, invulnerável, repor as tuas vidas, o dealer com 1 vida, escolher o item que tiras, os teus itens por carga, inverter a munição na câmara, dano a dobrar e algemas sem fim. Ver [Trapaças](#cheats). | bloqueadas |
-| **Mods** | original | Abre a página de mods com três separadores: *o dealer sabe tudo* (um jogo hardcore), vidas, munições e itens por carga, o conjunto de itens e um item próprio que manda a munição na câmara para o fim. Ver [Mods](#mods). | bloqueadas |
+| **Mods** | original | Abre a página de mods com três separadores: *o dealer sabe tudo* (um jogo hardcore), vidas, munições e itens por carga, o conjunto de itens e um item próprio que manda a munição na câmara para o fim, com F2 ou como item verdadeiro da mala. Ver [Mods](#mods). | bloqueadas |
 | **Gráficos** | original | Abre a página de gráficos com três separadores: resolução 3D até 8K, superamostragem, um limite de render beta até 16x, MSAA, FXAA, TAA, filtros de textura, qualidade das sombras, bloom, o filtro retrô, brilho, nitidez, anti-bandas, VSync, um limite de FPS e onde ficam o contador de FPS e o painel de munição. Ver [Gráficos](#graphics). | sem efeito |
 
 Enquanto jogas, o **painel de munição** (em cima à esquerda, a menos que o mudes de sítio na página de
@@ -117,7 +117,7 @@ Cada trapaça custa a partida em que foi usada: **sem classificação, sem conqu
 | VIDAS | **Invulnerável** | **Desligado**, Ligado | Os tiros e o medicamento fora de prazo não te tiram vidas. |
 | VIDAS | **Repor vidas** | [ USAR ] | As tuas vidas voltam ao máximo. Só na tua vez. |
 | VIDAS | **Dealer com 1 vida** | [ USAR ] | O dealer desce para 1 vida. Só na tua vez. |
-| ITENS | **Escolher item** | **Aleatório**, um dos 9 itens | Cada item que tiras da mala é este. Tem de estar no conjunto de itens do jogo atual (ver [Mods](#mods)); caso contrário, a linha diz «FORA DO CONJUNTO» e tiras ao acaso. |
+| ITENS | **Escolher item** | **Aleatório**, um dos 9 itens, *munição para o fim* | Cada item que tiras da mala é este. Tem de estar no conjunto de itens do jogo atual (ver [Mods](#mods)); caso contrário, a linha diz «FORA DO CONJUNTO» e tiras ao acaso. *Munição para o fim* só funciona enquanto sai da mala. |
 | ITENS | **Os teus itens por carga** | **Original**, 1 a 8 | Quantos itens tiras por carga. O dealer mantém a sua quantidade. |
 | ESPINGARDA | **Inverter munição na câmara** | [ USAR ] | A real passa a sem bala e a sem bala passa a real. Só na tua vez. |
 | ESPINGARDA | **Dano a dobrar** | **Desligado**, Ligado | Os teus tiros no dealer tiram o dobro das vidas. |
@@ -154,12 +154,25 @@ DEALER.*
 | REGRAS | **Itens por carga** | **Original**, 0 a 8 | Quantos itens tu e o dealer tiram por carga, também na primeira ronda. 0 = sem itens. |
 | CONJUNTO DE ITENS | **Serrote, lupa, cerveja, maço de cigarros, algemas, medicamento fora de prazo, telemóvel descartável, adrenalina, inversor** | **Original**, Ligado, Desligado | Que itens podem sair da mala. *Ligado* = também num modo de jogo que deixa esse item de fora (o jogo principal só tem os cinco primeiros). *Desligado* = nunca. Se o conjunto ficasse pequeno demais para o jogo, é usado o do próprio jogo e a página diz isso. |
 | ITENS PRÓPRIOS | **Munição para o fim** | **Desligado**, 1 a 3 | Um item próprio só para ti, que podes usar até esse número de vezes por carga: a munição na câmara vai para o fim da espingarda e a seguinte sobe. Usa-o na tua vez com **F2**, ou com **[ USAR ]** na linha de baixo. O painel de munição mostra quantos usos restam. |
+| ITENS PRÓPRIOS | **Na maleta** | **Desligado**, 1 a 3 | *Munição para o fim* como item verdadeiro: uma munição amarela que sai da mala como os outros itens, só para ti, no máximo esse número de cada vez na tua mesa. Apanha-a na tua vez para a usares. Funciona sozinha: a linha de cima pode ficar desligada. |
 
 **Munição para o fim** funciona como um item que não está na mala. O que tu e o dealer sabiam sobre as
 munições move-se com elas: uma munição que viste com a lupa continua conhecida no fim, e o dealer esquece a
 munição na câmara que conhecia (com *o dealer sabe tudo* conhece logo a nova). Com uma só munição não há nada
 para mandar para o fim, e logo a seguir ao inversor, enquanto não conheceres a munição na câmara, o item
 espera até a conheceres. O mod só ocupa o F2 enquanto o item está ligado.
+
+**Na maleta** (desde a v1.8.0), o mesmo item passa a ser verdadeiro: uma munição amarela de espingarda que
+tiras juntamente com os teus outros itens. O dealer nunca a recebe e nunca ta tira. Passa o rato por cima para
+leres o que faz, e apanha-a na tua vez: a munição na câmara vai para o fim, com o som do jogo de uma munição a
+ser carregada. Enquanto não puder fazer nada (resta uma só munição, ou logo a seguir ao inversor enquanto não
+conheceres a munição na câmara), o jogo não te deixa apanhá-la, como qualquer item que não pode ser usado
+nesse momento, e guarda-la para mais tarde. A trapaça *escolher item* também a pode escolher.
+
+![Munição para o fim do teu lado da mesa](../../docs/briefcase-item.jpg)
+
+*A munição amarela do teu lado da mesa, ao lado de um inversor, uma cerveja e uma lupa. O filtro retro do jogo
+suaviza o seu amarelo.*
 
 **A lupa e o telemóvel descartável** só mostram munições, por isso são inúteis para um lado que conhece
 cada munição. Com a *ordem das munições* ligada, deixas de os tirar; com *o dealer sabe tudo* ligado, o
@@ -401,6 +414,8 @@ Se já existir um `override.cfg`, acrescenta-lhe a entrada `[autoload]`.
 - No menu principal do jogo, `- VX.Y.Z MOD MENU LOADED (BY RHEINWOLF)` junto à versão do jogo mostra que o
   mod está a correr e que versão tens. Se não aparecer, o jogo não carregou o mod (ver a página
   [Resolução de problemas](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki/Troubleshooting-pt)).
+  Depois de mudares o jogo para outra pasta ou outro disco, executa de novo o instalador: o jogo encontra o
+  mod pelo caminho completo escrito na instalação.
 - **F1** abre e fecha o menu. Da primeira vez em cada sessão de jogo passa a introdução: um clique mostra o
   texto todo, o seguinte abre o menu.
 - **Esc** volta atrás: de uma página para a página principal, e na página principal sai do menu. O Backspace e
@@ -492,6 +507,9 @@ através da sua secção `[autoload]` o jogo carrega também o script do mod. Is
   itens que o seu sorteio consulta, as definições das suas rondas), nos momentos em que o próprio jogo as
   lê. O que ele altera nas definições de ronda do jogo é devolvido quando pões uma opção em *Original* ou
   a cena muda.
+- O item da mala é adicionado às listas de itens do jogo enquanto este corre: uma cópia do inversor com o
+  aspeto da própria munição de espingarda do jogo. O jogo tira-o como os seus próprios itens, e o mod faz o
+  seu trabalho quando o apanhas. Desligado, volta a ser retirado das listas.
 - Para manter as conquistas bloqueadas, o mod dá ao gestor de conquistas do jogo um substituto com as
   mesmas duas funções que não desbloqueia nada, só para essa partida. O envio da pontuação é bloqueado da
   mesma forma.

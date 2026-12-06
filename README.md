@@ -15,7 +15,7 @@
 
 A small mod menu for Buckshot Roulette (Steam version). Press **F1** to open it. On the game's main menu,
 the line with the game's version at the bottom left shows that the mod is loaded, for example
-`V2.2.0 (STEAM) - V1.7.1 MOD MENU LOADED (BY RHEINWOLF)`. The first time you open the menu, a short intro
+`V2.2.0 (STEAM) - V1.8.0 MOD MENU LOADED (BY RHEINWOLF)`. The first time you open the menu, a short intro
 plays:
 
 ![Intro](docs/intro.png)
@@ -67,7 +67,7 @@ supersampling and render limit 8x on a 1080p or 1440p screen (see [Beta render l
 | **Large display** | off | Doubles the size of the shell display. | no effect |
 | **Debug log** | off | Writes what the mod does, FPS, stutters and errors into `mods\buckshot_modmenu.log` in the game folder, line by line as it happens. At most 128 MB, kept across sessions, so problems can be tracked down later. See [Debug log](#debug-log). | no effect |
 | **Cheats** | off | Opens the cheats page with four tabs: the shell order, invulnerable, refill your lives, the dealer down to 1 life, choose the item you draw, your items per load, flip the chambered shell, double damage and endless handcuffs. See [Cheats](#cheats). | blocked |
-| **Mods** | original | Opens the mods page with three tabs: *dealer knows all* (a hardcore game), lives, shells and items per load, the item pool, and a custom item that sends the chambered shell to the back. See [Mods](#mods). | blocked |
+| **Mods** | original | Opens the mods page with three tabs: *dealer knows all* (a hardcore game), lives, shells and items per load, the item pool, and a custom item that sends the chambered shell to the back, with F2 or as a real item from the briefcase. See [Mods](#mods). | blocked |
 | **Graphics** | original | Opens the graphics page with three tabs: 3D resolution up to 8K, supersampling, a beta render limit up to 16x, MSAA, FXAA, TAA, texture filters, shadow quality, bloom, the retro filter, brightness, sharpening, debanding, VSync, an FPS limit, and where the FPS display and the shell display sit. See [Graphics](#graphics). | no effect |
 
 While you play, the **shell display** (top left unless you move it on the graphics page) always shows
@@ -110,7 +110,7 @@ Every cheat costs the run it was used in: **no leaderboard, no Steam achievement
 | LIVES | **Invulnerable** | **Off**, On | Shots and expired medicine cost you no lives. |
 | LIVES | **Refill lives** | [ USE ] | Your lives back to full. Only on your turn. |
 | LIVES | **Dealer to 1 life** | [ USE ] | The dealer drops to 1 life. Only on your turn. |
-| ITEMS | **Choose item** | **Random**, one of the 9 items | Every item you draw from the briefcase is this one. It has to be in the item pool of the current game (see [Mods](#mods)); otherwise the row says "NOT IN POOL" and you draw at random. |
+| ITEMS | **Choose item** | **Random**, one of the 9 items, *shell to the back* | Every item you draw from the briefcase is this one. It has to be in the item pool of the current game (see [Mods](#mods)), *shell to the back* in the briefcase; otherwise the row says "NOT IN POOL" and you draw at random. |
 | ITEMS | **Your items per load** | **Original**, 1 to 8 | How many items you draw per load. The dealer keeps his number. |
 | SHOTGUN | **Flip chambered shell** | [ USE ] | Live becomes blank, blank becomes live. Only on your turn. |
 | SHOTGUN | **Double damage** | **Off**, On | Your shots at the dealer take twice the lives. |
@@ -146,12 +146,25 @@ leaderboard, no Steam achievements**.
 | RULES | **Items per load** | **Original**, 0 to 8 | How many items you and the dealer draw per load, also in the first round. 0 = no items. |
 | ITEM POOL | **Hand saw, magnifying glass, beer, cigarette pack, handcuffs, expired medicine, burner phone, adrenaline, inverter** | **Original**, On, Off | Which items can come out of the briefcase. *On* = also in a game mode that leaves the item out (the main game only has the first five). *Off* = never. If the pool would get too small for the game, its own pool is used and the page says so. |
 | CUSTOM ITEMS | **Shell to the back** | **Off**, 1 to 3 | A custom item only for you, used up to this many times per load: the chambered shell goes to the back of the shotgun and the next one comes up. Use it on your turn with **F2**, or with **[ USE ]** in the row below. The shell display shows how many uses are left. |
+| CUSTOM ITEMS | **In the briefcase** | **Off**, 1 to 3 | *Shell to the back* as a real item: a yellow shell that comes out of the briefcase like the other items, only for you, at most this many on your table at once. Pick it up on your turn to use it. Works on its own: the row above can stay off. |
 
 **Shell to the back** works like an item that isn't in the briefcase. Whatever you and the dealer knew about
 the shells moves along with them: a shell you saw with the magnifier is still known at the back, and the
 dealer forgets the chambered shell it knew (with *dealer knows all* it learns the new one right away). With
 one shell left there is nothing to send back, and right after the inverter, while you don't know the
 chambered shell, it waits until you do. F2 is only taken by the mod while the item is on.
+
+**In the briefcase** (since v1.8.0), the same item is a real one: a yellow shotgun shell that you draw along
+with your other items. The dealer never gets it and never takes it. Hover over it to read what it does, and
+pick it up on your turn: the chambered shell goes to the back, with the game's sound of a shell being
+loaded. While it can't do anything (one shell left, or right after the inverter while you don't know the
+chambered shell), the game won't let you pick it up, like any item that can't be used at that moment, and
+you keep it for later. The cheat *choose item* can pick it too.
+
+![Shell to the back on your side of the table](docs/briefcase-item.jpg)
+
+*The yellow shell on your side of the table, next to an inverter, a beer and a magnifying glass. The game's
+retro filter softens its yellow.*
 
 **Magnifying glass and burner phone** only show shells, so they are useless to a side that knows every shell.
 With *shell order* on, you no longer draw them; with *dealer knows all* on, the dealer no longer does. Their
@@ -344,7 +357,7 @@ also has **Repair** and **Remove mod**. It needs nothing else: Windows 10 and 11
 2. Double-click **`install.bat`**. The installer finds the Steam installation automatically,
    also in other Steam libraries.
 3. Start the game. At the bottom left of the main menu, the game's version is now followed by
-   `- V1.7.1 MOD MENU LOADED (BY RHEINWOLF)` (with the mod version you installed). Press **F1**.
+   `- V1.8.0 MOD MENU LOADED (BY RHEINWOLF)` (with the mod version you installed). Press **F1**.
 
 If the game lives somewhere else, pass the folder that contains `Buckshot Roulette.exe` by hand:
 
@@ -379,9 +392,11 @@ If an `override.cfg` already exists, add the `[autoload]` entry to it.
 
 ## Usage
 
-- On the game's main menu, `- V1.7.1 MOD MENU LOADED (BY RHEINWOLF)` next to the game's version shows that
+- On the game's main menu, `- V1.8.0 MOD MENU LOADED (BY RHEINWOLF)` next to the game's version shows that
   the mod is running and which version you have. If it is missing, the game did not load the mod (see the
   [Troubleshooting](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki/Troubleshooting) page).
+  After moving the game to another folder or drive, run the setup again: the game finds the mod through the
+  full path written when you installed it.
 - **F1** opens and closes the menu. The first time per game session, the intro plays: one click shows the
   whole text, the next one opens the menu.
 - **Esc** goes back: from a page to the main page, and from the main page out of the menu. Backspace and the
@@ -467,6 +482,9 @@ and through its `[autoload]` section the game loads the mod script as well. This
 - Cheats and mods work through the game's own variables (lives, damage, the item counts its random draw
   looks at, the settings of its rounds), at the moments the game itself reads them. What it changes in the
   game's round settings is given back when you set an option to *Original* or the scene changes.
+- The briefcase item is added to the game's item lists while the game runs: a copy of the inverter that
+  looks like the game's own shotgun shell. The game draws it like its own items, and the mod does its job
+  when you pick it up. Turned off, it is taken out of the lists again.
 - To keep the achievements locked, the mod gives the game's achievement manager a stand-in with the same
   two functions that unlocks nothing, for that run only. The score upload is blocked the same way.
 - On the main menu it adds its line to the text of the game's version label. Nothing else changes there:
@@ -522,16 +540,16 @@ How big the mod has grown, counted from the files in this repository.
 
 | | |
 |---|---|
-| **Mod script** | 6,335 lines in one GDScript file: 2,742 lines of code in 192 functions, 391 lines of comments, 448 blank lines and 2,754 lines of translations |
-| **Translations** | 16 languages with 170 texts each, 2,720 in all |
-| **Settings in the menu** | 46: 9 cheats, 15 mods, 19 graphics settings and 3 on the main page |
+| **Mod script** | 6,647 lines in one GDScript file: 2,945 lines of code in 204 functions, 425 lines of comments, 475 blank lines and 2,802 lines of translations |
+| **Translations** | 16 languages with 173 texts each, 2,768 in all |
+| **Settings in the menu** | 47: 9 cheats, 16 mods, 19 graphics settings and 3 on the main page |
 | **Installer** | 634 lines in 3 files (install.ps1 with the file code in C# that the setup shares, and its two .bat files) |
-| **Setup** | 2,911 lines of C# in 2 files (16 languages with 64 texts each), plus a build script of 104 lines |
-| **Checks** | 10 checks that GitHub runs on every push, the same as [`.github/check.ps1`](.github/check.ps1) on a PC: 786 lines in 5 files |
-| **Documentation** | 1,318 lines in 11 files and forms (the README alone has 6,265 words), plus the [wiki](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki); the docs and the wiki also in 15 more languages ([`translations/`](translations): 14,429 lines in 75 files) |
-| **Images** | 27 files, 4.9 MB |
-| **Repository** | 129 files, 6.6 MB |
-| **Download** | 693 KB (the release zip, without the showcase renders) or 438 KB (the setup exe, with the mod inside) |
-| **History** | 26 commits and 25 releases since December 3, 2026 |
+| **Setup** | 2,970 lines of C# in 2 files (16 languages with 66 texts each), plus a build script of 104 lines |
+| **Checks** | 10 checks that GitHub runs on every push, the same as [`.github/check.ps1`](.github/check.ps1) on a PC: 799 lines in 5 files |
+| **Documentation** | 1,336 lines in 11 files and forms (the README alone has 6,588 words), plus the [wiki](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki); the docs and the wiki also in 15 more languages ([`translations/`](translations): 14,659 lines in 75 files) |
+| **Images** | 28 files, 5.0 MB |
+| **Repository** | 130 files, 6.8 MB |
+| **Download** | 835 KB (the release zip, without the showcase renders) or 457 KB (the setup exe, with the mod inside) |
+| **History** | 27 commits and 26 releases since December 3, 2026 |
 
-*As of v1.7.1. Counted by [`.github/project-stats.ps1`](.github/project-stats.ps1).*
+*As of v1.8.0. Counted by [`.github/project-stats.ps1`](.github/project-stats.ps1).*

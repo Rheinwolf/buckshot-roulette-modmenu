@@ -1,4 +1,4 @@
-<!-- translation: README.md 877ed461aa4f5e50 -->
+<!-- translation: README.md ffa1faeddd32051d -->
 # <a name="buckshot-roulette--mod-menu"></a>Buckshot Roulette – modimenüü
 
 <!-- languages -->
@@ -71,7 +71,7 @@ koos 200 % supersamplingu ja 8x renderduse piiriga (vaata [Beeta renderduse piir
 | **Suur näidik** | väljas | Teeb padrunite näidiku kaks korda suuremaks. | mõju pole |
 | **Silumislogi** | väljas | Kirjutab, mida mod teeb, FPS-i, nõksud ja vead mängu kausta faili `mods\buckshot_modmenu.log`, rida-realt, jooksvalt. Kuni 128 MB, säilib sessioonide vahel, et probleeme saaks ka hiljem jälitada. Vaata [Silumislogi](#debug-log). | mõju pole |
 | **Petud** | väljas | Avab nelja vahekaardiga petulehe: padrunite järjekord, haavamatu, elude täitmine, diiler 1 elule, tõmmatava eseme valimine, sinu esemed laadimises, rauas oleva padruni pööramine, topeltkahju ja lõputud käerauad. Vaata [Petud](#cheats). | blokeeritud |
-| **Modid** | originaal | Avab kolme vahekaardiga modilehe: *diiler teab kõike* (hardcore-mäng), elud, padrunid ja esemed laadimises, esemete kogum ning oma ese, mis saadab rauas oleva padruni taha. Vaata [Modid](#mods). | blokeeritud |
+| **Modid** | originaal | Avab kolme vahekaardiga modilehe: *diiler teab kõike* (hardcore-mäng), elud, padrunid ja esemed laadimises, esemete kogum ning oma ese, mis saadab rauas oleva padruni taha, klahviga F2 või päris esemena kohvrist. Vaata [Modid](#mods). | blokeeritud |
 | **Graafika** | originaal | Avab kolme vahekaardiga graafikalehe: 3D resolutsioon kuni 8K, supersampling, beeta renderduse piir kuni 16x, MSAA, FXAA, TAA, tekstuurifiltrid, varjude kvaliteet, helk, retrofilter, heledus, teravustamine, triibude silumine, VSync, FPS piir ning FPS näidiku ja padrunite näidiku asukoht. Vaata [Graafika](#graphics). | mõju pole |
 
 Mängimise ajal näitab **padrunite näidik** (vasakul üleval, kui sa seda graafikalehel ei liiguta) alati,
@@ -115,7 +115,7 @@ Iga pett maksab mängu, milles seda kasutati: **edetabelit pole, Steami saavutus
 | ELUD | **Haavamatu** | **Väljas**, Sees | Lasud ja aegunud ravim ei võta sinult elusid. |
 | ELUD | **Täida elud** | [ KASUTA ] | Sinu elud tõusevad maksimumini. Ainult sinu käigul. |
 | ELUD | **Diiler 1 elule** | [ KASUTA ] | Diiler langeb 1 elule. Ainult sinu käigul. |
-| ESEMED | **Vali ese** | **Juhuslik**, üks 9 esemest | Iga ese, mille kohvrist tõmbad, on see. See peab olema praeguse mängu esemete kogumis (vaata [Modid](#mods)); muidu ütleb rida „POLE KOGUMIS” ja tõmbad tavapäraselt. |
+| ESEMED | **Vali ese** | **Juhuslik**, üks 9 esemest, *padrun taha* | Iga ese, mille kohvrist tõmbad, on see. See peab olema praeguse mängu esemete kogumis (vaata [Modid](#mods)); muidu ütleb rida „POLE KOGUMIS” ja tõmbad tavapäraselt. *Padrun taha* töötab ainult siis, kui see tuleb kohvrist. |
 | ESEMED | **Sinu esemed laadimises** | **Originaal**, 1 kuni 8 | Mitu eset sa laadimise kohta tõmbad. Diiler jääb oma arvu juurde. |
 | HAAVLIPÜSS | **Pööra rauas olev padrun** | [ KASUTA ] | Terav muutub tühjaks, tühi muutub teravaks. Ainult sinu käigul. |
 | HAAVLIPÜSS | **Topeltkahju** | **Väljas**, Sees | Sinu lasud diileri pihta võtavad kaks korda rohkem elusid. |
@@ -151,12 +151,24 @@ pole, Steami saavutusi pole**.
 | REEGLID | **Esemeid laadimises** | **Originaal**, 0 kuni 8 | Mitu eset sina ja diiler laadimise kohta tõmbate, ka esimeses voorus. 0 = esemeid pole. |
 | ESEMETE KOGUM | **Saag, luup, õlu, sigaretipakk, käerauad, aegunud ravim, ühekordne telefon, adrenaliin, inverter** | **Originaal**, Sees, Väljas | Millised esemed võivad kohvrist tulla. *Sees* = ka mängurežiimis, mis selle eseme välja jätab (põhimängus on ainult esimesed viis). *Väljas* = mitte kunagi. Kui kogum jääks mängu jaoks liiga väikeseks, kasutatakse mängu enda oma ja leht ütleb seda. |
 | OMA ESEMED | **Padrun taha** | **Väljas**, 1 kuni 3 | Oma ese ainult sulle, kasutatav kuni nii mitu korda laadimises: rauas olev padrun läheb püssi lõppu ja järgmine tuleb ette. Kasuta seda oma käigul klahviga **F2** või allpool oleva rea nupuga **[ KASUTA ]**. Padrunite näidik näitab, mitu kasutust on jäänud. |
+| OMA ESEMED | **Kohvris** | **Väljas**, 1 kuni 3 | *Padrun taha* päris esemena: kollane padrun, mis tuleb kohvrist nagu teised esemed, ainult sulle, laual korraga kõige rohkem nii palju. Kasutamiseks võta see oma käigul üles. Töötab omaette: ülemine rida võib jääda välja. |
 
 **Padrun taha** töötab nagu ese, mida kohvris pole. Mida sina ja diiler padrunite kohta teadsite, liigub
 nendega kaasa: padrun, mida nägid luubiga, on ka taga endiselt teada, ja diiler unustab rauas oleva padruni,
 mida ta teadis (*diiler teab kõike* korral saab ta uue kohe teada). Kui alles on üks padrun, pole midagi taha
 saata, ja kohe pärast inverterit, kuni sa rauas olevat padrunit ei tea, ootab ese, kuni sa seda tead. Mod
 võtab F2 endale ainult siis, kui ese on sees.
+
+**Kohvris** (alates v1.8.0) on sama ese päris ese: kollane haavlipadrun, mille tõmbad koos teiste esemetega.
+Diiler ei saa seda kunagi ega võta seda sinult ära. Vii hiir selle kohale, et lugeda, mida see teeb, ja võta
+see oma käigul üles: rauas olev padrun läheb taha, koos mängu enda padruni laadimise heliga. Kuni see ei saa
+midagi teha (alles on üks padrun või kohe pärast inverterit, kuni sa rauas olevat padrunit ei tea), ei lase
+mäng seda üles võtta, nagu iga eset, mida sel hetkel kasutada ei saa, ja see jääb sulle hilisemaks. Pettus
+*Vali ese* saab selle samuti valida.
+
+![Padrun taha sinu laua poolel](../../docs/briefcase-item.jpg)
+
+*Kollane padrun sinu laua poolel, inverteri, õlle ja luubi kõrval. Mängu retrofilter summutab selle kollast.*
 
 **Luup ja ühekordne telefon** näitavad ainult padruneid, nii et need on kasutud poolele, kes teab iga
 padrunit. Kui *padrunite järjekord* on sees, ei tõmba sa neid enam; kui *diiler teab kõike* on sees, ei
@@ -395,6 +407,8 @@ Kui `override.cfg` on juba olemas, lisa sellele kirje `[autoload]`.
 - Mängu peamenüüs näitab `- VX.Y.Z MOD MENU LOADED (BY RHEINWOLF)` mängu versiooni kõrval, et mod töötab
   ja milline versioon sul on. Kui see puudub, ei laadinud mäng modi (vaata lehte
   [Veaotsing](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki/Troubleshooting-et)).
+  Kui oled mängu teise kausta või kettale teisaldanud, käivita paigaldaja uuesti: mäng leiab modi
+  paigaldamisel kirjutatud täieliku tee kaudu.
 - **F1** avab ja sulgeb menüü. Esimesel korral mängusessioonis mängib sissejuhatus: üks klõps näitab
   kogu teksti, järgmine avab menüü.
 - **Esc** viib tagasi: lehelt pealehele ja pealehelt menüüst välja. Tagasilüke ning mängupuldi nupud Start ja
@@ -478,6 +492,9 @@ Buckshot Roulette töötab Godot 4 mootoril. Käivitamisel loeb Godot exe-faili 
 - Petud ja modid töötavad mängu enda muutujate kaudu (elud, kahju, esemete arvud, mida selle loosimine
   vaatab, selle voorude seaded) neil hetkedel, kui mäng neid ise loeb. See, mida see mängu vooruseadetes
   muudab, antakse tagasi, kui sead valiku tagasi *Originaalile* või stseen vahetub.
+- Kohvri ese lisatakse mängu esemete loenditesse mängu ajal: inverteri koopia, mis näeb välja nagu mängu enda
+  haavlipadrun. Mäng tõmbab seda nagu oma esemeid ja mod teeb oma töö, kui sa selle üles võtad. Välja
+  lülitatuna eemaldatakse see loenditest uuesti.
 - Saavutuste blokeerituna hoidmiseks annab mod mängu saavutuste haldurile asendaja samade kahe
   funktsiooniga, mis ei ava midagi, ainult selle mängu jaoks. Tulemuse saatmine blokeeritakse samamoodi.
 - Peamenüüs lisab see oma rea mängu versioonisildi tekstile. Seal ei muutu midagi muud: versioon, mida

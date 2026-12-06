@@ -1,4 +1,4 @@
-<!-- translation: SECURITY.md 057e8438e2643025 -->
+<!-- translation: SECURITY.md f8e959e0310e7bd4 -->
 # <a name="security-policy"></a>Turvapoliitika
 
 <!-- languages -->
@@ -14,7 +14,7 @@ Parandusi saab ainult uusim versioon.
 
 | Versioon | Toetatud |
 |---|---|
-| 1.7.x | jah |
+| 1.8.x | jah |
 | vanemad | ei, palun uuenda |
 
 ## <a name="known-problems-in-older-versions"></a>Teadaolevad probleemid vanemates versioonides

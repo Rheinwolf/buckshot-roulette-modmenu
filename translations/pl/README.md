@@ -1,4 +1,4 @@
-<!-- translation: README.md 877ed461aa4f5e50 -->
+<!-- translation: README.md ffa1faeddd32051d -->
 # <a name="buckshot-roulette--mod-menu"></a>Buckshot Roulette – menu moda
 
 <!-- languages -->
@@ -72,7 +72,7 @@ na stole nic nie leży, a znaczniki kliknięć `[ ]` są zawsze widoczne. Strona
 | **Duży wskaźnik** | wył. | Podwaja rozmiar wskaźnika nabojów. | bez wpływu |
 | **Dziennik debugowania** | wył. | Zapisuje, co robi mod, FPS, przycięcia i błędy do `mods\buckshot_modmenu.log` w folderze gry, linia po linii, na bieżąco. Najwyżej 128 MB, zachowywany między sesjami, żeby problemy dało się wyśledzić także później. Zobacz [Dziennik debugowania](#debug-log). | bez wpływu |
 | **Oszustwa** | wył. | Otwiera stronę oszustw z czterema kartami: kolejność nabojów, nieśmiertelność, uzupełnienie żyć, krupier na 1 życie, wybór przedmiotu, który losujesz, twoje przedmioty na ładowanie, odwrócenie naboju w komorze, podwójne obrażenia i wieczne kajdanki. Zobacz [Oszustwa](#cheats). | zablokowane |
-| **Mody** | oryginał | Otwiera stronę modów z trzema kartami: *krupier wie wszystko* (gra hardcore), życia, naboje i przedmioty na ładowanie, pula przedmiotów oraz własny przedmiot, który przesyła nabój z komory na koniec. Zobacz [Mody](#mods). | zablokowane |
+| **Mody** | oryginał | Otwiera stronę modów z trzema kartami: *krupier wie wszystko* (gra hardcore), życia, naboje i przedmioty na ładowanie, pula przedmiotów oraz własny przedmiot, który przesyła nabój z komory na koniec, klawiszem F2 albo jako prawdziwy przedmiot z walizki. Zobacz [Mody](#mods). | zablokowane |
 | **Grafika** | oryginał | Otwiera stronę grafiki z trzema kartami: rozdzielczość 3D do 8K, supersampling, beta limitu renderowania do 16x, MSAA, FXAA, TAA, filtry tekstur, jakość cieni, poświata, filtr retro, jasność, wyostrzanie, usuwanie pasm, VSync, limit FPS oraz miejsce wyświetlania FPS i wskaźnika nabojów. Zobacz [Grafika](#graphics). | bez wpływu |
 
 Podczas gry **wskaźnik nabojów** (w lewym górnym rogu, chyba że przesuniesz go na stronie grafiki) zawsze
@@ -116,7 +116,7 @@ Każde oszustwo kosztuje rozgrywkę, w której zostało użyte: **bez rankingu, 
 | ŻYCIA | **Nieśmiertelność** | **Wył.**, Wł. | Strzały i przeterminowany lek nie odbierają ci żyć. |
 | ŻYCIA | **Uzupełnij życia** | [ UŻYJ ] | Twoje życia wracają do maksimum. Tylko w twojej turze. |
 | ŻYCIA | **Krupier na 1 życie** | [ UŻYJ ] | Krupier spada do 1 życia. Tylko w twojej turze. |
-| PRZEDMIOTY | **Wybierz przedmiot** | **Losowo**, jeden z 9 przedmiotów | Każdy przedmiot, który losujesz z walizki, jest tym. Musi być w puli przedmiotów bieżącej rozgrywki (zobacz [Mody](#mods)); w przeciwnym razie linia pokazuje „NIE MA W PULI” i losujesz normalnie. |
+| PRZEDMIOTY | **Wybierz przedmiot** | **Losowo**, jeden z 9 przedmiotów, *nabój na koniec* | Każdy przedmiot, który losujesz z walizki, jest tym. Musi być w puli przedmiotów bieżącej rozgrywki (zobacz [Mody](#mods)); w przeciwnym razie linia pokazuje „NIE MA W PULI” i losujesz normalnie. *Nabój na koniec* działa tylko wtedy, gdy wypada z walizki. |
 | PRZEDMIOTY | **Twoje przedmioty na ładowanie** | **Oryginał**, 1 do 8 | Ile przedmiotów losujesz na ładowanie. Krupier zachowuje swoją liczbę. |
 | STRZELBA | **Odwróć nabój w komorze** | [ UŻYJ ] | Ostry staje się ślepy, ślepy staje się ostry. Tylko w twojej turze. |
 | STRZELBA | **Podwójne obrażenia** | **Wył.**, Wł. | Twoje strzały w krupiera odbierają dwa razy więcej żyć. |
@@ -153,12 +153,25 @@ KRUPIER.*
 | ZASADY | **Przedmioty na ładowanie** | **Oryginał**, 0 do 8 | Ile przedmiotów ty i krupier losujecie na ładowanie, także w pierwszej rundzie. 0 = brak przedmiotów. |
 | PULA PRZEDMIOTÓW | **Piła, lupa, piwo, paczka papierosów, kajdanki, przeterminowany lek, jednorazowy telefon, adrenalina, inwerter** | **Oryginał**, Wł., Wył. | Które przedmioty mogą wypaść z walizki. *Wł.* = także w trybie gry, który wyklucza ten przedmiot (główna gra ma tylko pierwszych pięć). *Wył.* = nigdy. Jeśli pula stałaby się za mała dla gry, używana jest pula gry, a strona to pokazuje. |
 | WŁASNE PRZEDMIOTY | **Nabój na koniec** | **Wył.**, 1 do 3 | Własny przedmiot tylko dla ciebie, do użycia najwyżej tyle razy na ładowanie: nabój w komorze trafia na koniec strzelby, a na jego miejsce wchodzi następny. Użyj go w swojej turze klawiszem **F2** albo przyciskiem **[ UŻYJ ]** w wierszu poniżej. Wskaźnik nabojów pokazuje, ile użyć zostało. |
+| WŁASNE PRZEDMIOTY | **W walizce** | **Wył.**, 1 do 3 | *Nabój na koniec* jako prawdziwy przedmiot: żółty nabój, który wypada z walizki jak inne przedmioty, tylko dla ciebie, najwyżej tyle naraz na twoim stole. Podnieś go w swojej turze, aby go użyć. Działa samodzielnie: wiersz powyżej może zostać wyłączony. |
 
 **Nabój na koniec** działa jak przedmiot, którego nie ma w walizce. To, co ty i krupier wiedzieliście o
 nabojach, przesuwa się razem z nimi: nabój, który widziałeś przez lupę, jest nadal znany na końcu, a krupier
 zapomina nabój w komorze, który znał (przy *krupier wie wszystko* od razu poznaje nowy). Gdy został jeden
 nabój, nie ma czego przesyłać na koniec, a tuż po inwerterze, dopóki nie znasz naboju w komorze, przedmiot
 czeka, aż go poznasz. Mod zajmuje F2 tylko wtedy, gdy przedmiot jest włączony.
+
+**W walizce** (od v1.8.0) ten sam przedmiot staje się prawdziwy: żółty nabój do strzelby, który losujesz razem
+z innymi przedmiotami. Krupier nigdy go nie dostaje i nigdy ci go nie zabiera. Najedź na niego myszą, aby
+przeczytać, co robi, i podnieś go w swojej turze: nabój w komorze trafia na koniec, z dźwiękiem gry, z jakim
+ładuje się nabój. Dopóki nic nie może zrobić (został jeden nabój albo tuż po inwerterze, dopóki nie znasz
+naboju w komorze), gra nie pozwala go podnieść, jak każdego przedmiotu, którego w tej chwili nie da się użyć,
+i zostaje ci na później. Oszustwo *wybierz przedmiot* też może go wybrać.
+
+![Nabój na koniec po twojej stronie stołu](../../docs/briefcase-item.jpg)
+
+*Żółty nabój po twojej stronie stołu, obok inwertera, piwa i lupy. Filtr retro gry przygasza jego żółty
+kolor.*
 
 **Lupa i jednorazowy telefon** tylko pokazują naboje, więc są bezużyteczne dla strony, która zna każdy
 nabój. Przy włączonej *kolejności nabojów* już ich nie losujesz; przy włączonym *krupier wie wszystko* nie
@@ -399,6 +412,8 @@ Jeśli `override.cfg` już istnieje, dodaj do niego wpis `[autoload]`.
 - W menu głównym gry `- VX.Y.Z MOD MENU LOADED (BY RHEINWOLF)` obok wersji gry pokazuje, że mod działa i
   jaką masz wersję. Jeśli tego brakuje, gra nie załadowała moda (zobacz stronę
   [Rozwiązywanie problemów](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki/Troubleshooting-pl)).
+  Po przeniesieniu gry do innego folderu lub na inny dysk uruchom ponownie instalator: gra znajduje moda po
+  pełnej ścieżce zapisanej podczas instalacji.
 - **F1** otwiera i zamyka menu. Za pierwszym razem w sesji gry odtwarza się intro: jedno kliknięcie
   pokazuje cały tekst, następne otwiera menu.
 - **Esc** cofa: ze strony na stronę główną, a na stronie głównej zamyka menu. Backspace oraz przyciski Start i
@@ -487,6 +502,9 @@ przez jego sekcję `[autoload]` gra ładuje też skrypt moda. To oznacza:
 - Oszustwa i mody działają przez zmienne samej gry (życia, obrażenia, liczby przedmiotów, które sprawdza
   jej losowanie, ustawienia jej rund), w momentach, gdy gra sama je czyta. To, co zmienia w ustawieniach
   rund gry, zostaje przywrócone, gdy ustawisz opcję z powrotem na *Oryginał* albo zmieni się scena.
+- Przedmiot z walizki jest dodawany do list przedmiotów gry w trakcie jej działania: kopia inwertera, która
+  wygląda jak nabój do strzelby z samej gry. Gra losuje go jak własne przedmioty, a mod robi swoje, gdy go
+  podniesiesz. Po wyłączeniu jest znów usuwany z list.
 - Aby osiągnięcia pozostały zablokowane, mod daje menedżerowi osiągnięć gry zastępstwo z tymi samymi
   dwiema funkcjami, które niczego nie odblokowuje, tylko dla tej rozgrywki. Wysyłanie wyniku jest
   blokowane w ten sam sposób.

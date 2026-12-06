@@ -1,4 +1,4 @@
-<!-- translation: SECURITY.md 057e8438e2643025 -->
+<!-- translation: SECURITY.md f8e959e0310e7bd4 -->
 # <a name="security-policy"></a>セキュリティポリシー
 
 <!-- languages -->
@@ -14,7 +14,7 @@
 
 | バージョン | サポート |
 |---|---|
-| 1.7.x | あり |
+| 1.8.x | あり |
 | それ以前 | なし、更新してください |
 
 ## <a name="known-problems-in-older-versions"></a>古いバージョンの既知の問題

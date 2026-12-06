@@ -10,7 +10,7 @@ Only the latest release gets fixes.
 
 | Version | Supported |
 |---|---|
-| 1.7.x | yes |
+| 1.8.x | yes |
 | older | no, please update |
 
 ## Known problems in older versions

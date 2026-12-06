@@ -1,4 +1,4 @@
-<!-- translation: README.md 877ed461aa4f5e50 -->
+<!-- translation: README.md ffa1faeddd32051d -->
 # <a name="buckshot-roulette--mod-menu"></a>Buckshot Roulette – Mod-Menü
 
 <!-- languages -->
@@ -73,7 +73,7 @@ Im Spiel entspricht diese Größe 3D-Auflösung 4320p mit 200 % Supersampling un
 | **Große Anzeige** | aus | Verdoppelt die Größe der Patronenanzeige. | keine Auswirkung |
 | **Debug-Log** | aus | Schreibt, was die Mod macht, FPS, Ruckler und Fehler in `mods\buckshot_modmenu.log` im Spielordner, Zeile für Zeile, während es passiert. Höchstens 128 MB, über Sitzungen hinweg aufbewahrt, damit sich Probleme später aufspüren lassen. Siehe [Debug-Log](#debug-log). | keine Auswirkung |
 | **Cheats** | aus | Öffnet die Cheat-Seite mit vier Reitern: die Patronen-Reihenfolge, unverwundbar, deine Leben auffüllen, den Dealer auf 1 Leben, das gezogene Item wählen, deine Items pro Ladung, die Patrone im Lauf umdrehen, doppelter Schaden und endlose Handschellen. Siehe [Cheats](#cheats). | gesperrt |
-| **Mods** | original | Öffnet die Mod-Seite mit drei Reitern: *Dealer weiß alles* (ein Hardcore-Spiel), Leben, Patronen und Items pro Ladung, der Item-Pool und ein eigenes Item, das die Patrone im Lauf nach hinten schickt. Siehe [Mods](#mods). | gesperrt |
+| **Mods** | original | Öffnet die Mod-Seite mit drei Reitern: *Dealer weiß alles* (ein Hardcore-Spiel), Leben, Patronen und Items pro Ladung, der Item-Pool und ein eigenes Item, das die Patrone im Lauf nach hinten schickt, mit F2 oder als echtes Item aus dem Koffer. Siehe [Mods](#mods). | gesperrt |
 | **Grafik** | original | Öffnet die Grafikseite mit drei Reitern: 3D-Auflösung bis 8K, Supersampling, ein Beta-Render-Limit bis 16x, MSAA, FXAA, TAA, Texturfilter, Schattenqualität, Bloom, der Retro-Filter, Helligkeit, Schärfen, Debanding, VSync, ein FPS-Limit und wo die FPS-Anzeige und die Patronenanzeige sitzen. Siehe [Grafik](#graphics). | keine Auswirkung |
 
 Während du spielst, zeigt die **Patronenanzeige** (oben links, außer du verschiebst sie auf der
@@ -118,7 +118,7 @@ Jeder Cheat kostet den Lauf, in dem er benutzt wurde: **kein Leaderboard, keine 
 | LEBEN | **Unverwundbar** | **Aus**, An | Schüsse und abgelaufene Medizin kosten dich keine Leben. |
 | LEBEN | **Leben auffüllen** | [ NUTZEN ] | Deine Leben wieder voll. Nur in deinem Zug. |
 | LEBEN | **Dealer auf 1 Leben** | [ NUTZEN ] | Der Dealer fällt auf 1 Leben. Nur in deinem Zug. |
-| ITEMS | **Item wählen** | **Zufällig**, eins der 9 Items | Jedes Item, das du aus dem Koffer ziehst, ist dieses. Es muss im Item-Pool des aktuellen Spiels sein (siehe [Mods](#mods)); sonst steht in der Zeile „NICHT IM POOL“ und du ziehst zufällig. |
+| ITEMS | **Item wählen** | **Zufällig**, eins der 9 Items, *Patrone nach hinten* | Jedes Item, das du aus dem Koffer ziehst, ist dieses. Es muss im Item-Pool des aktuellen Spiels sein (siehe [Mods](#mods)); sonst steht in der Zeile „NICHT IM POOL“ und du ziehst zufällig. *Patrone nach hinten* geht nur, solange es aus dem Koffer kommt. |
 | ITEMS | **Deine Items pro Ladung** | **Original**, 1 bis 8 | Wie viele Items du pro Ladung ziehst. Der Dealer behält seine Anzahl. |
 | SCHROTFLINTE | **Patrone im Lauf umdrehen** | [ NUTZEN ] | Scharf wird leer, leer wird scharf. Nur in deinem Zug. |
 | SCHROTFLINTE | **Doppelter Schaden** | **Aus**, An | Deine Schüsse auf den Dealer nehmen doppelt so viele Leben. |
@@ -154,6 +154,7 @@ kostet ein Mod den Lauf: **kein Leaderboard, keine Steam-Erfolge**.
 | REGELN | **Items pro Ladung** | **Original**, 0 bis 8 | Wie viele Items du und der Dealer pro Ladung zieht, auch in der ersten Runde. 0 = keine Items. |
 | ITEM-POOL | **Handsäge, Lupe, Bier, Zigarettenschachtel, Handschellen, abgelaufene Medizin, Wegwerfhandy, Adrenalin, Inverter** | **Original**, An, Aus | Welche Items aus dem Koffer kommen können. *An* = auch in einem Spielmodus, der das Item weglässt (das Hauptspiel hat nur die ersten fünf). *Aus* = nie. Würde der Pool für das Spiel zu klein, wird sein eigener Pool benutzt, und die Seite sagt das. |
 | EIGENE ITEMS | **Patrone nach hinten** | **Aus**, 1 bis 3 | Ein eigenes Item nur für dich, bis zu so oft pro Ladung nutzbar: Die Patrone im Lauf wandert ans Ende der Schrotflinte, und die nächste rückt nach. Nutz es in deinem Zug mit **F2** oder mit **[ NUTZEN ]** in der Zeile darunter. Die Patronenanzeige zeigt, wie viele Einsätze noch übrig sind. |
+| EIGENE ITEMS | **Im Koffer** | **Aus**, 1 bis 3 | *Patrone nach hinten* als echtes Item: eine gelbe Patrone, die wie die anderen Items aus dem Koffer kommt, nur für dich, höchstens so viele gleichzeitig auf deinem Tisch. Heb sie in deinem Zug auf, um sie zu nutzen. Funktioniert für sich: Die Zeile darüber kann aus bleiben. |
 
 **Patrone nach hinten** funktioniert wie ein Item, das nicht im Koffer liegt. Was du und der Dealer über die
 Patronen wusstet, wandert mit ihnen: Eine Patrone, die du mit der Lupe gesehen hast, bleibt auch hinten
@@ -161,6 +162,19 @@ bekannt, und der Dealer vergisst die Patrone im Lauf, die er kannte (mit *Dealer
 sofort). Bei nur noch einer Patrone gibt es nichts nach hinten zu schicken, und direkt nach dem Inverter,
 solange du die Patrone im Lauf nicht kennst, wartet es, bis du sie kennst. F2 belegt die Mod nur, solange das
 Item an ist.
+
+**Im Koffer** (seit v1.8.0) ist dasselbe Item ein echtes: eine gelbe Schrotpatrone, die du zusammen mit deinen
+anderen Items ziehst. Der Dealer bekommt sie nie und nimmt sie dir nie weg. Fahr mit der Maus darüber, um zu
+lesen, was sie tut, und heb sie in deinem Zug auf: Die Patrone im Lauf wandert nach hinten, mit dem Geräusch
+des Spiels, wenn eine Patrone geladen wird. Solange sie nichts bewirken kann (nur noch eine Patrone, oder
+direkt nach dem Inverter, solange du die Patrone im Lauf nicht kennst), lässt dich das Spiel sie nicht
+aufheben, wie jedes Item, das gerade nicht nutzbar ist, und du behältst sie für später. Der Cheat *Item
+wählen* kann sie auch wählen.
+
+![Patrone nach hinten auf deiner Seite des Tisches](../../docs/briefcase-item.jpg)
+
+*Die gelbe Patrone auf deiner Seite des Tisches, neben einem Inverter, einem Bier und einer Lupe. Der
+Retro-Filter des Spiels dämpft ihr Gelb.*
 
 **Lupe und Wegwerfhandy** zeigen nur Patronen, deshalb sind sie für eine Seite, die jede Patrone kennt,
 nutzlos. Mit *Patronen-Reihenfolge* ziehst du sie nicht mehr; mit *Dealer weiß alles* zieht der Dealer sie
@@ -405,6 +419,8 @@ Gibt es schon eine `override.cfg`, füge den Eintrag `[autoload]` dort hinzu.
 - Im Hauptmenü des Spiels zeigt `- VX.Y.Z MOD MENU LOADED (BY RHEINWOLF)` neben der Spielversion, dass die
   Mod läuft und welche Version du hast. Fehlt die Zeile, hat das Spiel die Mod nicht geladen (siehe die Seite
   [Fehlerbehebung](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki/Troubleshooting-de)).
+  Nachdem du das Spiel in einen anderen Ordner oder auf ein anderes Laufwerk verschoben hast, starte das Setup
+  noch einmal: Das Spiel findet die Mod über den vollen Pfad, der bei der Installation eingetragen wurde.
 - **F1** öffnet und schließt das Menü. Beim ersten Mal pro Spielsitzung läuft das Intro: Ein Klick zeigt
   den ganzen Text, der nächste öffnet das Menü.
 - **Esc** geht zurück: von einer Seite zur Hauptseite und von der Hauptseite aus dem Menü. Die Rücktaste und
@@ -497,6 +513,9 @@ und über deren Abschnitt `[autoload]` lädt das Spiel auch das Mod-Skript. Das 
   seine Zufallsziehung schaut, die Einstellungen seiner Runden), in den Momenten, in denen das Spiel sie
   selbst liest. Was sie an den Rundeneinstellungen des Spiels ändert, wird zurückgegeben, wenn du eine
   Option auf *Original* stellst oder die Szene wechselt.
+- Das Koffer-Item kommt zur Laufzeit in die Item-Listen des Spiels: eine Kopie des Inverters, die wie die
+  eigene Schrotpatrone des Spiels aussieht. Das Spiel zieht sie wie seine eigenen Items, und die Mod erledigt
+  ihre Aufgabe, wenn du sie aufhebst. Ausgeschaltet wird sie wieder aus den Listen genommen.
 - Um die Erfolge gesperrt zu halten, gibt die Mod dem Erfolgsmanager des Spiels einen Ersatz mit denselben
   zwei Funktionen, der nichts freischaltet, nur für diesen Lauf. Das Hochladen der Punktzahl wird auf
   dieselbe Weise gesperrt.

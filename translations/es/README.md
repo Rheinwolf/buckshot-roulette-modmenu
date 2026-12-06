@@ -1,4 +1,4 @@
-<!-- translation: README.md 877ed461aa4f5e50 -->
+<!-- translation: README.md ffa1faeddd32051d -->
 # <a name="buckshot-roulette--mod-menu"></a>Buckshot Roulette – menú de mods
 
 <!-- languages -->
@@ -72,7 +72,7 @@ pantalla de 1080p o 1440p (ver [Límite de render beta](#beta-render-limit)).
 | **Panel grande** | no | Duplica el tamaño del panel de balas. | sin efecto |
 | **Registro de depuración** | no | Escribe lo que hace el mod, los FPS, los tirones y los errores en `mods\buckshot_modmenu.log` en la carpeta del juego, línea por línea a medida que ocurre. Como máximo 128 MB, conservado entre sesiones, para poder rastrear problemas después. Ver [Registro de depuración](#debug-log). | sin efecto |
 | **Trampas** | no | Abre la página de trampas con cuatro pestañas: el orden de las balas, invulnerable, rellenar tus vidas, el repartidor a 1 vida, elegir el objeto que sacas, tus objetos por carga, invertir la bala en la recámara, daño doble y esposas infinitas. Ver [Trampas](#cheats). | bloqueados |
-| **Mods** | original | Abre la página de mods con tres pestañas: *el repartidor lo sabe todo* (una partida hardcore), vidas, balas y objetos por carga, el pool de objetos y un objeto propio que manda la bala de la recámara al fondo. Ver [Mods](#mods). | bloqueados |
+| **Mods** | original | Abre la página de mods con tres pestañas: *el repartidor lo sabe todo* (una partida hardcore), vidas, balas y objetos por carga, el pool de objetos y un objeto propio que manda la bala de la recámara al fondo, con F2 o como objeto real del maletín. Ver [Mods](#mods). | bloqueados |
 | **Gráficos** | original | Abre la página de gráficos con tres pestañas: resolución 3D hasta 8K, supermuestreo, un límite de render beta hasta 16x, MSAA, FXAA, TAA, filtros de texturas, calidad de sombras, resplandor, el filtro retro, brillo, nitidez, anti-bandas, VSync, un límite de FPS, y dónde se ubican el contador de FPS y el panel de balas. Ver [Gráficos](#graphics). | sin efecto |
 
 Mientras juegas, el **panel de balas** (arriba a la izquierda, salvo que lo muevas en la página de
@@ -117,7 +117,7 @@ Cada trampa cuesta la partida en la que se usó: **sin clasificación, sin logro
 | VIDAS | **Invulnerable** | **No**, Sí | Los disparos y la medicina caducada no te quitan vidas. |
 | VIDAS | **Rellenar vidas** | [ USAR ] | Tus vidas vuelven al máximo. Solo en tu turno. |
 | VIDAS | **Repartidor a 1 vida** | [ USAR ] | El repartidor baja a 1 vida. Solo en tu turno. |
-| OBJETOS | **Elegir objeto** | **Aleatorio**, uno de los 9 objetos | Cada objeto que sacas del maletín es este. Tiene que estar en el pool de objetos de la partida actual (ver [Mods](#mods)); si no, la fila dice «NO ESTÁ EN EL POOL» y sacas al azar. |
+| OBJETOS | **Elegir objeto** | **Aleatorio**, uno de los 9 objetos, *bala al fondo* | Cada objeto que sacas del maletín es este. Tiene que estar en el pool de objetos de la partida actual (ver [Mods](#mods)); si no, la fila dice «NO ESTÁ EN EL POOL» y sacas al azar. *Bala al fondo* solo funciona mientras sale del maletín. |
 | OBJETOS | **Tus objetos por carga** | **Original**, 1 a 8 | Cuántos objetos sacas por carga. El repartidor conserva su cantidad. |
 | ESCOPETA | **Invertir bala en la recámara** | [ USAR ] | La cargada pasa a ser de fogueo y la de fogueo pasa a ser cargada. Solo en tu turno. |
 | ESCOPETA | **Daño doble** | **No**, Sí | Tus disparos al repartidor le quitan el doble de vidas. |
@@ -154,12 +154,25 @@ REPARTIDOR.*
 | REGLAS | **Objetos por carga** | **Original**, 0 a 8 | Cuántos objetos sacan tú y el repartidor por carga, también en la primera ronda. 0 = sin objetos. |
 | POOL DE OBJETOS | **Serrucho, lupa, cerveza, paquete de cigarrillos, esposas, medicina caducada, teléfono desechable, adrenalina, inversor** | **Original**, Sí, No | Qué objetos pueden salir del maletín. *Sí* = también en un modo de juego que deja fuera ese objeto (el juego principal solo tiene los cinco primeros). *No* = nunca. Si el pool quedara demasiado pequeño para el juego, se usa el propio del juego y la página lo indica. |
 | OBJETOS PROPIOS | **Bala al fondo** | **No**, 1 a 3 | Un objeto propio solo para ti, que puedes usar hasta ese número de veces por carga: la bala de la recámara va al fondo de la escopeta y sube la siguiente. Úsalo en tu turno con **F2**, o con **[ USAR ]** en la fila de abajo. El panel de balas muestra cuántos usos quedan. |
+| OBJETOS PROPIOS | **En el maletín** | **No**, 1 a 3 | *Bala al fondo* como objeto real: una bala amarilla que sale del maletín como los demás objetos, solo para ti, como máximo ese número a la vez en tu mesa. Cógela en tu turno para usarla. Funciona por su cuenta: la fila de arriba puede quedarse desactivada. |
 
 **Bala al fondo** funciona como un objeto que no está en el maletín. Lo que tú y el repartidor sabíais de las
 balas se mueve con ellas: una bala que viste con la lupa sigue siendo conocida al fondo, y el repartidor
 olvida la bala de la recámara que conocía (con *el repartidor lo sabe todo* conoce la nueva al instante). Con
 una sola bala no hay nada que mandar al fondo, y justo después del inversor, mientras no conozcas la bala de
 la recámara, espera hasta que la conozcas. El mod solo ocupa F2 mientras el objeto está activado.
+
+**En el maletín** (desde v1.8.0), el mismo objeto es uno real: una bala amarilla de escopeta que sacas junto
+con tus otros objetos. El repartidor nunca la recibe ni te la quita. Pasa el ratón por encima para leer qué
+hace, y cógela en tu turno: la bala de la recámara va al fondo, con el sonido del juego de una bala al
+cargarse. Mientras no pueda hacer nada (queda una sola bala, o justo después del inversor mientras no conozcas
+la bala de la recámara), el juego no te deja cogerla, como cualquier objeto que no se puede usar en ese
+momento, y te la quedas para después. La trampa *elegir objeto* también puede elegirla.
+
+![Bala al fondo en tu lado de la mesa](../../docs/briefcase-item.jpg)
+
+*La bala amarilla en tu lado de la mesa, junto a un inversor, una cerveza y una lupa. El filtro retro del
+juego suaviza su amarillo.*
 
 **La lupa y el teléfono desechable** solo muestran balas, así que no le sirven a un lado que conoce cada
 bala. Con *orden de las balas* activado, tú ya no los sacas; con *el repartidor lo sabe todo* activado, el
@@ -398,6 +411,8 @@ Si ya existe un `override.cfg`, añádele la entrada `[autoload]`.
 - En el menú principal del juego, `- VX.Y.Z MOD MENU LOADED (BY RHEINWOLF)` junto a la versión del juego
   muestra que el mod está funcionando y qué versión tienes. Si no aparece, el juego no cargó el mod (ver la
   página [Solución de problemas](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki/Troubleshooting-es)).
+  Si has movido el juego a otra carpeta o unidad, vuelve a ejecutar el instalador: el juego encuentra el mod
+  por la ruta completa que se escribió al instalarlo.
 - **F1** abre y cierra el menú. La primera vez en cada sesión de juego se reproduce la introducción: un
   clic muestra todo el texto, el siguiente abre el menú.
 - **Esc** vuelve atrás: de una página a la página principal, y desde la página principal sale del menú.
@@ -489,6 +504,9 @@ través de su sección `[autoload]` el juego también carga el script del mod. E
   de objetos que mira su sorteo, los ajustes de sus rondas), en los momentos en que el propio juego las
   lee. Lo que cambia en los ajustes de ronda del juego se devuelve cuando pones una opción en *Original* o
   cambia la escena.
+- El objeto del maletín se añade a las listas de objetos del juego mientras se ejecuta: una copia del inversor
+  que parece la propia bala de escopeta del juego. El juego lo saca como sus propios objetos, y el mod hace su
+  trabajo cuando lo coges. Al desactivarlo, se quita otra vez de las listas.
 - Para mantener los logros bloqueados, el mod le da al gestor de logros del juego un sustituto con las
   mismas dos funciones que no desbloquea nada, solo para esa partida. La subida de la puntuación se bloquea
   de la misma forma.

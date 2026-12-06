@@ -1,5 +1,6 @@
 # Tests both installers on fake game folders in the temp folder: install.ps1 (also through install.bat and
-# uninstall.bat) and the setup exe. First normal use (install, update, remove), then the attacks from the
+# uninstall.bat) and the setup exe. First normal use (install, update, remove, repair after the game was
+# moved), then the attacks from the
 # code scanning alerts #2-#10: links in place of the files the installers write or delete, links above the
 # game folder and on the way to the mod settings, a folder swapped while the installer works, and DLLs
 # from the download folder.
@@ -170,6 +171,18 @@ try {
 	}
 	$code = Invoke-Setup "--install --path `"$empty`""
 	Test-That ($code -eq 1 -and -not (Test-Path "$empty\override.cfg")) "a folder without the game: exit code 1 (got $code), nothing written"
+
+	'--- setup exe: the game was moved (override.cfg still names the old folder)'
+	$stale = $asm.GetType('BuckshotModMenuSetup.Mod', $true).GetMethod('OverrideStale')
+	$moved = New-Game "$work\moved\Buckshot Roulette_windows"
+	[void](Invoke-Ps1 $moved)
+	Test-That (-not $stale.Invoke($null, @($moved))) 'installed: override.cfg names the mod file in this folder'
+	$old = (Read-Text "$moved\override.cfg") -replace [regex]::Escape(($moved -replace '\\', '/')), (("$work\old place\Buckshot Roulette_windows") -replace '\\', '/')
+	[IO.File]::WriteAllText("$moved\override.cfg", $old)
+	Test-That ($stale.Invoke($null, @($moved))) 'moved: the setup sees that override.cfg names the old folder (and offers Repair)'
+	$code = Invoke-Setup "--install --path `"$moved`""
+	Test-That ($code -eq 0 -and -not $stale.Invoke($null, @($moved))) "repair: exit code 0 (got $code), override.cfg names this folder again"
+	Test-Override $moved 'repair after a move'
 
 	'--- links in place of the files the installers write (alerts #2, #3, #10)'
 	$cases = @(

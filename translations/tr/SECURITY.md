@@ -1,4 +1,4 @@
-<!-- translation: SECURITY.md 057e8438e2643025 -->
+<!-- translation: SECURITY.md f8e959e0310e7bd4 -->
 # <a name="security-policy"></a>Güvenlik politikası
 
 <!-- languages -->
@@ -14,7 +14,7 @@ Yalnızca en son sürüm düzeltme alır.
 
 | Sürüm | Destekleniyor |
 |---|---|
-| 1.7.x | evet |
+| 1.8.x | evet |
 | daha eski | hayır, lütfen güncelle |
 
 ## <a name="known-problems-in-older-versions"></a>Eski sürümlerdeki bilinen sorunlar

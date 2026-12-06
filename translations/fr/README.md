@@ -1,4 +1,4 @@
-<!-- translation: README.md 877ed461aa4f5e50 -->
+<!-- translation: README.md ffa1faeddd32051d -->
 # <a name="buckshot-roulette--mod-menu"></a>Buckshot Roulette – menu mod
 
 <!-- languages -->
@@ -73,7 +73,7 @@ limite de rendu 8x sur un écran 1080p ou 1440p (voir [Limite de rendu bêta](#b
 | **Grand affichage** | non | Double la taille de l'affichage des cartouches. | aucun effet |
 | **Journal de débogage** | non | Écrit ce que fait le mod, les FPS, les saccades et les erreurs dans `mods\buckshot_modmenu.log` dans le dossier du jeu, ligne par ligne, au fur et à mesure. Au plus 128 Mo, conservé d'une session à l'autre, pour pouvoir retrouver les problèmes plus tard. Voir [Journal de débogage](#debug-log). | aucun effet |
 | **Triches** | non | Ouvre la page des triches avec quatre onglets : l'ordre des cartouches, invulnérable, restaurer tes vies, le donneur à 1 vie, choisir l'objet que tu tires, tes objets par chargement, inverser la cartouche chambrée, dégâts doubles et menottes sans fin. Voir [Triches](#cheats). | bloqués |
-| **Mods** | original | Ouvre la page des mods avec trois onglets : *le donneur sait tout* (une partie hardcore), les vies, les cartouches et les objets par chargement, la réserve d'objets, et un objet perso qui envoie la cartouche dans la chambre au fond. Voir [Mods](#mods). | bloqués |
+| **Mods** | original | Ouvre la page des mods avec trois onglets : *le donneur sait tout* (une partie hardcore), les vies, les cartouches et les objets par chargement, la réserve d'objets, et un objet perso qui envoie la cartouche dans la chambre au fond, avec F2 ou comme vrai objet de la mallette. Voir [Mods](#mods). | bloqués |
 | **Graphismes** | original | Ouvre la page des graphismes avec trois onglets : résolution 3D jusqu'à 8K, suréchantillonnage, une limite de rendu bêta jusqu'à 16x, MSAA, FXAA, TAA, filtres de textures, qualité des ombres, bloom, le filtre rétro, luminosité, netteté, anti-bandes, VSync, une limite FPS, et l'emplacement de l'affichage FPS et de l'affichage des cartouches. Voir [Graphismes](#graphics). | aucun effet |
 
 Pendant que tu joues, l'**affichage des cartouches** (en haut à gauche, sauf si tu le déplaces dans la
@@ -118,7 +118,7 @@ Chaque triche coûte la partie où elle a été utilisée : **pas de classement,
 | VIES | **Invulnérable** | **Non**, Oui | Les tirs et les médicaments périmés ne te coûtent aucune vie. |
 | VIES | **Restaurer les vies** | [ UTILISER ] | Tes vies reviennent au maximum. Seulement à ton tour. |
 | VIES | **Donneur à 1 vie** | [ UTILISER ] | Le donneur tombe à 1 vie. Seulement à ton tour. |
-| OBJETS | **Choisir l'objet** | **Aléatoire**, l'un des 9 objets | Chaque objet que tu tires de la mallette est celui-ci. Il doit être dans la réserve d'objets de la partie en cours (voir [Mods](#mods)) ; sinon la ligne indique « PAS DANS LA RÉSERVE » et tu tires au hasard. |
+| OBJETS | **Choisir l'objet** | **Aléatoire**, l'un des 9 objets, *cartouche au fond* | Chaque objet que tu tires de la mallette est celui-ci. Il doit être dans la réserve d'objets de la partie en cours (voir [Mods](#mods)) ; sinon la ligne indique « PAS DANS LA RÉSERVE » et tu tires au hasard. *Cartouche au fond* ne marche que tant qu'il sort de la mallette. |
 | OBJETS | **Tes objets par chargement** | **Original**, 1 à 8 | Combien d'objets tu tires par chargement. Le donneur garde son nombre. |
 | FUSIL | **Inverser la cartouche chambrée** | [ UTILISER ] | Une réelle devient inerte, une inerte devient réelle. Seulement à ton tour. |
 | FUSIL | **Dégâts doubles** | **Non**, Oui | Tes tirs sur le donneur enlèvent deux fois plus de vies. |
@@ -155,6 +155,7 @@ SEULEMENT.*
 | RÈGLES | **Objets par chargement** | **Original**, 0 à 8 | Combien d'objets toi et le donneur tirez par chargement, y compris à la première manche. 0 = aucun objet. |
 | RÉSERVE D'OBJETS | **Scie, loupe, bière, paquet de cigarettes, menottes, médicament périmé, téléphone jetable, adrénaline, inverseur** | **Original**, Oui, Non | Quels objets peuvent sortir de la mallette. *Oui* = aussi dans un mode de jeu qui exclut cet objet (le jeu principal n'a que les cinq premiers). *Non* = jamais. Si la réserve devenait trop petite pour le jeu, la sienne est utilisée et la page l'indique. |
 | OBJETS PERSO | **Cartouche au fond** | **Non**, 1 à 3 | Un objet perso rien que pour toi, utilisable jusqu'à ce nombre de fois par chargement : la cartouche dans la chambre part au fond du fusil et la suivante monte. Utilise-le pendant ton tour avec **F2**, ou avec **[ UTILISER ]** dans la ligne du dessous. L'affichage des cartouches indique combien d'utilisations il reste. |
+| OBJETS PERSO | **Dans la mallette** | **Non**, 1 à 3 | *Cartouche au fond* comme vrai objet : une cartouche jaune qui sort de la mallette comme les autres objets, rien que pour toi, au plus ce nombre à la fois sur ta table. Prends-la pendant ton tour pour l'utiliser. Fonctionne tout seul : la ligne du dessus peut rester désactivée. |
 
 **Cartouche au fond** fonctionne comme un objet qui n'est pas dans la mallette. Ce que toi et le donneur
 saviez des cartouches se déplace avec elles : une cartouche que tu as vue avec la loupe reste connue au fond,
@@ -162,6 +163,19 @@ et le donneur oublie la cartouche dans la chambre qu'il connaissait (avec *le do
 aussitôt la nouvelle). Avec une seule cartouche, il n'y a rien à envoyer au fond, et juste après l'inverseur,
 tant que tu ne connais pas la cartouche dans la chambre, l'objet attend que tu la connaisses. Le mod ne prend
 F2 que tant que l'objet est activé.
+
+**Dans la mallette** (depuis la v1.8.0), le même objet devient un vrai : une cartouche de fusil jaune que tu
+tires avec tes autres objets. Le donneur ne la reçoit jamais et ne te la prend jamais. Passe la souris dessus
+pour lire ce qu'elle fait, et prends-la pendant ton tour : la cartouche dans la chambre part au fond, avec le
+bruit du jeu d'une cartouche qu'on charge. Tant qu'elle ne peut rien faire (une seule cartouche restante, ou
+juste après l'inverseur tant que tu ne connais pas la cartouche dans la chambre), le jeu ne te laisse pas la
+prendre, comme tout objet inutilisable à ce moment-là, et tu la gardes pour plus tard. La triche *choisir
+l'objet* peut la choisir aussi.
+
+![Cartouche au fond de ton côté de la table](../../docs/briefcase-item.jpg)
+
+*La cartouche jaune de ton côté de la table, à côté d'un inverseur, d'une bière et d'une loupe. Le filtre
+rétro du jeu adoucit son jaune.*
 
 **La loupe et le téléphone jetable** ne font que montrer des cartouches, ils sont donc inutiles à un camp
 qui connaît chaque cartouche. Avec *ordre des cartouches* activé, tu ne les tires plus ; avec *le donneur
@@ -407,6 +421,8 @@ Si un `override.cfg` existe déjà, ajoute-lui l'entrée `[autoload]`.
 - Dans le menu principal du jeu, `- VX.Y.Z MOD MENU LOADED (BY RHEINWOLF)` à côté de la version du jeu
   montre que le mod tourne et quelle version tu as. S'il manque, le jeu n'a pas chargé le mod (voir la page
   [Dépannage](https://github.com/Rheinwolf/buckshot-roulette-modmenu/wiki/Troubleshooting-fr)).
+  Après avoir déplacé le jeu dans un autre dossier ou sur un autre disque, relance l'installateur : le jeu
+  trouve le mod grâce au chemin complet écrit lors de l'installation.
 - **F1** ouvre et ferme le menu. La première fois par session de jeu, l'intro se lance : un clic affiche
   tout le texte, le suivant ouvre le menu.
 - **Échap** revient en arrière : d'une page à la page principale, et de la page principale hors du menu.
@@ -501,6 +517,9 @@ l'exe, et via sa section `[autoload]` le jeu charge aussi le script du mod. Cela
   que consulte son tirage au sort, les réglages de ses manches), aux moments où le jeu les lit lui-même. Ce
   qu'il change dans les réglages de manche du jeu est rendu quand tu remets une option sur *Original* ou
   que la scène change.
+- L'objet de la mallette est ajouté aux listes d'objets du jeu pendant qu'il tourne : une copie de l'inverseur
+  qui ressemble à la cartouche de fusil du jeu lui-même. Le jeu le tire comme ses propres objets, et le mod
+  fait son travail quand tu le prends. Désactivé, il est retiré des listes.
 - Pour garder les succès bloqués, le mod donne au gestionnaire de succès du jeu un remplaçant avec les
   deux mêmes fonctions, qui ne débloque rien, pour cette partie seulement. L'envoi du score est bloqué de
   la même façon.
